@@ -48,6 +48,8 @@ GLYPHS = {
     'onboarding_gender_check': '1845:11047',
     'onboarding_photo_next': '1845:15504',
     'onboarding_upload': '1849:21918',
+    'doctor_review_clock': '1845:14707',
+    'doctor_receipt_clock': '1845:11282',
     'wave_outgoing': '1730:2182', 'wave_incoming': '1730:2224',
     'specialty_general': '1688:611', 'specialty_cardio': '1688:615',
     'specialty_skin': '1688:619', 'specialty_child': '1688:623',

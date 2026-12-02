@@ -330,11 +330,13 @@ class V2AuthSheetHeading extends StatelessWidget {
     required this.title,
     required this.closeLabel,
     required this.onClose,
+    this.contentSpacing = 24,
   });
 
   final String title;
   final String closeLabel;
   final VoidCallback? onClose;
+  final double contentSpacing;
 
   @override
   Widget build(BuildContext context) => Column(
@@ -350,7 +352,7 @@ class V2AuthSheetHeading extends StatelessWidget {
         ),
       ),
       Padding(
-        padding: const EdgeInsetsDirectional.fromSTEB(24, 0, 17, 24),
+        padding: EdgeInsetsDirectional.fromSTEB(24, 0, 17, contentSpacing),
         child: Row(
           crossAxisAlignment: CrossAxisAlignment.center,
           children: [

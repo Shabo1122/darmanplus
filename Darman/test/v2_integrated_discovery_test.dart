@@ -9,6 +9,7 @@ import 'package:darmaan/design_v2/localization.dart';
 import 'package:darmaan/design_v2/profile.dart';
 import 'package:darmaan/design_v2/splash.dart';
 import 'package:darmaan/presentation/auth/screens/login/splash_screen.dart';
+import 'package:darmaan/presentation/auth/screens/register/doctor_verification_screen.dart';
 import 'package:darmaan/presentation/home/patient/repository/doctor_discovery_filter.dart';
 import 'package:darmaan/presentation/home/patient/screens/patient_home_screen.dart';
 import 'package:flutter/material.dart';
@@ -337,6 +338,38 @@ void main() {
     expect(picked, ['camera', 'gallery', 'document']);
     expect(tester.takeException(), isNull);
   });
+
+  testWidgets(
+    'document receipt dismisses to review without opening doctor tools',
+    (tester) async {
+      tester.view.physicalSize = const Size(393, 852);
+      tester.view.devicePixelRatio = 1;
+      tester.view.padding = const FakeViewPadding(top: 53, bottom: 32);
+      tester.view.viewPadding = tester.view.padding;
+      addTearDown(tester.view.reset);
+      final boundary = GlobalKey();
+      await tester.pumpWidget(
+        RepaintBoundary(
+          key: boundary,
+          child: const MaterialApp(
+            debugShowCheckedModeBanner: false,
+            home: DoctorVerificationPendingScreen(showSubmissionReceipt: true),
+          ),
+        ),
+      );
+      await tester.pumpAndSettle();
+      expect(find.text('Your documents were received.'), findsOneWidget);
+      expect(find.text('Application under review'), findsNothing);
+      await _capture(tester, boundary, 'verification-receipt');
+      await tester.tap(find.bySemanticsLabel('Done'));
+      await tester.pumpAndSettle();
+      expect(find.text('Application under review'), findsOneWidget);
+      expect(find.text('Doctor tools open after approval.'), findsOneWidget);
+      expect(find.bySemanticsLabel('Done'), findsNothing);
+      expect(tester.takeException(), isNull);
+      await _capture(tester, boundary, 'verification-review');
+    },
+  );
 }
 
 Future<void> _capture(WidgetTester tester, GlobalKey key, String name) async {

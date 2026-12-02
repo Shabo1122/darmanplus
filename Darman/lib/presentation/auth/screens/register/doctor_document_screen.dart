@@ -197,7 +197,9 @@ class _DoctorDocumentScreenState extends State<DoctorDocumentScreen> {
       Navigator.pushAndRemoveUntil(
         context,
         MaterialPageRoute(
-          builder: (_) => const DoctorVerificationPendingScreen(),
+          builder: (_) => const DoctorVerificationPendingScreen(
+            showSubmissionReceipt: true,
+          ),
         ),
         (route) => false,
       );
