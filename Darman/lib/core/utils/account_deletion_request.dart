@@ -1,5 +1,6 @@
 import 'package:flutter/material.dart';
-import 'package:darmaan/widgets/app_icon.dart';
+import 'package:darmaan/design_v2/auth.dart';
+import 'package:darmaan/design_v2/foundation.dart';
 import 'package:flutter/services.dart';
 import 'package:url_launcher/url_launcher.dart';
 
@@ -11,33 +12,13 @@ Future<void> requestAccountDeletion(
   required String fullName,
   String? phoneNumber,
 }) async {
-  final confirmed = await showDialog<bool>(
-    context: context,
-    builder: (dialogContext) => AlertDialog(
-      icon: const AppIcon(
-        Icons.delete_outline_rounded,
-        color: Color(0xFFB42318),
-      ),
-      title: const Text('Request account deletion?'),
-      content: const Text(
-        'Account deletion is permanent. Darman will verify that you own the '
-        'account before deleting eligible account data.',
-        textAlign: TextAlign.center,
-      ),
-      actions: [
-        TextButton(
-          onPressed: () => Navigator.pop(dialogContext, false),
-          child: const Text('Cancel'),
-        ),
-        FilledButton(
-          onPressed: () => Navigator.pop(dialogContext, true),
-          style: FilledButton.styleFrom(
-            backgroundColor: const Color(0xFFB42318),
-          ),
-          child: const Text('Continue'),
-        ),
-      ],
-    ),
+  final confirmed = await V2ConfirmationSheet.show(
+    context,
+    titleKey: 'deleteQuestion',
+    descriptionKey: 'deleteWarning',
+    confirmKey: 'continue',
+    icon: const V2Artwork('profile_delete', width: 21),
+    destructive: true,
   );
 
   if (confirmed != true || !context.mounted) return;

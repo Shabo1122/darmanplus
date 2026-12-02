@@ -1,6 +1,9 @@
 import 'package:darmaan/core/models/booking_model.dart';
 import 'package:darmaan/core/models/user_model.dart';
 import 'package:darmaan/core/theme/app_colors.dart';
+import 'package:darmaan/design_v2/auth.dart';
+import 'package:darmaan/design_v2/foundation.dart';
+import 'package:darmaan/design_v2/localization.dart';
 import 'package:darmaan/presentation/home/chat/chat_room.dart';
 import 'package:darmaan/presentation/home/patient/repository/patient_repository.dart';
 import 'package:darmaan/presentation/home/patient/screens/doctor_details_screen.dart';
@@ -16,10 +19,7 @@ import 'package:cached_network_image/cached_network_image.dart';
 enum _HistoryPeriod { day, week, month }
 
 class PatientAppointmentHistoryScreen extends StatefulWidget {
-  const PatientAppointmentHistoryScreen({
-    super.key,
-    this.refreshToken = 0,
-  });
+  const PatientAppointmentHistoryScreen({super.key, this.refreshToken = 0});
 
   final int refreshToken;
 
@@ -37,6 +37,7 @@ class _PatientAppointmentHistoryScreenState
   Map<String, UserModel> _doctors = {};
   Map<String, int> _ratingsByBookingId = {};
   _HistoryPeriod _period = _HistoryPeriod.day;
+  BookingStatus? _status;
   DateTime _selectedDate = DateTime.now();
   String? _expandedBookingId;
 
@@ -55,7 +56,11 @@ class _PatientAppointmentHistoryScreenState
   }
 
   Future<void> _load() async {
-    if (mounted) setState(() { _isLoading = true; _error = null; });
+    if (mounted)
+      setState(() {
+        _isLoading = true;
+        _error = null;
+      });
     try {
       final bookings = await _repository.getPatientBookings();
       final doctors = await _repository.getDoctorsByIds(
@@ -81,10 +86,15 @@ class _PatientAppointmentHistoryScreenState
   }
 
   DateTime _historyDate(BookingModel booking) =>
-      (booking.completedAt ?? booking.cancelledAt ?? booking.updatedAt).toLocal();
+      (booking.completedAt ?? booking.cancelledAt ?? booking.updatedAt)
+          .toLocal();
 
   DateTime get _rangeStart {
-    final day = DateTime(_selectedDate.year, _selectedDate.month, _selectedDate.day);
+    final day = DateTime(
+      _selectedDate.year,
+      _selectedDate.month,
+      _selectedDate.day,
+    );
     switch (_period) {
       case _HistoryPeriod.day:
         return day;
@@ -109,7 +119,9 @@ class _PatientAppointmentHistoryScreenState
   List<BookingModel> get _history {
     final result = _bookings.where((booking) {
       if (booking.status != BookingStatus.completed &&
-          booking.status != BookingStatus.cancelled) return false;
+          booking.status != BookingStatus.cancelled)
+        return false;
+      if (_status != null && booking.status != _status) return false;
       final date = _historyDate(booking);
       return !date.isBefore(_rangeStart) && date.isBefore(_rangeEnd);
     }).toList();
@@ -129,7 +141,7 @@ class _PatientAppointmentHistoryScreenState
     }
   }
 
-  Future<void> _pickDate() async {
+  Future<void> _pickDate(BuildContext context) async {
     final picked = await showDatePicker(
       context: context,
       builder: (context, child) {
@@ -151,20 +163,24 @@ class _PatientAppointmentHistoryScreenState
       helpText: _period == _HistoryPeriod.day
           ? 'SELECT DAY'
           : _period == _HistoryPeriod.week
-              ? 'SELECT ANY DAY IN THE WEEK'
-              : 'SELECT ANY DAY IN THE MONTH',
+          ? 'SELECT ANY DAY IN THE WEEK'
+          : 'SELECT ANY DAY IN THE MONTH',
     );
     if (picked != null && mounted) {
-      setState(() { _selectedDate = picked; _expandedBookingId = null; });
+      setState(() {
+        _selectedDate = picked;
+        _expandedBookingId = null;
+      });
     }
   }
 
   void _openDoctor(BookingModel booking) {
     final doctor = _doctors[booking.doctorId];
     if (doctor == null) return;
-    Navigator.push(context, MaterialPageRoute(
-      builder: (_) => DoctorDetailsScreen(doctor: doctor),
-    ));
+    Navigator.push(
+      context,
+      MaterialPageRoute(builder: (_) => DoctorDetailsScreen(doctor: doctor)),
+    );
   }
 
   void _openChat(BookingModel booking) {
@@ -186,94 +202,142 @@ class _PatientAppointmentHistoryScreenState
   }
 
   @override
-  Widget build(BuildContext context) {
-    return Scaffold(
-      backgroundColor: Colors.white,
-      appBar: AppBar(
-        elevation: 0,
-        scrolledUnderElevation: 0,
-        backgroundColor: Colors.white,
-        surfaceTintColor: Colors.transparent,
-        title: Text('History', style: GoogleFonts.outfit(
-          fontSize: 20, fontWeight: FontWeight.w500, color: AppColors.textPrimary,
-        )),
-      ),
-      body: Column(children: [
-        _filters(),
-        Expanded(child: Container(
-          width: double.infinity,
-          decoration: const BoxDecoration(
-            color: Color(0xFFFAFAFA),
-            borderRadius: BorderRadius.vertical(top: Radius.circular(24)),
-          ),
-          child: _content(),
-        )),
-      ]),
-    );
-  }
+  Widget build(BuildContext context) => V2Localized(
+    child: V2Surface(child: Builder(builder: _buildHistory)),
+  );
 
-  Widget _filters() {
-    return Padding(
-      padding: const EdgeInsets.fromLTRB(16, 12, 16, 20),
-      child: Column(children: [
-        Row(children: _HistoryPeriod.values.map((period) {
-          final selected = period == _period;
-          final label = switch (period) {
-            _HistoryPeriod.day => 'Day',
-            _HistoryPeriod.week => 'Week',
-            _HistoryPeriod.month => 'Month',
-          };
-          return Expanded(child: Padding(
-            padding: const EdgeInsets.symmetric(horizontal: 4),
-            child: Material(
-              color: selected ? AppColors.brand : const Color(0xFFF5F5F5),
-              borderRadius: BorderRadius.circular(12),
-              child: InkWell(
-                borderRadius: BorderRadius.circular(12),
-                onTap: () => setState(() {
-                  _period = period;
-                  _selectedDate = DateTime.now();
-                  _expandedBookingId = null;
-                }),
+  Widget _buildHistory(BuildContext context) {
+    final strings = V2Strings.of(context);
+    return Scaffold(
+      backgroundColor: V2Colors.surface,
+      body: SafeArea(
+        child: Column(
+          children: [
+            V2AccountBar(
+              title: strings['consultationHistory'],
+              backLabel: strings['back'],
+              onBack: () => Navigator.of(context).maybePop(),
+            ),
+            Padding(
+              padding: const EdgeInsets.fromLTRB(24, 23, 24, 0),
+              child: DecoratedBox(
+                decoration: BoxDecoration(
+                  color: V2Colors.neutral,
+                  borderRadius: BorderRadius.circular(23),
+                ),
                 child: Padding(
-                  padding: const EdgeInsets.symmetric(vertical: 12),
-                  child: Text(label, textAlign: TextAlign.center,
-                    style: GoogleFonts.outfit(
-                      fontSize: 14, fontWeight: FontWeight.w500,
-                      color: selected ? Colors.white : AppColors.textPrimary,
-                    )),
+                  padding: const EdgeInsets.all(3),
+                  child: Row(
+                    children: [
+                      for (final (status, label) in [
+                        (null, strings['all']),
+                        (BookingStatus.completed, strings['completed']),
+                        (BookingStatus.cancelled, strings['cancelled']),
+                      ])
+                        Expanded(
+                          child: V2Tap(
+                            label: label,
+                            selected: _status == status,
+                            onTap: () => setState(() {
+                              _status = status;
+                              _expandedBookingId = null;
+                            }),
+                            radius: 20,
+                            child: Container(
+                              alignment: Alignment.center,
+                              constraints: const BoxConstraints(minHeight: 40),
+                              decoration: BoxDecoration(
+                                color: _status == status
+                                    ? V2Colors.surface
+                                    : null,
+                                borderRadius: BorderRadius.circular(20),
+                              ),
+                              child: Text(
+                                label,
+                                textAlign: TextAlign.center,
+                                style: v2Type(
+                                  14,
+                                  20,
+                                  weight: FontWeight.w500,
+                                  tracking: -2.5999999046325684,
+                                  percent: true,
+                                  color: _status == status
+                                      ? const Color(0xff0061c4)
+                                      : V2Colors.ink.withValues(alpha: .69),
+                                ),
+                              ),
+                            ),
+                          ),
+                        ),
+                    ],
+                  ),
                 ),
               ),
             ),
-          ));
-        }).toList()),
-        const SizedBox(height: 16),
-        Material(
-          color: const Color(0xFFF5F5F5),
-          borderRadius: BorderRadius.circular(12),
-          child: InkWell(
-            onTap: _pickDate,
-            borderRadius: BorderRadius.circular(12),
-            child: Padding(
-              padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 14),
-              child: Row(children: [
-                AppIcon(Icons.calendar_month_outlined, size: 19,
-                    color: AppColors.textSecondary),
-                const SizedBox(width: 10),
-                Expanded(child: Text(_selectorLabel, style: GoogleFonts.outfit(
-                  fontSize: 14, fontWeight: FontWeight.w500,
-                  color: Colors.black,
-                ))),
-                const AppIcon(Icons.expand_more_rounded, color: Colors.black),
-              ]),
+            Align(
+              alignment: AlignmentDirectional.centerStart,
+              child: Padding(
+                padding: const EdgeInsetsDirectional.only(start: 24, top: 12),
+                child: TextButton(
+                  onPressed: () => _openDateRange(context),
+                  style: TextButton.styleFrom(padding: EdgeInsets.zero),
+                  child: Text(
+                    _selectorLabel,
+                    style: v2Type(
+                      14,
+                      20,
+                      weight: FontWeight.w500,
+                      tracking: -2.5999999046325684,
+                      percent: true,
+                      color: V2Colors.ink.withValues(alpha: .69),
+                    ),
+                  ),
+                ),
+              ),
             ),
-          ),
+            Expanded(child: _content(context)),
+          ],
         ),
-      ]),
+      ),
     );
   }
 
-  Widget _content() {
+  Future<void> _openDateRange(BuildContext context) async {
+    final strings = V2Strings.of(context);
+    final period = await showModalBottomSheet<_HistoryPeriod>(
+      context: context,
+      useSafeArea: true,
+      builder: (_) => V2Localized(
+        child: V2Surface(
+          child: V2SheetSurface(
+            child: SingleChildScrollView(
+              child: Column(
+                mainAxisSize: MainAxisSize.min,
+                children: [
+                  for (final item in _HistoryPeriod.values)
+                    ListTile(
+                      title: Text(strings[item.name]),
+                      selected: item == _period,
+                      onTap: () => Navigator.of(context).pop(item),
+                    ),
+                ],
+              ),
+            ),
+          ),
+        ),
+      ),
+    );
+    if (period == null || !context.mounted) return;
+    setState(() {
+      if (_period != period) _selectedDate = DateTime.now();
+      _period = period;
+      _expandedBookingId = null;
+    });
+    await _pickDate(context);
+  }
+
+  Widget _content(BuildContext context) {
+    final strings = V2Strings.of(context);
     if (_isLoading) {
       return const AppListShimmer(
         itemCount: 5,
@@ -284,9 +348,9 @@ class _PatientAppointmentHistoryScreenState
     if (_error != null) {
       return _MessageState(
         icon: Icons.error_outline_rounded,
-        title: 'Couldn’t load history',
+        title: strings['historyError'],
         message: _error!,
-        actionLabel: 'Retry',
+        actionLabel: strings['retry'],
         onAction: _load,
       );
     }
@@ -294,8 +358,8 @@ class _PatientAppointmentHistoryScreenState
     if (history.isEmpty) {
       return _MessageState(
         icon: Icons.history_rounded,
-        title: 'No history found',
-        message: 'Your completed consultations will appear here.',
+        title: strings['historyEmpty'],
+        message: strings['historyEmptyDescription'],
         onRefresh: _load,
       );
     }
@@ -304,7 +368,7 @@ class _PatientAppointmentHistoryScreenState
       color: AppColors.brand,
       child: ListView.builder(
         physics: const AlwaysScrollableScrollPhysics(),
-        padding: const EdgeInsets.all(16),
+        padding: const EdgeInsets.fromLTRB(24, 0, 24, 24),
         itemCount: history.length,
         itemBuilder: (context, index) {
           final booking = history[index];
@@ -314,7 +378,9 @@ class _PatientAppointmentHistoryScreenState
             rating: _ratingsByBookingId[booking.id],
             expanded: _expandedBookingId == booking.id,
             onTap: () => setState(() {
-              _expandedBookingId = _expandedBookingId == booking.id ? null : booking.id;
+              _expandedBookingId = _expandedBookingId == booking.id
+                  ? null
+                  : booking.id;
             }),
             onDoctorTap: () => _openDoctor(booking),
             onChatTap: () => _openChat(booking),
@@ -345,7 +411,8 @@ class _HistoryCard extends StatelessWidget {
   final VoidCallback onChatTap;
 
   DateTime get _date =>
-      (booking.completedAt ?? booking.cancelledAt ?? booking.updatedAt).toLocal();
+      (booking.completedAt ?? booking.cancelledAt ?? booking.updatedAt)
+          .toLocal();
 
   String get _doctorSubtitle {
     final specialization = doctor?.specialization?.trim() ?? '';
@@ -362,182 +429,220 @@ class _HistoryCard extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final completed = booking.status == BookingStatus.completed;
-    final statusColor = completed ? const Color(0xFF16834A) : const Color(0xFFB42318);
+    final strings = V2Strings.of(context);
     final hasImage = doctor?.profileImage?.trim().isNotEmpty == true;
     return Container(
-      margin: const EdgeInsets.only(bottom: 14),
+      margin: const EdgeInsets.only(bottom: 12),
       decoration: BoxDecoration(
-        color: Colors.white,
-        borderRadius: BorderRadius.circular(14),
-        boxShadow: [BoxShadow(
-          color: Colors.black.withValues(alpha: 0.04),
-          blurRadius: 14,
-          offset: const Offset(0, 5),
-        )],
+        color: V2Colors.neutral,
+        borderRadius: BorderRadius.circular(17),
       ),
       child: Material(
         color: Colors.transparent,
         child: InkWell(
           onTap: onTap,
-          borderRadius: BorderRadius.circular(14),
+          borderRadius: BorderRadius.circular(17),
           child: Padding(
-            padding: const EdgeInsets.all(16),
-            child: Column(children: [
-              GestureDetector(
-                behavior: HitTestBehavior.opaque,
-                onTap: doctor == null ? null : onDoctorTap,
-                child: Row(children: [
-                  CircleAvatar(
-                    radius: 23,
-                    backgroundColor: const Color(0xFFF1F3F5),
-                    backgroundImage: hasImage
-                        ? CachedNetworkImageProvider(doctor!.profileImage!)
-                        : null,
-                    child: hasImage ? null : AppIcon(Icons.person_rounded,
-                      color: AppColors.textSecondary, size: 22),
-                  ),
-                  const SizedBox(width: 12),
-                  Expanded(child: Column(
-                    crossAxisAlignment: CrossAxisAlignment.start,
+            padding: const EdgeInsetsDirectional.fromSTEB(13, 14, 12, 14),
+            child: Column(
+              children: [
+                ConstrainedBox(
+                  constraints: const BoxConstraints(minHeight: 62),
+                  child: Row(
+                    spacing: 12,
                     children: [
-                      Row(children: [
-                        Flexible(child: Text(
-                          doctor?.name ?? 'Doctor unavailable',
-                          maxLines: 1,
-                          overflow: TextOverflow.ellipsis,
-                          style: GoogleFonts.outfit(
-                            fontSize: 15.5, fontWeight: FontWeight.w500,
-                            color: AppColors.textPrimary,
-                          ),
-                        )),
-                        if (doctor?.isDoctorVerified == true) ...[
-                          const SizedBox(width: 5),
-                          AppIcon(Icons.verified_rounded, size: 16, color: AppColors.brand),
-                        ],
-                      ]),
-                      const SizedBox(height: 3),
-                      Text(_doctorSubtitle,
-                        maxLines: 1, overflow: TextOverflow.ellipsis,
-                        style: GoogleFonts.outfit(fontSize: 12,
-                          color: AppColors.textSecondary)),
-                    ],
-                  )),
-                ]),
-              ),
-              const SizedBox(height: 14),
-              Row(children: [
-                Container(
-                  padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 5),
-                  decoration: BoxDecoration(
-                    color: statusColor.withValues(alpha: 0.1),
-                    borderRadius: BorderRadius.circular(20),
-                  ),
-                  child: Text(completed ? 'Completed' : 'Cancelled',
-                    style: GoogleFonts.outfit(
-                      fontSize: 11.5, fontWeight: FontWeight.w500,
-                      color: statusColor,
-                    )),
-                ),
-                const Spacer(),
-                Text(DateFormat('dd MMM yyyy').format(_date),
-                  style: GoogleFonts.outfit(fontSize: 12,
-                    color: AppColors.textSecondary)),
-                const SizedBox(width: 5),
-                AppIcon(expanded ? Icons.expand_less : Icons.expand_more,
-                  size: 21, color: AppColors.textSecondary),
-              ]),
-              if ((completed && booking.followUpDate != null) ||
-                  rating != null) ...[
-                const SizedBox(height: 10),
-                Align(
-                  alignment: Alignment.centerLeft,
-                  child: Wrap(
-                    spacing: 8,
-                    runSpacing: 7,
-                    children: [
-                      if (completed && booking.followUpDate != null)
-                        _HistoryMetaPill(
-                          icon: Icons.event_repeat_rounded,
-                          text:
-                              'Follow-up on ${DateFormat('dd MMM yyyy').format(booking.followUpDate!)}',
-                          color: const Color(0xFF175CD3),
-                          background: const Color(0xFFEAF3FF),
-                        ),
-                      if (rating != null)
-                        _HistoryMetaPill(
-                          icon: Icons.star_rounded,
-                          text: '$rating',
-                          color: const Color(0xFF9A6700),
-                          background: const Color(0xFFFFF4D6),
-                        ),
-                    ],
-                  ),
-                ),
-              ],
-              if (expanded) ...[
-                const SizedBox(height: 14),
-                Container(
-                  width: double.infinity,
-                  padding: const EdgeInsets.all(13),
-                  decoration: BoxDecoration(
-                    color: const Color(0xFFF7F8FA),
-                    borderRadius: BorderRadius.circular(10),
-                  ),
-                  child: Column(children: [
-                    _DetailRow(
-                      label: completed ? 'Completed on' : 'Cancelled on',
-                      value: DateFormat('dd MMM yyyy • hh:mm a').format(_date),
-                    ),
-                    const SizedBox(height: 10),
-                    _DetailRow(
-                      label: 'Consultation fee',
-                      value: 'Rs. ${NumberFormat('#,##0').format(booking.consultationFee)}',
-                    ),
-                    if (!completed && booking.cancellationReason?.trim().isNotEmpty == true) ...[
-                      const SizedBox(height: 10),
-                      _DetailRow(label: 'Reason', value: booking.cancellationReason!.trim()),
-                    ],
-                    const SizedBox(height: 13),
-                    Align(
-                      alignment: Alignment.centerRight,
-                      child: UnreadMessageBadge(
-                        bookingId: booking.id,
-                        isDoctor: false,
-                        child: OutlinedButton.icon(
-                          onPressed: onChatTap,
-                          icon: const AppIcon(
-                            Icons.chat_bubble_outline_rounded,
-                            size: 17,
-                          ),
-                          label: Text(
-                            'View chat',
-                            style: GoogleFonts.outfit(
-                              fontSize: 12.5,
-                              fontWeight: FontWeight.w500,
+                      V2Tap(
+                        label: strings['doctorProfile'],
+                        onTap: doctor == null ? null : onDoctorTap,
+                        child: SizedBox.square(
+                          dimension: 48,
+                          child: Center(
+                            child: V2Avatar(
+                              diameter: 44,
+                              image: hasImage
+                                  ? CachedNetworkImageProvider(
+                                      doctor!.profileImage!,
+                                    )
+                                  : null,
+                              background: V2Colors.surface,
+                              fallback: const V2Artwork(
+                                'history_doctor',
+                                width: 21,
+                              ),
                             ),
-                          ),
-                          style: OutlinedButton.styleFrom(
-                            foregroundColor: AppColors.brand,
-                            backgroundColor: Colors.white,
-                            side: BorderSide(
-                              color: AppColors.brand.withValues(alpha: 0.25),
-                            ),
-                            padding: const EdgeInsets.symmetric(
-                              horizontal: 14,
-                              vertical: 10,
-                            ),
-                            shape: RoundedRectangleBorder(
-                              borderRadius: BorderRadius.circular(999),
-                            ),
-                            tapTargetSize: MaterialTapTargetSize.shrinkWrap,
                           ),
                         ),
                       ),
-                    ),
-                  ]),
+                      Expanded(
+                        child: Column(
+                          mainAxisSize: MainAxisSize.min,
+                          crossAxisAlignment: CrossAxisAlignment.start,
+                          children: [
+                            Text(
+                              doctor?.name ?? strings['unavailable'],
+                              style: v2Type(
+                                16,
+                                22,
+                                weight: FontWeight.w500,
+                                tracking: -2.5999999046325684,
+                                percent: true,
+                              ),
+                            ),
+                            const SizedBox(height: 3),
+                            Text(
+                              _doctorSubtitle,
+                              style: v2Type(
+                                13,
+                                18,
+                                tracking: -.6499999761581421,
+                                percent: true,
+                                color: V2Colors.ink.withValues(alpha: .69),
+                              ),
+                            ),
+                          ],
+                        ),
+                      ),
+                      Flexible(
+                        child: Container(
+                          constraints: const BoxConstraints(
+                            minHeight: 29,
+                            minWidth: 94,
+                          ),
+                          padding: const EdgeInsets.symmetric(
+                            horizontal: 8,
+                            vertical: 4,
+                          ),
+                          decoration: BoxDecoration(
+                            color: completed
+                                ? const Color(0xff14a250).withValues(alpha: .09)
+                                : V2Colors.surface,
+                            borderRadius: BorderRadius.circular(14.5),
+                          ),
+                          alignment: Alignment.center,
+                          child: Text(
+                            strings[completed ? 'completed' : 'cancelled'],
+                            textAlign: TextAlign.center,
+                            style: v2Type(
+                              12,
+                              16,
+                              weight: FontWeight.w500,
+                              tracking: -2.5999999046325684,
+                              percent: true,
+                              color: completed
+                                  ? const Color(0xff0d6833)
+                                  : V2Colors.ink.withValues(alpha: .69),
+                            ),
+                          ),
+                        ),
+                      ),
+                    ],
+                  ),
                 ),
+                if ((completed && booking.followUpDate != null) ||
+                    rating != null) ...[
+                  const SizedBox(height: 10),
+                  Align(
+                    alignment: Alignment.centerLeft,
+                    child: Wrap(
+                      spacing: 8,
+                      runSpacing: 7,
+                      children: [
+                        if (completed && booking.followUpDate != null)
+                          _HistoryMetaPill(
+                            icon: Icons.event_repeat_rounded,
+                            text:
+                                'Follow-up on ${DateFormat('dd MMM yyyy').format(booking.followUpDate!)}',
+                            color: const Color(0xFF175CD3),
+                            background: const Color(0xFFEAF3FF),
+                          ),
+                        if (rating != null)
+                          _HistoryMetaPill(
+                            icon: Icons.star_rounded,
+                            text: '$rating',
+                            color: const Color(0xFF9A6700),
+                            background: const Color(0xFFFFF4D6),
+                          ),
+                      ],
+                    ),
+                  ),
+                ],
+                if (expanded) ...[
+                  const SizedBox(height: 14),
+                  Container(
+                    width: double.infinity,
+                    padding: const EdgeInsets.all(13),
+                    decoration: BoxDecoration(
+                      color: const Color(0xFFF7F8FA),
+                      borderRadius: BorderRadius.circular(10),
+                    ),
+                    child: Column(
+                      children: [
+                        _DetailRow(
+                          label: completed ? 'Completed on' : 'Cancelled on',
+                          value: DateFormat(
+                            'dd MMM yyyy • hh:mm a',
+                          ).format(_date),
+                        ),
+                        const SizedBox(height: 10),
+                        _DetailRow(
+                          label: 'Consultation fee',
+                          value:
+                              'Rs. ${NumberFormat('#,##0').format(booking.consultationFee)}',
+                        ),
+                        if (!completed &&
+                            booking.cancellationReason?.trim().isNotEmpty ==
+                                true) ...[
+                          const SizedBox(height: 10),
+                          _DetailRow(
+                            label: 'Reason',
+                            value: booking.cancellationReason!.trim(),
+                          ),
+                        ],
+                        const SizedBox(height: 13),
+                        Align(
+                          alignment: Alignment.centerRight,
+                          child: UnreadMessageBadge(
+                            bookingId: booking.id,
+                            isDoctor: false,
+                            child: OutlinedButton.icon(
+                              onPressed: onChatTap,
+                              icon: const AppIcon(
+                                Icons.chat_bubble_outline_rounded,
+                                size: 17,
+                              ),
+                              label: Text(
+                                'View chat',
+                                style: GoogleFonts.outfit(
+                                  fontSize: 12.5,
+                                  fontWeight: FontWeight.w500,
+                                ),
+                              ),
+                              style: OutlinedButton.styleFrom(
+                                foregroundColor: AppColors.brand,
+                                backgroundColor: Colors.white,
+                                side: BorderSide(
+                                  color: AppColors.brand.withValues(
+                                    alpha: 0.25,
+                                  ),
+                                ),
+                                padding: const EdgeInsets.symmetric(
+                                  horizontal: 14,
+                                  vertical: 10,
+                                ),
+                                shape: RoundedRectangleBorder(
+                                  borderRadius: BorderRadius.circular(999),
+                                ),
+                                tapTargetSize: MaterialTapTargetSize.shrinkWrap,
+                              ),
+                            ),
+                          ),
+                        ),
+                      ],
+                    ),
+                  ),
+                ],
               ],
-            ]),
+            ),
           ),
         ),
       ),
@@ -552,16 +657,32 @@ class _DetailRow extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    return Row(crossAxisAlignment: CrossAxisAlignment.start, children: [
-      Expanded(child: Text(label, style: GoogleFonts.outfit(
-        fontSize: 12, color: AppColors.textSecondary))),
-      const SizedBox(width: 16),
-      Flexible(child: Text(value, textAlign: TextAlign.right,
-        style: GoogleFonts.outfit(
-          fontSize: 12.5, fontWeight: FontWeight.w500,
-          color: AppColors.textPrimary,
-        ))),
-    ]);
+    return Row(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        Expanded(
+          child: Text(
+            label,
+            style: GoogleFonts.outfit(
+              fontSize: 12,
+              color: AppColors.textSecondary,
+            ),
+          ),
+        ),
+        const SizedBox(width: 16),
+        Flexible(
+          child: Text(
+            value,
+            textAlign: TextAlign.right,
+            style: GoogleFonts.outfit(
+              fontSize: 12.5,
+              fontWeight: FontWeight.w500,
+              color: AppColors.textPrimary,
+            ),
+          ),
+        ),
+      ],
+    );
   }
 }
 
@@ -627,22 +748,35 @@ class _MessageState extends StatelessWidget {
         SizedBox(height: MediaQuery.sizeOf(context).height * 0.16),
         AppIcon(icon, size: 54, color: Colors.grey.shade300),
         const SizedBox(height: 14),
-        Text(title, textAlign: TextAlign.center, style: GoogleFonts.outfit(
-          fontSize: 16, fontWeight: FontWeight.w500, color: AppColors.textPrimary,
-        )),
+        Text(
+          title,
+          textAlign: TextAlign.center,
+          style: GoogleFonts.outfit(
+            fontSize: 16,
+            fontWeight: FontWeight.w500,
+            color: AppColors.textPrimary,
+          ),
+        ),
         const SizedBox(height: 6),
         Padding(
           padding: const EdgeInsets.symmetric(horizontal: 32),
-          child: Text(message, textAlign: TextAlign.center,
-            style: GoogleFonts.outfit(fontSize: 12.5,
-              color: AppColors.textSecondary)),
+          child: Text(
+            message,
+            textAlign: TextAlign.center,
+            style: GoogleFonts.outfit(
+              fontSize: 12.5,
+              color: AppColors.textSecondary,
+            ),
+          ),
         ),
         if (onAction != null) ...[
           const SizedBox(height: 16),
-          Center(child: TextButton(
-            onPressed: onAction,
-            child: Text(actionLabel ?? 'Retry'),
-          )),
+          Center(
+            child: TextButton(
+              onPressed: onAction,
+              child: Text(actionLabel ?? 'Retry'),
+            ),
+          ),
         ],
       ],
     );

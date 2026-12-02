@@ -7,6 +7,7 @@ import 'package:darmaan/design_v2/foundation.dart';
 import 'package:darmaan/design_v2/localization.dart';
 import 'package:darmaan/design_v2/splash.dart';
 import 'package:flutter/material.dart';
+import 'package:flutter_localizations/flutter_localizations.dart';
 import 'package:flutter/services.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
@@ -74,9 +75,7 @@ class StageBPreviewApp extends StatelessWidget {
     supportedLocales: v2Locales,
     localizationsDelegates: const [
       V2Strings.delegate,
-      V2WidgetsLocalizations.delegate,
-      v2MaterialDelegate,
-      v2CupertinoDelegate,
+      ...GlobalMaterialLocalizations.delegates,
     ],
     theme: ThemeData(useMaterial3: true),
     home: V2Surface(
@@ -312,6 +311,7 @@ class _StageBPreviewState extends State<_StageBPreview> {
     verified: true,
     available: true,
     showDivider: origin != StageBSurface.search,
+    dividerTrailing: doctor == _doctors.first ? 12 : 16,
     onOpen: () => _showConversation(doctor),
     onPhoto: () => _showPortrait(doctor, origin),
   );
@@ -337,7 +337,7 @@ class _StageBPreviewState extends State<_StageBPreview> {
       child: Column(
         children: [
           Padding(
-            padding: const EdgeInsetsDirectional.fromSTEB(24, 16, 24, 0),
+            padding: const EdgeInsets.only(top: 13),
             child: V2SearchField(
               controller: _search,
               hint: strings['search'],
@@ -349,57 +349,15 @@ class _StageBPreviewState extends State<_StageBPreview> {
           ),
           Expanded(
             child: ListView(
-              padding: const EdgeInsetsDirectional.only(start: 24, top: 24),
+              padding: const EdgeInsetsDirectional.only(start: 24, top: 21),
               children: [
-                V2FilterGroup(
-                  title: strings['specialties'],
-                  children: [
-                    for (final (key, width) in [
-                      ('general', 87.0),
-                      ('cardio', 80.0),
-                      ('skin', 65.0),
-                      ('child', 70.0),
-                      ('women', 85.0),
-                      ('dental', 79.0),
-                      ('mental', 81.0),
-                      ('eye', 63.0),
-                    ])
-                      V2FilterChip(
-                        key: ValueKey(key),
-                        label: strings[key],
-                        minimumWidth: width,
-                        icon: key == 'cardio' && _specialty == key
-                            ? 'specialty_cardio_selected'
-                            : 'specialty_$key',
-                        selected: _specialty == key,
-                        onPressed: () => setState(
-                          () => _specialty = _specialty == key ? null : key,
-                        ),
-                      ),
-                  ],
-                ),
-                const SizedBox(height: 17),
-                V2FilterGroup(
-                  title: strings['languages'],
-                  children: [
-                    for (final (code, label, width) in [
-                      (null, strings['all'], 49.0),
-                      ('fa', 'فارسی', 65.0),
-                      ('ur', 'اردو', 58.0),
-                      ('bal', 'بلوچی', 67.0),
-                      ('en', 'English', 73.0),
-                    ])
-                      V2FilterChip(
-                        key: ValueKey(code ?? 'all'),
-                        label: label,
-                        minimumWidth: width,
-                        arabicScript: code != null && code != 'en',
-                        selected: code != null && _language == code,
-                        onPressed: () => setState(
-                          () => _language = _language == code ? null : code,
-                        ),
-                      ),
-                  ],
+                V2DoctorFilterControls(
+                  specialty: _specialty,
+                  language: _language,
+                  onSpecialtyChanged: (value) =>
+                      setState(() => _specialty = value),
+                  onLanguageChanged: (value) =>
+                      setState(() => _language = value),
                 ),
                 const SizedBox(height: 17),
                 Padding(
@@ -445,126 +403,81 @@ class _StageBPreviewState extends State<_StageBPreview> {
         semanticsLabel: strings['dismiss'],
         onDismiss: _back,
       ),
-      LayoutBuilder(
-        builder: (context, constraints) {
-          final viewport = MediaQuery.paddingOf(context);
-          final top = math.max(
-            viewport.top,
-            math.min(
-              (constraints.maxHeight - 322) * 200 / 530,
-              constraints.maxHeight - viewport.bottom,
-            ),
-          );
-          return Padding(
-            padding: EdgeInsets.only(top: top, bottom: viewport.bottom),
-            child: Align(
-              alignment: Alignment.topCenter,
-              child: V2PortraitPreview(
-                fee: 'Rs. 1,500',
-                experience: '8 years',
-                consultLabel: strings['consult'],
-                onConsult: () => _showConversation(_selectedDoctor),
-              ),
-            ),
-          );
-        },
+      V2PortraitPreview.position(
+        V2PortraitPreview(
+          fee: 'Rs. 1,500',
+          experience: '8 years',
+          consultLabel: strings['consult'],
+          onConsult: () => _showConversation(_selectedDoctor),
+        ),
       ),
     ],
   );
 
-  Widget _authentication() => Stack(
-    fit: StackFit.expand,
+  Widget _authentication() => CustomMultiChildLayout(
+    delegate: _AuthSheetLayout(topSafeArea: MediaQuery.paddingOf(context).top),
     children: [
-      SafeArea(
-        child: Column(
-          children: [
-            V2AccountBar(
-              title: strings['profile'],
-              backLabel: strings['back'],
-              onBack: _back,
-            ),
-            Expanded(
-              child: Align(
-                alignment: const Alignment(0, -.32),
-                child: SingleChildScrollView(
-                  padding: const EdgeInsets.symmetric(horizontal: 48),
-                  child: Column(
-                    mainAxisSize: MainAxisSize.min,
-                    children: [
-                      Container(
-                        width: 64,
-                        height: 64,
-                        alignment: Alignment.center,
-                        decoration: BoxDecoration(
-                          color: V2Colors.paleBlue,
-                          borderRadius: BorderRadius.circular(20),
-                        ),
-                        child: const V2Artwork('guest_profile', width: 30),
-                      ),
-                      const SizedBox(height: 24),
-                      Text(
-                        strings['guestTitle'],
-                        textAlign: TextAlign.center,
-                        style: v2Type(
-                          25,
-                          32,
-                          weight: FontWeight.w500,
-                          tracking: -4,
-                          percent: true,
-                        ),
-                      ),
-                      const SizedBox(height: 10),
-                      Text(
-                        strings['guestDescription'],
-                        textAlign: TextAlign.center,
-                        style: v2Type(
-                          15,
-                          21,
-                          color: V2Colors.ink.withValues(alpha: .69),
-                        ),
-                      ),
-                      const SizedBox(height: 52),
-                    ],
+      LayoutId(
+        id: _AuthLayer.background,
+        child: SafeArea(
+          bottom: false,
+          child: LayoutBuilder(
+            builder: (context, constraints) {
+              if (constraints.maxHeight < 62) return const SizedBox.shrink();
+              return Column(
+                children: [
+                  V2AccountBar(
+                    title: strings['profile'],
+                    backLabel: strings['back'],
+                    onBack: _back,
                   ),
-                ),
-              ),
-            ),
-          ],
+                  Expanded(
+                    child: Align(
+                      alignment: Alignment.bottomCenter,
+                      child: SingleChildScrollView(
+                        padding: const EdgeInsets.fromLTRB(24, 8, 24, 16),
+                        child: V2GuestProfilePrompt(
+                          title: strings['guestTitle'],
+                          description: strings['guestDescription'],
+                        ),
+                      ),
+                    ),
+                  ),
+                ],
+              );
+            },
+          ),
         ),
       ),
-      ModalBarrier(
-        color: V2AuthSheet.scrim,
-        dismissible: true,
-        semanticsLabel: strings['dismiss'],
-        onDismiss: _back,
+      LayoutId(
+        id: _AuthLayer.scrim,
+        child: ModalBarrier(
+          color: V2AuthSheet.scrim,
+          dismissible: true,
+          semanticsLabel: strings['dismiss'],
+          onDismiss: _back,
+        ),
       ),
-      LayoutBuilder(
-        builder: (context, size) => Align(
-          alignment: Alignment.bottomCenter,
-          child: ConstrainedBox(
-            constraints: BoxConstraints(
-              maxHeight: size.maxHeight - MediaQuery.paddingOf(context).top,
+      LayoutId(
+        id: _AuthLayer.sheet,
+        child: V2SheetSurface(
+          child: Padding(
+            padding: EdgeInsets.only(
+              bottom: MediaQuery.paddingOf(context).bottom,
             ),
-            child: V2SheetSurface(
-              child: Padding(
-                padding: EdgeInsets.only(
-                  bottom: MediaQuery.paddingOf(context).bottom,
-                ),
-                child: V2AuthSheet(
-                  title: strings['signIn'],
-                  phoneLabel: strings['phone'],
-                  countryLabel: strings['country'],
-                  countryCode: '+92',
-                  number: _phone,
-                  sendLabel: strings['sendCode'],
-                  registerLabel: strings['register'],
-                  closeLabel: strings['dismiss'],
-                  onClose: _back,
-                  onCountry: () {},
-                  onSend: () {},
-                  onRegister: () {},
-                ),
-              ),
+            child: V2AuthSheet(
+              title: strings['signIn'],
+              phoneLabel: strings['phone'],
+              countryLabel: strings['country'],
+              countryCode: '+92',
+              number: _phone,
+              sendLabel: strings['sendCode'],
+              registerLabel: strings['register'],
+              closeLabel: strings['dismiss'],
+              onClose: _back,
+              onCountry: () {},
+              onSend: () {},
+              onRegister: () {},
             ),
           ),
         ),
@@ -772,4 +685,32 @@ class _StageBPreviewState extends State<_StageBPreview> {
       ),
     ),
   ];
+}
+
+enum _AuthLayer { background, scrim, sheet }
+
+class _AuthSheetLayout extends MultiChildLayoutDelegate {
+  _AuthSheetLayout({required this.topSafeArea});
+  final double topSafeArea;
+
+  @override
+  void performLayout(Size size) {
+    final sheet = layoutChild(
+      _AuthLayer.sheet,
+      BoxConstraints.tightFor(
+        width: size.width,
+      ).copyWith(maxHeight: math.max(0, size.height - topSafeArea)),
+    );
+    final top = size.height - sheet.height;
+    layoutChild(
+      _AuthLayer.background,
+      BoxConstraints.tight(Size(size.width, top)),
+    );
+    layoutChild(_AuthLayer.scrim, BoxConstraints.tight(size));
+    positionChild(_AuthLayer.sheet, Offset(0, top));
+  }
+
+  @override
+  bool shouldRelayout(_AuthSheetLayout oldDelegate) =>
+      topSafeArea != oldDelegate.topSafeArea;
 }

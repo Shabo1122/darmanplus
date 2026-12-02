@@ -3,6 +3,7 @@ import 'dart:math' as math;
 import 'package:flutter/material.dart';
 
 import 'foundation.dart';
+import 'localization.dart';
 
 class V2DiscoveryHeader extends StatelessWidget {
   const V2DiscoveryHeader({
@@ -75,26 +76,18 @@ class V2SearchField extends StatelessWidget {
   final bool filtered;
 
   @override
-  Widget build(BuildContext context) => Container(
-    constraints: const BoxConstraints(minHeight: 42),
-    decoration: BoxDecoration(
-      color: V2Colors.field,
-      borderRadius: BorderRadius.circular(V2Metrics.pill),
-    ),
-    child: Row(
-      children: [
-        V2IconAction(
-          label: backLabel,
-          onPressed: onBack,
-          extent: 36,
-          visualSize: 24,
-          art: Padding(
-            padding: EdgeInsetsDirectional.only(start: filtered ? 0 : 6),
-            child: const V2Artwork('search_back', width: 18, directional: true),
+  Widget build(BuildContext context) => Stack(
+    children: [
+      Padding(
+        padding: const EdgeInsetsDirectional.fromSTEB(24, 3, 24, 3),
+        child: Container(
+          constraints: const BoxConstraints(minHeight: 42),
+          decoration: BoxDecoration(
+            color: V2Colors.field,
+            borderRadius: BorderRadius.circular(V2Metrics.pill),
           ),
-        ),
-        if (filtered) const SizedBox(width: 1),
-        Expanded(
+          alignment: AlignmentDirectional.centerStart,
+          padding: EdgeInsetsDirectional.only(start: filtered ? 37 : 36),
           child: V2Field(
             controller: controller,
             onChanged: onChanged,
@@ -122,8 +115,23 @@ class V2SearchField extends StatelessWidget {
             ),
           ),
         ),
-      ],
-    ),
+      ),
+      PositionedDirectional(
+        start: 12,
+        top: 0,
+        bottom: 0,
+        width: 48,
+        child: V2IconAction(
+          label: backLabel,
+          onPressed: onBack,
+          visualSize: 48,
+          art: Padding(
+            padding: EdgeInsetsDirectional.only(start: filtered ? 12 : 18),
+            child: const V2Artwork('search_back', width: 18, directional: true),
+          ),
+        ),
+      ),
+    ],
   );
 }
 
@@ -156,7 +164,10 @@ class V2FilterChip extends StatelessWidget {
         padding: const EdgeInsets.symmetric(vertical: 6),
         child: Container(
           constraints: BoxConstraints(minHeight: 36, minWidth: minimumWidth),
-          padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 5),
+          padding: EdgeInsets.symmetric(
+            horizontal: icon == null ? 12 : 10,
+            vertical: 5,
+          ),
           decoration: BoxDecoration(
             color: selected ? V2Colors.selectedLanguage : V2Colors.neutral,
             borderRadius: BorderRadius.circular(V2Metrics.pill),
@@ -231,6 +242,79 @@ class V2FilterGroup extends StatelessWidget {
   );
 }
 
+class V2DoctorFilterControls extends StatelessWidget {
+  const V2DoctorFilterControls({
+    super.key,
+    required this.specialty,
+    required this.language,
+    required this.onSpecialtyChanged,
+    required this.onLanguageChanged,
+  });
+
+  final String? specialty;
+  final String? language;
+  final ValueChanged<String?> onSpecialtyChanged;
+  final ValueChanged<String?> onLanguageChanged;
+
+  @override
+  Widget build(BuildContext context) {
+    final strings = V2Strings.of(context);
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        V2FilterGroup(
+          title: strings['specialties'],
+          children: [
+            for (final (code, width) in const [
+              ('general', 87.0),
+              ('cardio', 80.0),
+              ('skin', 65.0),
+              ('child', 70.0),
+              ('women', 85.0),
+              ('dental', 79.0),
+              ('mental', 81.0),
+              ('eye', 63.0),
+            ])
+              V2FilterChip(
+                key: ValueKey(code),
+                label: strings[code],
+                minimumWidth: width,
+                icon: code == 'cardio' && specialty == code
+                    ? 'specialty_cardio_selected'
+                    : 'specialty_$code',
+                selected: specialty == code,
+                onPressed: () =>
+                    onSpecialtyChanged(specialty == code ? null : code),
+              ),
+          ],
+        ),
+        const SizedBox(height: 17),
+        V2FilterGroup(
+          title: strings['languages'],
+          children: [
+            for (final (code, label, width) in [
+              (null, strings['all'], 49.0),
+              ('fa', 'فارسی', 65.0),
+              ('ur', 'اردو', 58.0),
+              ('bal', 'بلوچی', 67.0),
+              ('en', 'English', 73.0),
+            ])
+              V2FilterChip(
+                key: ValueKey(code ?? 'all'),
+                label: label,
+                minimumWidth: width,
+                arabicScript: code != null && code != 'en',
+                selected: code != null && language == code,
+                onPressed: () =>
+                    onLanguageChanged(language == code ? null : code),
+              ),
+          ],
+        ),
+      ],
+    );
+  }
+}
+
 class V2DoctorTile extends StatelessWidget {
   const V2DoctorTile({
     super.key,
@@ -244,6 +328,8 @@ class V2DoctorTile extends StatelessWidget {
     required this.onPhoto,
     this.image,
     this.showDivider = true,
+    this.dividerTrailing = 12,
+    this.consultationStatus,
   });
 
   final String name;
@@ -256,6 +342,8 @@ class V2DoctorTile extends StatelessWidget {
   final VoidCallback onPhoto;
   final ImageProvider? image;
   final bool showDivider;
+  final double dividerTrailing;
+  final String? consultationStatus;
 
   @override
   Widget build(BuildContext context) => Column(
@@ -316,6 +404,18 @@ class V2DoctorTile extends StatelessWidget {
                               color: V2Colors.ink.withValues(alpha: .6),
                             ),
                           ),
+                          if (consultationStatus case final status?)
+                            Text(
+                              status,
+                              maxLines: 1,
+                              overflow: TextOverflow.ellipsis,
+                              style: v2Type(
+                                12,
+                                16,
+                                weight: FontWeight.w500,
+                                color: V2Colors.brand,
+                              ),
+                            ),
                         ],
                       ),
                     ),
@@ -335,7 +435,7 @@ class V2DoctorTile extends StatelessWidget {
       const SizedBox(height: 11.5),
       if (showDivider)
         Padding(
-          padding: const EdgeInsetsDirectional.only(start: 62, end: 13),
+          padding: EdgeInsetsDirectional.only(start: 63, end: dividerTrailing),
           child: SizedBox(
             width: double.infinity,
             height: 1,
@@ -355,17 +455,81 @@ class V2NavDestination {
   final String icon;
 }
 
+class V2PendingDiscoveryCard extends StatelessWidget {
+  const V2PendingDiscoveryCard({
+    super.key,
+    required this.label,
+    required this.doctorName,
+    required this.onTap,
+  });
+
+  final String label;
+  final String doctorName;
+  final VoidCallback onTap;
+
+  @override
+  Widget build(BuildContext context) => V2Tap(
+    onTap: onTap,
+    radius: 14,
+    child: Container(
+      constraints: const BoxConstraints(minHeight: 55),
+      padding: const EdgeInsetsDirectional.fromSTEB(12, 8, 11, 8),
+      decoration: BoxDecoration(
+        color: V2Colors.paleBlue,
+        borderRadius: BorderRadius.circular(14),
+      ),
+      child: Row(
+        spacing: 8,
+        children: [
+          const V2Artwork('pending_schedule', width: 19),
+          Expanded(
+            child: Column(
+              mainAxisSize: MainAxisSize.min,
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Text(
+                  label,
+                  style: v2Type(
+                    14,
+                    18,
+                    weight: FontWeight.w500,
+                    tracking: -3,
+                    percent: true,
+                    color: V2Colors.strongInk,
+                  ),
+                ),
+                Text(
+                  doctorName,
+                  style: v2Type(
+                    12,
+                    16,
+                    tracking: .10000000149011612,
+                    color: V2Colors.secondaryInk,
+                  ),
+                ),
+              ],
+            ),
+          ),
+          const V2Artwork('pending_next', width: 18, directional: true),
+        ],
+      ),
+    ),
+  );
+}
+
 class V2NavigationBar extends StatelessWidget {
   const V2NavigationBar({
     super.key,
     required this.destinations,
     required this.selected,
     required this.onSelected,
+    this.preserveSourceColors = true,
   });
 
   final List<V2NavDestination> destinations;
   final int selected;
   final ValueChanged<int> onSelected;
+  final bool preserveSourceColors;
 
   @override
   Widget build(BuildContext context) => Material(
@@ -384,50 +548,67 @@ class V2NavigationBar extends StatelessWidget {
         const SizedBox(height: 26.5),
         Padding(
           padding: const EdgeInsets.only(bottom: 2),
-          child: Row(
-            crossAxisAlignment: CrossAxisAlignment.start,
-            children: [
-              for (var i = 0; i < destinations.length; i++)
-                Expanded(
-                  child: V2Tap(
-                    label: destinations[i].label,
-                    onTap: () => onSelected(i),
-                    selected: i == selected,
-                    child: ConstrainedBox(
-                      constraints: const BoxConstraints(minHeight: 48),
-                      child: Column(
-                        children: [
-                          V2Artwork(
-                            destinations[i].icon,
-                            width: 24,
-                            tint: selected == 0
-                                ? null
-                                : i == selected
-                                ? V2Colors.strongInk
-                                : V2Colors.muted,
-                          ),
-                          Text(
-                            destinations[i].label,
-                            textAlign: TextAlign.center,
-                            style: v2Type(
-                              12,
-                              15,
-                              tracking: -3,
-                              percent: true,
-                              weight: i == selected
-                                  ? FontWeight.w500
-                                  : FontWeight.w400,
-                              color: i == selected
-                                  ? V2Colors.strongInk
-                                  : V2Colors.muted,
+          child: LayoutBuilder(
+            builder: (context, constraints) {
+              final mirror = Directionality.of(context) == TextDirection.rtl
+                  ? -1
+                  : 1;
+              final authoredStep = constraints.maxWidth * 135 / 393;
+              final slotStep = constraints.maxWidth / destinations.length;
+              return Row(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  for (var i = 0; i < destinations.length; i++)
+                    Expanded(
+                      child: V2Tap(
+                        label: destinations[i].label,
+                        onTap: () => onSelected(i),
+                        selected: i == selected,
+                        child: ConstrainedBox(
+                          constraints: const BoxConstraints(minHeight: 48),
+                          child: Transform.translate(
+                            offset: Offset(
+                              destinations.length == 3
+                                  ? mirror * (i - 1) * (authoredStep - slotStep)
+                                  : 0,
+                              0,
+                            ),
+                            child: Column(
+                              children: [
+                                V2Artwork(
+                                  destinations[i].icon,
+                                  width: 24,
+                                  tint: selected == 0 && preserveSourceColors
+                                      ? null
+                                      : i == selected
+                                      ? V2Colors.strongInk
+                                      : V2Colors.muted,
+                                ),
+                                Text(
+                                  destinations[i].label,
+                                  textAlign: TextAlign.center,
+                                  style: v2Type(
+                                    12,
+                                    15,
+                                    tracking: -3,
+                                    percent: true,
+                                    weight: i == selected && selected == 0
+                                        ? FontWeight.w500
+                                        : FontWeight.w400,
+                                    color: i == selected
+                                        ? V2Colors.strongInk
+                                        : V2Colors.muted,
+                                  ),
+                                ),
+                              ],
                             ),
                           ),
-                        ],
+                        ),
                       ),
                     ),
-                  ),
-                ),
-            ],
+                ],
+              );
+            },
           ),
         ),
       ],
@@ -451,12 +632,28 @@ class V2PortraitPreview extends StatelessWidget {
   final String consultLabel;
   final VoidCallback onConsult;
 
-  static const alignment = Alignment(0, -0.24528301886792453);
+  static Widget position(Widget panel) => LayoutBuilder(
+    builder: (context, constraints) {
+      final viewport = MediaQuery.paddingOf(context);
+      // The source positions the 322 dp panel at y200 within an 852 dp frame.
+      final top = math.max(
+        viewport.top,
+        math.min(
+          (constraints.maxHeight - 322) * 200 / (852 - 322),
+          constraints.maxHeight - viewport.bottom,
+        ),
+      );
+      return Padding(
+        padding: EdgeInsets.only(top: top, bottom: viewport.bottom),
+        child: Align(alignment: Alignment.topCenter, child: panel),
+      );
+    },
+  );
 
   static Future<T?> show<T>(
     BuildContext context, {
     required String dismissLabel,
-    required V2PortraitPreview panel,
+    required WidgetBuilder panelBuilder,
   }) => showGeneralDialog<T>(
     context: context,
     barrierDismissible: true,
@@ -464,9 +661,8 @@ class V2PortraitPreview extends StatelessWidget {
     barrierColor: V2Colors.portraitShade.withValues(
       alpha: V2Colors.portraitPaintOpacity * V2Colors.portraitLayerOpacity,
     ),
-    pageBuilder: (_, _, _) => SafeArea(
-      child: Align(alignment: alignment, child: panel),
-    ),
+    pageBuilder: (_, _, _) =>
+        V2Localized(child: position(Builder(builder: panelBuilder))),
   );
 
   @override

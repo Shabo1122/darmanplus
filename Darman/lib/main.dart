@@ -11,6 +11,7 @@ import 'package:darmaan/core/helpers/push_notification_service.dart';
 import 'package:darmaan/widgets/offline_status_banner.dart';
 import 'package:darmaan/core/services/secure_supabase_local_storage.dart';
 import 'package:darmaan/core/services/server_clock_service.dart';
+import 'package:darmaan/design_v2/localization.dart';
 import 'firebase_options.dart';
 
 void main() async {
@@ -60,21 +61,23 @@ class MyApp extends StatelessWidget {
         splitScreenMode: true,
         ensureScreenSize: true,
         fontSizeResolver: FontSizeResolvers.radius,
-        builder: (_, __) => MaterialApp(
-          debugShowCheckedModeBanner: false,
-          title: 'darman',
-          theme: AppTheme.light(),
-          builder: (context, child) {
-            if (child == null) return const SizedBox.shrink();
-            return OfflineStatusBanner(
-              child: MediaQuery.withClampedTextScaling(
-                minScaleFactor: .9,
-                maxScaleFactor: 1.2,
-                child: child,
-              ),
-            );
-          },
-          home: const SplashScreen(),
+        builder: (_, __) => V2LocaleHost(
+          child: MaterialApp(
+            debugShowCheckedModeBanner: false,
+            title: 'darman',
+            theme: AppTheme.light(),
+            builder: (context, child) {
+              if (child == null) return const SizedBox.shrink();
+              return OfflineStatusBanner(
+                child: MediaQuery.withClampedTextScaling(
+                  minScaleFactor: .9,
+                  maxScaleFactor: 1.2,
+                  child: child,
+                ),
+              );
+            },
+            home: const SplashScreen(),
+          ),
         ),
       ),
     );

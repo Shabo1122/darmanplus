@@ -31,6 +31,16 @@ class ChatRepository {
     return id;
   }
 
+  Future<String?> getCurrentUserAvatar() async {
+    final row = await _supabase
+        .from('users')
+        .select('profile_image')
+        .eq('uid', currentUserId)
+        .maybeSingle();
+    final image = row?['profile_image']?.toString().trim();
+    return image == null || image.isEmpty ? null : image;
+  }
+
   Future<ChatRoomModel> getOrCreateRoom(String bookingId) async {
     try {
       final result = await _supabase.rpc(
@@ -108,13 +118,19 @@ class ChatRepository {
         .stream(primaryKey: ['id'])
         .eq('patient_id', userId)
         .map((rows) {
-          final pending = rows.where(
-            (row) =>
-                row['status'] == 'completed' &&
-                row['patient_receipt_seen_at'] == null,
-          ).toList()
-            ..sort((a, b) => (a['completed_at']?.toString() ?? '')
-                .compareTo(b['completed_at']?.toString() ?? ''));
+          final pending =
+              rows
+                  .where(
+                    (row) =>
+                        row['status'] == 'completed' &&
+                        row['patient_receipt_seen_at'] == null,
+                  )
+                  .toList()
+                ..sort(
+                  (a, b) => (a['completed_at']?.toString() ?? '').compareTo(
+                    b['completed_at']?.toString() ?? '',
+                  ),
+                );
           return pending.map((row) => row['id'].toString()).toList();
         });
   }
@@ -126,31 +142,30 @@ class ChatRepository {
         .stream(primaryKey: ['id'])
         .eq('patient_id', userId)
         .map((rows) {
-          final pending = rows
-              .where(
-                (row) =>
-                    row['status'] == 'completed' &&
-                    row['follow_up_date'] != null &&
-                    row['follow_up_ended_at'] == null &&
-                    row['follow_up_patient_seen_at'] == null,
-              )
-              .map((row) => Map<String, dynamic>.from(row))
-              .toList()
-            ..sort(
-              (a, b) => (a['follow_up_scheduled_at']?.toString() ?? '')
-                  .compareTo(b['follow_up_scheduled_at']?.toString() ?? ''),
-            );
+          final pending =
+              rows
+                  .where(
+                    (row) =>
+                        row['status'] == 'completed' &&
+                        row['follow_up_date'] != null &&
+                        row['follow_up_ended_at'] == null &&
+                        row['follow_up_patient_seen_at'] == null,
+                  )
+                  .map((row) => Map<String, dynamic>.from(row))
+                  .toList()
+                ..sort(
+                  (a, b) => (a['follow_up_scheduled_at']?.toString() ?? '')
+                      .compareTo(b['follow_up_scheduled_at']?.toString() ?? ''),
+                );
           return pending;
         });
   }
 
   Stream<List<Map<String, dynamic>>> watchUnseenFollowUpEnds() {
     final userId = currentUserId;
-    return _supabase
-        .from('bookings')
-        .stream(primaryKey: ['id'])
-        .map((rows) {
-          final pending = rows
+    return _supabase.from('bookings').stream(primaryKey: ['id']).map((rows) {
+      final pending =
+          rows
               .where((row) {
                 if (row['follow_up_ended_at'] == null) return false;
                 if (row['patient_id']?.toString() == userId) {
@@ -164,11 +179,12 @@ class ChatRepository {
               .map((row) => Map<String, dynamic>.from(row))
               .toList()
             ..sort(
-              (a, b) => (a['follow_up_ended_at']?.toString() ?? '')
-                  .compareTo(b['follow_up_ended_at']?.toString() ?? ''),
+              (a, b) => (a['follow_up_ended_at']?.toString() ?? '').compareTo(
+                b['follow_up_ended_at']?.toString() ?? '',
+              ),
             );
-          return pending;
-        });
+      return pending;
+    });
   }
 
   Stream<List<Map<String, dynamic>>> watchPendingPatientSessionStarts() {
@@ -178,30 +194,30 @@ class ChatRepository {
         .stream(primaryKey: ['id'])
         .eq('patient_id', userId)
         .map((rows) {
-          final pending = rows
-              .where(
-                (row) {
-                  final requestedAt = DateTime.tryParse(
-                    row['session_start_requested_at']?.toString() ?? '',
-                  )?.toUtc();
-                  return row['session_start_status'] == 'pending' &&
-                      row['status'] == 'accepted' &&
-                      requestedAt != null &&
-                      DateTime.now().toUtc().isBefore(
-                        requestedAt.add(
-                          ConsultationSessionModel.sessionStartRequestLifetime,
-                        ),
-                      );
-                },
-              )
-              .map((row) => Map<String, dynamic>.from(row))
-              .toList()
-            ..sort(
-              (a, b) => (a['session_start_requested_at']?.toString() ?? '')
-                  .compareTo(
-                    b['session_start_requested_at']?.toString() ?? '',
-                  ),
-            );
+          final pending =
+              rows
+                  .where((row) {
+                    final requestedAt = DateTime.tryParse(
+                      row['session_start_requested_at']?.toString() ?? '',
+                    )?.toUtc();
+                    return row['session_start_status'] == 'pending' &&
+                        row['status'] == 'accepted' &&
+                        requestedAt != null &&
+                        DateTime.now().toUtc().isBefore(
+                          requestedAt.add(
+                            ConsultationSessionModel
+                                .sessionStartRequestLifetime,
+                          ),
+                        );
+                  })
+                  .map((row) => Map<String, dynamic>.from(row))
+                  .toList()
+                ..sort(
+                  (a, b) => (a['session_start_requested_at']?.toString() ?? '')
+                      .compareTo(
+                        b['session_start_requested_at']?.toString() ?? '',
+                      ),
+                );
           return pending;
         });
   }
@@ -224,9 +240,8 @@ class ChatRepository {
 
   Future<String> getFollowUpPeerName(Map<String, dynamic> booking) async {
     final isDoctor = booking['doctor_id']?.toString() == currentUserId;
-    final peerId = booking[isDoctor ? 'patient_id' : 'doctor_id']
-            ?.toString() ??
-        '';
+    final peerId =
+        booking[isDoctor ? 'patient_id' : 'doctor_id']?.toString() ?? '';
     if (peerId.isEmpty) return isDoctor ? 'your patient' : 'your doctor';
     try {
       final user = await _supabase
@@ -265,10 +280,7 @@ class ChatRepository {
         'respond_to_consultation_start',
         params: {'p_booking_id': bookingId, 'p_accept': accept},
       );
-      await _notifySessionStart(
-        bookingId,
-        accept ? 'accepted' : 'declined',
-      );
+      await _notifySessionStart(bookingId, accept ? 'accepted' : 'declined');
     } on PostgrestException catch (e) {
       throw ChatException(e.message);
     }
@@ -301,7 +313,8 @@ class ChatRepository {
     String bookingId,
     DateTime date,
   ) async {
-    final value = '${date.year.toString().padLeft(4, '0')}-'
+    final value =
+        '${date.year.toString().padLeft(4, '0')}-'
         '${date.month.toString().padLeft(2, '0')}-'
         '${date.day.toString().padLeft(2, '0')}';
     try {

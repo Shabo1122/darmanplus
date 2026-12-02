@@ -1,0 +1,275 @@
+import 'dart:io';
+import 'dart:ui' as ui;
+
+import 'package:darmaan/core/models/user_model.dart';
+import 'package:darmaan/design_v2/discovery.dart';
+import 'package:darmaan/design_v2/localization.dart';
+import 'package:darmaan/design_v2/profile.dart';
+import 'package:darmaan/design_v2/splash.dart';
+import 'package:darmaan/presentation/auth/screens/login/splash_screen.dart';
+import 'package:darmaan/presentation/home/patient/repository/doctor_discovery_filter.dart';
+import 'package:darmaan/presentation/home/patient/screens/patient_home_screen.dart';
+import 'package:flutter/material.dart';
+import 'package:flutter/rendering.dart';
+import 'package:flutter/services.dart';
+import 'package:flutter_test/flutter_test.dart';
+import 'package:shared_preferences/shared_preferences.dart';
+
+const _evidence = String.fromEnvironment('STAGE_C_QA_DIR');
+final _doctors = [
+  UserModel(
+    uid: 'synthetic-a',
+    name: 'Dr. Sara Example',
+    role: UserRole.doctor,
+    specialization: 'Cardiologist',
+    experienceYears: 8,
+    consultationFee: 1500,
+    isAvailable: true,
+    isDoctorVerified: true,
+    spokenLanguageCodes: ['en', 'fa'],
+  ),
+  UserModel(
+    uid: 'synthetic-b',
+    name: 'Dr. Bilal Example',
+    role: UserRole.doctor,
+    specialization: 'Dermatologist',
+    isAvailable: true,
+    isDoctorVerified: true,
+    spokenLanguageCodes: ['en', 'bal'],
+  ),
+];
+
+void main() {
+  TestWidgetsFlutterBinding.ensureInitialized();
+  setUpAll(() async {
+    for (final (family, filename) in [
+      ('V2 Outfit', 'Outfit'),
+      ('V2 Vazirmatn', 'Vazirmatn'),
+    ]) {
+      await (FontLoader(
+        family,
+      )..addFont(rootBundle.load('assets/v2/fonts/$filename.ttf'))).load();
+    }
+  });
+
+  test('discovery normalizes text and intersects specialty and language', () {
+    expect(
+      DoctorDiscoveryFilter(' Dr.. SARA ').matches(_doctors.first),
+      isTrue,
+    );
+    expect(DoctorDiscoveryFilter('cArDiO').matches(_doctors.first), isTrue);
+    expect(
+      DoctorDiscoveryFilter(
+        'sar',
+        specialty: 'cardio',
+        language: 'fa',
+      ).matches(_doctors.first),
+      isTrue,
+    );
+    expect(
+      DoctorDiscoveryFilter(
+        'sar',
+        specialty: 'cardio',
+        language: 'bal',
+      ).matches(_doctors.first),
+      isFalse,
+    );
+    expect(
+      UserModel.fromMap({
+        'spoken_language_codes': ['fa', 'invalid', 'fa'],
+      }).spokenLanguageCodes,
+      ['fa'],
+    );
+    expect(UserModel.fromMap({}).spokenLanguageCodes, isEmpty);
+  });
+
+  testWidgets('real guest route searches and opens a distinct portrait', (
+    tester,
+  ) async {
+    tester.view.physicalSize = const Size(393, 852);
+    tester.view.devicePixelRatio = 1;
+    tester.view.padding = const FakeViewPadding(top: 53, bottom: 32);
+    tester.view.viewPadding = const FakeViewPadding(top: 53, bottom: 32);
+    addTearDown(tester.view.reset);
+    final key = GlobalKey();
+    await tester.pumpWidget(
+      RepaintBoundary(
+        key: key,
+        child: MaterialApp(
+          home: PatientHomeScreen(loadGuestCatalogue: () async => _doctors),
+        ),
+      ),
+    );
+    await tester.pumpAndSettle();
+    expect(find.byType(V2DoctorTile), findsNWidgets(2));
+    await _capture(tester, key, 'discovery');
+    await tester.tap(find.bySemanticsLabel('Search...'));
+    await tester.pumpAndSettle();
+    await _capture(tester, key, 'search');
+    await tester.enterText(find.byType(TextField), 'cArDiO');
+    await tester.tap(find.byKey(const ValueKey('fa')));
+    await tester.pumpAndSettle();
+    expect(find.text('1 result'), findsOneWidget);
+    await tester.tap(find.byKey(const ValueKey('bal')));
+    await tester.pumpAndSettle();
+    expect(find.text('0 results'), findsOneWidget);
+    await tester.tap(find.byKey(const ValueKey('all')));
+    await tester.pumpAndSettle();
+    expect(find.text('1 result'), findsOneWidget);
+    await tester.tap(find.bySemanticsLabel('Back'));
+    await tester.pumpAndSettle();
+    expect(find.byType(TextField), findsNothing);
+    await tester.tap(find.bySemanticsLabel('Doctor portrait Dr. Sara Example'));
+    await tester.pumpAndSettle();
+    expect(find.byType(V2PortraitPreview), findsOneWidget);
+    expect(find.text('Rs. 1,500'), findsOneWidget);
+    expect(
+      tester.getTopLeft(find.byType(V2PortraitPreview)).dy,
+      closeTo(200, 1),
+    );
+    await _capture(tester, key, 'portrait');
+    await tester.tapAt(const Offset(10, 120));
+    await tester.pumpAndSettle();
+    await tester.tap(find.bySemanticsLabel('Medicines'));
+    await tester.pumpAndSettle();
+    expect(find.text('Delivery coming soon'), findsOneWidget);
+    expect(find.text('Let me know'), findsNothing);
+    await _capture(tester, key, 'medicines');
+    expect(tester.takeException(), isNull);
+  });
+
+  testWidgets('startup reveals only the resolved destination', (tester) async {
+    SharedPreferences.setMockInitialValues({});
+    var resolutions = 0;
+    await tester.pumpWidget(
+      MaterialApp(
+        home: SplashScreen(
+          loadDestination: (_) async {
+            resolutions++;
+            return const Scaffold(body: Text('Resolved doctor destination'));
+          },
+        ),
+      ),
+    );
+    await tester.pump();
+    expect(find.byType(V2SplashReveal), findsOneWidget);
+    await tester.pump(const Duration(milliseconds: 1100));
+    await tester.pumpAndSettle();
+    expect(find.text('Resolved doctor destination'), findsOneWidget);
+    expect(find.byType(V2DiscoveryHeader), findsNothing);
+    expect(resolutions, 1);
+    expect(tester.takeException(), isNull);
+  });
+
+  testWidgets(
+    'integrated discovery and search fit six widths and three locales',
+    (tester) async {
+      addTearDown(tester.view.reset);
+      addTearDown(tester.platformDispatcher.clearTextScaleFactorTestValue);
+      const searches = {'en': 'Search...', 'fa': 'جست‌وجو...', 'ur': 'تلاش...'};
+      for (final (width, height, dpr) in const [
+        (320.0, 640.0, 1.0),
+        (360.0, 802.0, 2.0),
+        (393.0, 852.0, 2.75),
+        (412.0, 915.0, 3.0),
+        (480.0, 914.0, 2.0),
+        (640.0, 520.0, 1.5),
+      ]) {
+        for (final code in searches.keys) {
+          await tester.pumpWidget(const SizedBox.shrink());
+          SharedPreferences.setMockInitialValues({
+            V2LocalePreference.preferenceKey: code,
+          });
+          tester.view.devicePixelRatio = dpr;
+          tester.view.physicalSize = Size(width, height) * dpr;
+          tester.view.padding = FakeViewPadding(
+            top: 24 * dpr,
+            bottom: 12 * dpr,
+          );
+          tester.view.viewPadding = tester.view.padding;
+          tester.view.viewInsets = const FakeViewPadding();
+          tester.platformDispatcher.textScaleFactorTestValue = code == 'en'
+              ? 1
+              : 1.5;
+          await tester.pumpWidget(
+            V2LocaleHost(
+              child: MaterialApp(
+                home: PatientHomeScreen(
+                  loadGuestCatalogue: () async => _doctors,
+                ),
+              ),
+            ),
+          );
+          await tester.pumpAndSettle();
+          expect(
+            tester.takeException(),
+            isNull,
+            reason: '${width}dp/$code discovery',
+          );
+          await tester.tap(find.bySemanticsLabel(searches[code]!));
+          tester.view.padding = FakeViewPadding(top: 24 * dpr);
+          tester.view.viewInsets = FakeViewPadding(bottom: 205 * dpr);
+          await tester.pumpAndSettle();
+          expect(find.byType(V2SearchField), findsOneWidget);
+          expect(
+            tester.takeException(),
+            isNull,
+            reason: '${width}dp/$code search',
+          );
+        }
+      }
+    },
+  );
+
+  testWidgets(
+    'profile language changes the adopted route and preserves the legacy locale',
+    (tester) async {
+      SharedPreferences.setMockInitialValues({});
+      await tester.pumpWidget(
+        V2LocaleHost(
+          child: MaterialApp(
+            home: PatientHomeScreen(loadGuestCatalogue: () async => _doctors),
+          ),
+        ),
+      );
+      await tester.pumpAndSettle();
+      final scaffold = tester.element(find.byType(Scaffold).first);
+      final legacyLocale = Localizations.localeOf(scaffold);
+      await tester.tap(find.bySemanticsLabel('My profile'));
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('App language'));
+      await tester.pumpAndSettle();
+      await tester.tap(find.bySemanticsLabel(v2DisplayLanguageNames['fa']!));
+      await tester.tap(find.text('Use this language'));
+      await tester.pumpAndSettle();
+      final prefs = await SharedPreferences.getInstance();
+      expect(prefs.getString(V2LocalePreference.preferenceKey), 'fa');
+      final translatedTitle = find.text('پروفایل من');
+      expect(translatedTitle, findsOneWidget);
+      expect(
+        Directionality.of(tester.element(translatedTitle)),
+        TextDirection.rtl,
+      );
+      expect(Localizations.localeOf(scaffold), legacyLocale);
+      expect(Directionality.of(scaffold), TextDirection.ltr);
+    },
+  );
+}
+
+Future<void> _capture(WidgetTester tester, GlobalKey key, String name) async {
+  if (_evidence.isEmpty) return;
+  await tester.runAsync(() async {
+    final boundary =
+        key.currentContext!.findRenderObject()! as RenderRepaintBoundary;
+    final image = await boundary.toImage(pixelRatio: 2);
+    try {
+      final bytes = (await image.toByteData(format: ui.ImageByteFormat.png))!;
+      await Directory(_evidence).create(recursive: true);
+      await File(
+        '$_evidence/$name.png',
+      ).writeAsBytes(bytes.buffer.asUint8List());
+    } finally {
+      image.dispose();
+    }
+  });
+}

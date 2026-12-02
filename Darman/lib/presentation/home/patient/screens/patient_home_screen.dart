@@ -1,29 +1,37 @@
 import 'dart:async';
-import 'package:darmaan/core/constants/images.dart';
 import 'package:darmaan/core/models/booking_model.dart';
 import 'package:darmaan/core/models/user_model.dart';
-import 'package:darmaan/core/theme/app_colors.dart';
+import 'package:darmaan/design_v2/auth.dart';
+import 'package:darmaan/design_v2/discovery.dart';
+import 'package:darmaan/design_v2/foundation.dart';
+import 'package:darmaan/design_v2/localization.dart';
+import 'package:darmaan/design_v2/profile.dart';
 import 'package:darmaan/presentation/auth/repository/login/auth_repository.dart';
 import 'package:darmaan/presentation/auth/screens/login/splash_screen.dart';
 import 'package:darmaan/presentation/home/patient/repository/patient_repository.dart';
+import 'package:darmaan/presentation/home/patient/repository/doctor_discovery_filter.dart';
+import 'package:darmaan/presentation/home/patient/screens/medicines_announcement_screen.dart';
 import 'package:darmaan/presentation/home/patient/screens/doctor_details_screen.dart';
 import 'package:darmaan/presentation/home/patient/screens/patinet_profile_screen.dart';
 import 'package:darmaan/presentation/home/patient/screens/patient_consultation_request_screen.dart';
 import 'package:darmaan/presentation/home/wallet/screens/wallet_transactions_screen.dart';
 import 'package:darmaan/widgets/app_bottom_nav_bar.dart';
-import 'package:darmaan/widgets/video_dilog.dart';
 import 'package:darmaan/widgets/guest_access.dart';
 import 'package:flutter/material.dart';
 import 'package:darmaan/widgets/app_icon.dart';
 import 'package:darmaan/core/utils/app_error_message.dart';
-import 'package:google_fonts/google_fonts.dart';
+import 'package:cached_network_image/cached_network_image.dart';
+import 'package:flutter/foundation.dart' show listEquals;
+import 'package:intl/intl.dart';
 import 'package:supabase_flutter/supabase_flutter.dart';
-import 'package:darmaan/presentation/home/patient/widgets/patient_doctor_list_tile.dart';
 import 'package:darmaan/presentation/home/chat/chat_room.dart';
 import 'package:connectivity_plus/connectivity_plus.dart';
 
 class PatientHomeScreen extends StatefulWidget {
-  const PatientHomeScreen({super.key});
+  const PatientHomeScreen({super.key, this.loadGuestCatalogue});
+
+  /// An isolated guest catalogue can use the real route without auth services.
+  final Future<List<UserModel>> Function()? loadGuestCatalogue;
 
   @override
   State<PatientHomeScreen> createState() => _PatientHomeScreenState();
@@ -31,8 +39,12 @@ class PatientHomeScreen extends StatefulWidget {
 
 class _PatientHomeScreenState extends State<PatientHomeScreen>
     with WidgetsBindingObserver {
-  final AuthRepository _loginRepository = AuthRepository();
-  final PatientRepository _patientRepository = PatientRepository();
+  late final AuthRepository _loginRepository = AuthRepository();
+  late final PatientRepository _patientRepository = PatientRepository();
+  static const _doctorsTab = 0;
+  static const _walletTab = 1;
+  static const _profileTab = 2;
+  static const _medicinesTab = 3;
 
   bool isLoggingOut = false;
 
@@ -45,22 +57,31 @@ class _PatientHomeScreenState extends State<PatientHomeScreen>
   List<UserModel> _lastDoctors = const [];
   Map<String, BookingModel> _activeBookingByDoctor = const {};
   bool _isRefreshingDoctors = false;
-  String _searchQuery = '';
+  String? _specialty;
+  String? _language;
+  bool _offline = false;
+  bool _catalogueLoadFailed = false;
   bool _showSearch = false;
 
   int _currentTabIndex = 0;
   int _walletRefreshToken = 0;
   int _profileRefreshToken = 0;
 
-  bool get _isGuest => Supabase.instance.client.auth.currentUser == null;
+  bool get _isGuest =>
+      widget.loadGuestCatalogue != null ||
+      Supabase.instance.client.auth.currentUser == null;
+  Future<List<UserModel>> _fetchDoctors() =>
+      widget.loadGuestCatalogue?.call() ?? _patientRepository.getAllDoctors();
 
   @override
   void initState() {
     super.initState();
     WidgetsBinding.instance.addObserver(this);
-    _watchConnectivity();
     _doctorsFuture = _loadInitialDoctors();
-    _watchDoctorChanges();
+    if (widget.loadGuestCatalogue == null) {
+      unawaited(_watchConnectivity());
+      _watchDoctorChanges();
+    }
     if (!_isGuest) {
       _activeBookingsSubscription = _patientRepository
           .watchActivePatientBookings()
@@ -112,7 +133,9 @@ class _PatientHomeScreenState extends State<PatientHomeScreen>
           results.any((result) => result != ConnectivityResult.none);
       final reconnected = connected && !hadConnection;
       hadConnection = connected;
-      if (!mounted || !reconnected) return;
+      if (!mounted) return;
+      if (_offline == connected) setState(() => _offline = !connected);
+      if (!reconnected) return;
       _refreshDoctors();
       setState(() {
         _walletRefreshToken++;
@@ -122,6 +145,7 @@ class _PatientHomeScreenState extends State<PatientHomeScreen>
 
     try {
       update(await Connectivity().checkConnectivity());
+      if (!mounted) return;
       _connectivitySubscription = Connectivity().onConnectivityChanged.listen(
         update,
       );
@@ -163,18 +187,27 @@ class _PatientHomeScreenState extends State<PatientHomeScreen>
   }
 
   Future<List<UserModel>> _loadInitialDoctors() async {
-    final doctors = await _patientRepository.getAllDoctors();
-    _lastDoctors = doctors;
-    return doctors;
+    try {
+      final doctors = await _fetchDoctors();
+      _lastDoctors = doctors;
+      return doctors;
+    } catch (_) {
+      _catalogueLoadFailed = true;
+      rethrow;
+    }
   }
 
   Future<void> _refreshDoctors() async {
     if (_isRefreshingDoctors) return;
     _isRefreshingDoctors = true;
     try {
-      final doctors = await _patientRepository.getAllDoctors();
+      final doctors = await _fetchDoctors();
       if (!mounted) return;
-      if (_sameDoctorCatalogue(_lastDoctors, doctors)) return;
+      if (!_catalogueLoadFailed &&
+          _sameDoctorCatalogue(_lastDoctors, doctors)) {
+        return;
+      }
+      _catalogueLoadFailed = false;
       _lastDoctors = doctors;
       setState(() {
         _doctorsFuture = Future.value(doctors);
@@ -207,6 +240,7 @@ class _PatientHomeScreenState extends State<PatientHomeScreen>
           a.consultationFee != b.consultationFee ||
           a.bio != b.bio ||
           a.introVideoUrl != b.introVideoUrl ||
+          !listEquals(a.spokenLanguageCodes, b.spokenLanguageCodes) ||
           a.isDoctorVerified != b.isDoctorVerified ||
           a.isAvailable != b.isAvailable ||
           a.doctorRating != b.doctorRating ||
@@ -240,97 +274,12 @@ class _PatientHomeScreenState extends State<PatientHomeScreen>
   Future<void> _logout() async {
     if (isLoggingOut) return;
 
-    final confirmed = await showDialog<bool>(
-      context: context,
-      barrierColor: Colors.black.withValues(alpha: .52),
-      builder: (dialogContext) => Dialog(
-        elevation: 0,
-        backgroundColor: Colors.transparent,
-        insetPadding: const EdgeInsets.symmetric(horizontal: 24),
-        child: Container(
-          padding: const EdgeInsets.fromLTRB(22, 25, 22, 18),
-          decoration: BoxDecoration(
-            color: Colors.white,
-            borderRadius: BorderRadius.circular(22),
-          ),
-          child: Column(
-            mainAxisSize: MainAxisSize.min,
-            children: [
-              Container(
-                width: 58,
-                height: 58,
-                decoration: BoxDecoration(
-                  color: const Color(0xFFF2F4F6),
-                  shape: BoxShape.circle,
-                  border: Border.all(color: const Color(0xFFE6E9ED)),
-                ),
-                child: const AppIcon(
-                  Icons.logout_rounded,
-                  color: Color(0xFF344054),
-                  size: 27,
-                ),
-              ),
-              const SizedBox(height: 17),
-              Text(
-                'Sign out?',
-                style: GoogleFonts.outfit(
-                  fontSize: 20,
-                  fontWeight: FontWeight.w500,
-                  color: AppColors.textPrimary,
-                ),
-              ),
-              const SizedBox(height: 8),
-              Text(
-                'You can sign back in anytime to manage appointments, messages, and your wallet.',
-                textAlign: TextAlign.center,
-                style: GoogleFonts.outfit(
-                  fontSize: 13,
-                  height: 1.45,
-                  color: AppColors.textSecondary,
-                ),
-              ),
-              const SizedBox(height: 22),
-              SizedBox(
-                width: double.infinity,
-                height: 47,
-                child: FilledButton(
-                  onPressed: () => Navigator.pop(dialogContext, true),
-                  style: FilledButton.styleFrom(
-                    elevation: 0,
-                    backgroundColor: const Color(0xFFF2F4F6),
-                    foregroundColor: AppColors.textPrimary,
-                    shape: RoundedRectangleBorder(
-                      borderRadius: BorderRadius.circular(13),
-                    ),
-                  ),
-                  child: Text(
-                    'Sign out',
-                    style: GoogleFonts.outfit(
-                      fontSize: 13.5,
-                      fontWeight: FontWeight.w500,
-                    ),
-                  ),
-                ),
-              ),
-              const SizedBox(height: 6),
-              SizedBox(
-                width: double.infinity,
-                height: 42,
-                child: TextButton(
-                  onPressed: () => Navigator.pop(dialogContext, false),
-                  child: Text(
-                    'Stay signed in',
-                    style: GoogleFonts.outfit(
-                      fontSize: 13,
-                      color: AppColors.textSecondary,
-                    ),
-                  ),
-                ),
-              ),
-            ],
-          ),
-        ),
-      ),
+    final confirmed = await V2ConfirmationSheet.show(
+      context,
+      titleKey: 'signOutQuestion',
+      descriptionKey: 'signOutWarning',
+      confirmKey: 'signOut',
+      icon: const V2Artwork('profile_logout', width: 21),
     );
     if (confirmed != true || !mounted) return;
 
@@ -366,9 +315,6 @@ class _PatientHomeScreenState extends State<PatientHomeScreen>
   }
 
   void _openDoctorDetails(UserModel doctor) {
-    // Tapping a doctor's row opens their details screen. If the doctor has an
-    // intro video, DoctorDetailsScreen should play it at the top of the page,
-    // with the rest of the profile/details content below it.
     Navigator.push(
       context,
       MaterialPageRoute(builder: (_) => DoctorDetailsScreen(doctor: doctor)),
@@ -409,297 +355,366 @@ class _PatientHomeScreenState extends State<PatientHomeScreen>
     );
   }
 
+  void _selectTab(int index) {
+    final returningHome = index == _doctorsTab && _currentTabIndex != index;
+    if (_showSearch) _closeSearch();
+    setState(() {
+      _currentTabIndex = index;
+      if (index == _walletTab) _walletRefreshToken++;
+      if (index == _profileTab) _profileRefreshToken++;
+    });
+    if (returningHome) unawaited(_refreshDoctors());
+  }
+
+  void _closeSearch() {
+    FocusManager.instance.primaryFocus?.unfocus();
+    _searchController.clear();
+    setState(() {
+      _showSearch = false;
+      _specialty = null;
+      _language = null;
+    });
+  }
+
   @override
-  Widget build(BuildContext context) {
-    return Scaffold(
+  Widget build(BuildContext context) => PopScope(
+    canPop: !_showSearch,
+    onPopInvokedWithResult: (didPop, _) {
+      if (!didPop && _showSearch) _closeSearch();
+    },
+    child: Scaffold(
       backgroundColor: Colors.white,
       body: SafeArea(
-        bottom: false,
+        bottom: _showSearch,
         child: IndexedStack(
           index: _currentTabIndex,
           children: [
-            _buildPinnedHomeTab(),
+            V2Localized(
+              child: V2Surface(child: Builder(builder: _discovery)),
+            ),
             _isGuest
-                ? const GuestAccessView(
-                    icon: Icons.account_balance_wallet_outlined,
-                    title: 'Your wallet',
-                    message: 'Login to view your balance and wallet activity.',
-                  )
+                ? _currentTabIndex != _walletTab
+                      ? const SizedBox.shrink()
+                      : const GuestAccessView(
+                          icon: Icons.account_balance_wallet_outlined,
+                          title: 'Your wallet',
+                          message:
+                              'Login to view your balance and wallet activity.',
+                        )
                 : WalletTransactionsScreen(
                     refreshToken: _walletRefreshToken,
                     embedded: true,
                   ),
             _isGuest
-                ? const GuestAccessView(
-                    icon: Icons.person_outline_rounded,
-                    title: 'Your profile',
-                    message:
-                        'Login to view and update your personal information.',
+                ? V2Localized(
+                    child: V2Surface(child: Builder(builder: _guestProfile)),
                   )
                 : PatientProfileScreen(
                     refreshToken: _profileRefreshToken,
                     onLogout: _logout,
                     isLoggingOut: isLoggingOut,
+                    onBack: () => _selectTab(_doctorsTab),
                   ),
+            V2Localized(
+              child: V2Surface(
+                child: MedicinesAnnouncementScreen(
+                  onBack: () => _selectTab(_doctorsTab),
+                ),
+              ),
+            ),
           ],
         ),
       ),
-      bottomNavigationBar: AppBottomNavBar(
-        showShadow: false,
-        items: _navItems,
-        currentIndex: _currentTabIndex,
-        onTap: (index) {
-          final returningHome = index == 0 && _currentTabIndex != 0;
-          setState(() {
-            _currentTabIndex = index;
-            if (index == 1) _walletRefreshToken++;
-            if (index == 2) _profileRefreshToken++;
-          });
-          if (returningHome) _refreshDoctors();
-        },
-      ),
+      bottomNavigationBar: _showSearch
+          ? null
+          : _currentTabIndex == _walletTab
+          ? AppBottomNavBar(
+              showShadow: false,
+              items: _navItems,
+              currentIndex: _walletTab,
+              onTap: _selectTab,
+            )
+          : V2Localized(
+              child: Builder(
+                builder: (context) {
+                  final strings = V2Strings.of(context);
+                  return SafeArea(
+                    top: false,
+                    child: V2NavigationBar(
+                      destinations: [
+                        V2NavDestination(strings['doctors'], 'doctors'),
+                        V2NavDestination(strings['medicines'], 'medicines'),
+                        V2NavDestination(strings['wallet'], 'wallet'),
+                      ],
+                      selected: switch (_currentTabIndex) {
+                        _doctorsTab => 0,
+                        _medicinesTab => 1,
+                        _ => -1,
+                      },
+                      onSelected: (index) => _selectTab(
+                        const [_doctorsTab, _medicinesTab, _walletTab][index],
+                      ),
+                    ),
+                  );
+                },
+              ),
+            ),
+    ),
+  );
+
+  Widget _guestProfile(BuildContext context) {
+    final strings = V2Strings.of(context);
+    return V2GuestProfile(
+      onBack: () => _selectTab(_doctorsTab),
+      onLogin: () => openLogin(context, useV2: true),
+      footer: V2LocaleHost.of(context) == null
+          ? null
+          : TextButton(
+              onPressed: () => showV2AppLanguagePicker(context),
+              child: Text(strings['appLanguage'], style: v2Type(15, 21)),
+            ),
     );
   }
 
-  Widget _buildPinnedHomeTab() {
+  Widget _discovery(BuildContext context) {
+    final strings = V2Strings.of(context);
+    final filter = DoctorDiscoveryFilter(
+      _searchController.text,
+      specialty: _specialty,
+      language: _language,
+    );
     return Column(
       children: [
-        Container(
-          color: Colors.white,
-          child: Column(
-            children: [
-              Padding(
-                padding: const EdgeInsets.fromLTRB(20, 8, 12, 8),
-                child: Row(
-                  children: [
-                    Image.asset(logoHome, height: 30, fit: BoxFit.contain),
-                    const Spacer(),
-                    IconButton(
-                      tooltip: _showSearch ? 'Close search' : 'Search doctors',
-                      constraints: const BoxConstraints.tightFor(
-                        width: 48,
-                        height: 48,
-                      ),
-                      onPressed: () => setState(() {
-                        _showSearch = !_showSearch;
-                        if (!_showSearch) {
-                          _searchController.clear();
-                          _searchQuery = '';
-                        }
-                      }),
-                      icon: AppIcon(
-                        _showSearch
-                            ? Icons.close_rounded
-                            : Icons.search_rounded,
-                        size: _showSearch ? 24 : 21,
-                        color: const Color(0xFF344054),
-                      ),
-                    ),
-                  ],
-                ),
-              ),
-              if (_showSearch)
-                Padding(
-                  padding: const EdgeInsets.fromLTRB(20, 8, 20, 10),
-                  child: Container(
-                    decoration: BoxDecoration(
-                      color: Colors.white,
-                      borderRadius: BorderRadius.circular(18),
-                    ),
-                    child: TextField(
-                      controller: _searchController,
-                      autofocus: true,
-                      keyboardType: TextInputType.text,
-                      textInputAction: TextInputAction.search,
-                      onTapOutside: (_) => FocusScope.of(context).unfocus(),
-                      onChanged: (value) => setState(
-                        () => _searchQuery = value.trim().toLowerCase(),
-                      ),
-                      style: GoogleFonts.outfit(
-                        fontSize: 14,
-                        fontWeight: FontWeight.w500,
-                        color: const Color(0xFF202A36),
-                      ),
-                      decoration: InputDecoration(
-                        hintText: 'Search doctors or specialties',
-                        hintStyle: GoogleFonts.outfit(
-                          fontSize: 13.5,
-                          color: const Color(0xFF98A1AD),
-                        ),
-                        prefixIcon: const Padding(
-                          padding: EdgeInsets.only(left: 14, right: 10),
-                          child: AppIcon(
-                            Icons.search_rounded,
-                            size: 20,
-                            color: Color(0xFF485565),
-                          ),
-                        ),
-                        prefixIconConstraints: const BoxConstraints(
-                          minWidth: 44,
-                          minHeight: 48,
-                        ),
-                        suffixIcon: _searchQuery.isEmpty
-                            ? null
-                            : IconButton(
-                                tooltip: 'Clear search',
-                                onPressed: () {
-                                  _searchController.clear();
-                                  setState(() => _searchQuery = '');
-                                },
-                                icon: const AppIcon(
-                                  Icons.cancel_rounded,
-                                  size: 20,
-                                  color: Color(0xFF9AA3AE),
-                                ),
-                              ),
-                        filled: true,
-                        fillColor: const Color(0xFFF6F8FA),
-                        contentPadding: const EdgeInsets.symmetric(
-                          vertical: 14,
-                          horizontal: 14,
-                        ),
-                        border: OutlineInputBorder(
-                          borderRadius: BorderRadius.circular(18),
-                          borderSide: BorderSide.none,
-                        ),
-                        enabledBorder: OutlineInputBorder(
-                          borderRadius: BorderRadius.circular(18),
-                          borderSide: BorderSide.none,
-                        ),
-                        focusedBorder: OutlineInputBorder(
-                          borderRadius: BorderRadius.circular(18),
-                          borderSide: BorderSide.none,
-                        ),
-                      ),
-                    ),
-                  ),
-                ),
-            ],
+        Padding(
+          padding: EdgeInsetsDirectional.fromSTEB(
+            _showSearch ? 0 : 24,
+            _showSearch ? 13 : 15,
+            _showSearch ? 0 : 24,
+            0,
           ),
+          child: _showSearch
+              ? V2SearchField(
+                  controller: _searchController,
+                  hint: strings['search'],
+                  backLabel: strings['back'],
+                  onBack: _closeSearch,
+                  filtered: filter.isActive,
+                  onChanged: (_) => setState(() {}),
+                )
+              : V2DiscoveryHeader(
+                  searchLabel: strings['search'],
+                  profileLabel: strings['profile'],
+                  onSearch: () => setState(() => _showSearch = true),
+                  onProfile: () => _selectTab(_profileTab),
+                ),
         ),
         Expanded(
           child: FutureBuilder<List<UserModel>>(
             future: _doctorsFuture,
             builder: (context, snapshot) {
-              if (snapshot.connectionState == ConnectionState.waiting &&
-                  !snapshot.hasData) {
-                return const _DoctorListShimmer();
-              }
-              if (snapshot.hasError) {
-                return RefreshIndicator(
-                  color: AppColors.brand,
-                  onRefresh: _refreshDoctors,
-                  child: ListView(
-                    physics: const AlwaysScrollableScrollPhysics(),
-                    children: [
-                      SizedBox(
-                        height: MediaQuery.sizeOf(context).height * 0.18,
-                      ),
-                      _MessageState(
-                        icon: Icons.error_outline_rounded,
-                        message: AppErrorMessage.from(snapshot.error),
-                      ),
-                    ],
-                  ),
-                );
-              }
-
-              final rankedDoctors = snapshot.data ?? [];
-              final originalRank = {
-                for (var index = 0; index < rankedDoctors.length; index++)
-                  rankedDoctors[index].uid: index,
-              };
-              final doctors =
-                  rankedDoctors.where((doctor) {
-                    if (_activeBookingByDoctor.containsKey(doctor.uid)) {
-                      return true;
-                    }
-                    if (_searchQuery.isEmpty) return true;
-                    return '${doctor.name} ${doctor.specialization ?? ''} ${doctor.title ?? ''}'
-                        .toLowerCase()
-                        .contains(_searchQuery);
-                  }).toList()..sort((a, b) {
-                    final aBooking = _activeBookingByDoctor[a.uid];
-                    final bBooking = _activeBookingByDoctor[b.uid];
-                    if (aBooking != null && bBooking == null) return -1;
-                    if (aBooking == null && bBooking != null) return 1;
-                    if (aBooking != null && bBooking != null) {
-                      if (aBooking.hasUpcomingFollowUp !=
-                          bBooking.hasUpcomingFollowUp) {
-                        return aBooking.hasUpcomingFollowUp ? -1 : 1;
-                      }
-                      final statusOrder = _activeStatusPriority(
-                        aBooking.status,
-                      ).compareTo(_activeStatusPriority(bBooking.status));
-                      if (statusOrder != 0) return statusOrder;
-                      return bBooking.updatedAt.compareTo(aBooking.updatedAt);
-                    }
-                    return (originalRank[a.uid] ?? 0).compareTo(
-                      originalRank[b.uid] ?? 0,
-                    );
-                  });
-
-              if (doctors.isEmpty) {
-                return RefreshIndicator(
-                  color: AppColors.brand,
-                  onRefresh: _refreshDoctors,
-                  child: ListView(
-                    physics: const AlwaysScrollableScrollPhysics(),
-                    children: [
-                      SizedBox(
-                        height: MediaQuery.sizeOf(context).height * 0.18,
-                      ),
-                      const _MessageState(
-                        icon: Icons.search_off_rounded,
-                        message: 'No doctors found.',
-                      ),
-                    ],
-                  ),
-                );
-              }
-
+              final ranked = snapshot.data ?? const <UserModel>[];
+              final doctors = _visibleDoctors(ranked, filter);
+              final title = filter.isActive
+                  ? '${doctors.length} ${strings[doctors.length == 1 ? 'result' : 'results']}'
+                  : strings['doctors'];
+              final loading =
+                  snapshot.connectionState == ConnectionState.waiting &&
+                  !snapshot.hasData;
+              final pending = _showSearch
+                  ? null
+                  : doctors
+                        .where(
+                          (doctor) =>
+                              _activeBookingByDoctor[doctor.uid]?.status ==
+                              BookingStatus.pending,
+                        )
+                        .firstOrNull;
               return RefreshIndicator(
-                color: AppColors.brand,
+                color: V2Colors.brand,
                 onRefresh: _refreshDoctors,
-                child: ListView.builder(
+                child: CustomScrollView(
                   physics: const AlwaysScrollableScrollPhysics(),
                   keyboardDismissBehavior:
                       ScrollViewKeyboardDismissBehavior.onDrag,
-                  padding: const EdgeInsets.only(bottom: 24),
-                  itemCount: doctors.length,
-
-                  itemBuilder: (context, index) {
-                    final doctor = doctors[index];
-                    final priorityBooking = _activeBookingByDoctor[doctor.uid];
-                    return PatientDoctorListTile(
-                      key: ValueKey(doctor.uid),
-                      doctor: doctor,
-                      appointmentStatus: priorityBooking?.status,
-                      followUpDate: priorityBooking?.followUpDate,
-                      onTap: () =>
-                          _openConsultation(doctor, booking: priorityBooking),
-                      onTapPhoto: () {
-                        final hasVideo =
-                            doctor.introVideoUrl != null &&
-                            doctor.introVideoUrl!.trim().isNotEmpty;
-                        if (hasVideo) {
-                          showDoctorVideoDialog(
-                            context,
-                            doctor,
-                            onViewDetails: () => _openDoctorDetails(doctor),
-                          );
-                        } else {
-                          _openDoctorDetails(doctor);
-                        }
-                      },
-                    );
-                  },
+                  slivers: [
+                    if (_showSearch)
+                      SliverPadding(
+                        padding: const EdgeInsetsDirectional.only(
+                          start: 24,
+                          top: 21,
+                        ),
+                        sliver: SliverToBoxAdapter(
+                          child: V2DoctorFilterControls(
+                            specialty: _specialty,
+                            language: _language,
+                            onSpecialtyChanged: (value) =>
+                                setState(() => _specialty = value),
+                            onLanguageChanged: (value) =>
+                                setState(() => _language = value),
+                          ),
+                        ),
+                      ),
+                    SliverPadding(
+                      padding: EdgeInsetsDirectional.fromSTEB(
+                        24,
+                        _showSearch ? 17 : (pending == null ? 27 : 19),
+                        24,
+                        24,
+                      ),
+                      sliver: SliverMainAxisGroup(
+                        slivers: [
+                          if (_showSearch)
+                            SliverToBoxAdapter(
+                              child: Padding(
+                                padding: const EdgeInsets.only(bottom: 10),
+                                child: Text(
+                                  title,
+                                  style: v2Type(
+                                    14,
+                                    18,
+                                    weight: FontWeight.w500,
+                                    color: V2Colors.searchInk,
+                                  ),
+                                ),
+                              ),
+                            ),
+                          if (pending != null)
+                            SliverToBoxAdapter(
+                              child: Padding(
+                                padding: const EdgeInsets.only(bottom: 23),
+                                child: V2PendingDiscoveryCard(
+                                  label: strings['requestPending'],
+                                  doctorName: pending.name,
+                                  onTap: () => _openConsultation(
+                                    pending,
+                                    booking:
+                                        _activeBookingByDoctor[pending.uid],
+                                  ),
+                                ),
+                              ),
+                            ),
+                          if (loading)
+                            const SliverToBoxAdapter(
+                              child: _DoctorListShimmer(),
+                            )
+                          else if (snapshot.hasError || doctors.isEmpty)
+                            SliverToBoxAdapter(
+                              child: Padding(
+                                padding: const EdgeInsets.only(top: 28),
+                                child: _MessageState(
+                                  icon: snapshot.hasError
+                                      ? Icons.error_outline_rounded
+                                      : Icons.search_off_rounded,
+                                  message: snapshot.hasError
+                                      ? (_offline
+                                            ? strings['offlineDoctors']
+                                            : AppErrorMessage.from(
+                                                snapshot.error,
+                                              ))
+                                      : strings['noDoctors'],
+                                ),
+                              ),
+                            )
+                          else
+                            SliverList.builder(
+                              itemCount: doctors.length,
+                              itemBuilder: (context, index) =>
+                                  _doctorTile(context, doctors[index], index),
+                            ),
+                        ],
+                      ),
+                    ),
+                  ],
                 ),
               );
             },
           ),
         ),
       ],
+    );
+  }
+
+  List<UserModel> _visibleDoctors(
+    List<UserModel> catalogue,
+    DoctorDiscoveryFilter filter,
+  ) {
+    final ranked =
+        [
+          for (final (index, doctor) in catalogue.indexed)
+            if (filter.matches(doctor)) (index, doctor),
+        ]..sort((a, b) {
+          final aBooking = _activeBookingByDoctor[a.$2.uid];
+          final bBooking = _activeBookingByDoctor[b.$2.uid];
+          if (aBooking == null)
+            return bBooking == null ? a.$1.compareTo(b.$1) : 1;
+          if (bBooking == null) return -1;
+          if (aBooking.hasUpcomingFollowUp != bBooking.hasUpcomingFollowUp) {
+            return aBooking.hasUpcomingFollowUp ? -1 : 1;
+          }
+          final statusOrder = _activeStatusPriority(
+            aBooking.status,
+          ).compareTo(_activeStatusPriority(bBooking.status));
+          return statusOrder == 0
+              ? bBooking.updatedAt.compareTo(aBooking.updatedAt)
+              : statusOrder;
+        });
+    return [for (final (_, doctor) in ranked) doctor];
+  }
+
+  Widget _doctorTile(BuildContext context, UserModel doctor, int index) {
+    final strings = V2Strings.of(context);
+    final booking = _activeBookingByDoctor[doctor.uid];
+    final photo = doctor.profileImage?.trim();
+    final image = photo != null && photo.isNotEmpty
+        ? CachedNetworkImageProvider(photo)
+        : null;
+    final status = booking?.hasUpcomingFollowUp == true
+        ? strings['followUp']
+        : switch (booking?.status) {
+            BookingStatus.accepted ||
+            BookingStatus.inProgress => strings['inConsultation'],
+            BookingStatus.pending when _showSearch => strings['requestPending'],
+            _ => null,
+          };
+    return V2DoctorTile(
+      key: ValueKey(doctor.uid),
+      name: doctor.name,
+      specialty: doctor.specialization?.trim() ?? '',
+      photoLabel: '${strings['portrait']} ${doctor.name}',
+      verifiedLabel: strings['verified'],
+      available: doctor.isAvailable && !_offline,
+      verified: doctor.isDoctorVerified,
+      image: image,
+      consultationStatus: status,
+      showDivider: !_showSearch,
+      dividerTrailing: index == 0 ? 12 : 16,
+      onOpen: () => _openConsultation(doctor, booking: booking),
+      onPhoto: () async {
+        final consult = await V2PortraitPreview.show<bool>(
+          context,
+          dismissLabel: strings['dismiss'],
+          panelBuilder: (dialogContext) => V2PortraitPreview(
+            image: image,
+            fee: doctor.consultationFee == null
+                ? '—'
+                : 'Rs. ${NumberFormat('#,##0.##', 'en').format(doctor.consultationFee)}',
+            experience: doctor.experienceYears == null
+                ? '—'
+                : strings['yearsExperience'].replaceFirst(
+                    '{years}',
+                    '${doctor.experienceYears}',
+                  ),
+            consultLabel: strings['consult'],
+            onConsult: () => Navigator.of(dialogContext).pop(true),
+          ),
+        );
+        if (consult == true && mounted) {
+          _openConsultation(
+            doctor,
+            booking: _activeBookingByDoctor[doctor.uid],
+          );
+        }
+      },
     );
   }
 
@@ -749,11 +764,8 @@ class _DoctorListShimmerState extends State<_DoctorListShimmer>
             ],
             stops: const [0.25, 0.5, 0.75],
           ).createShader(bounds),
-          child: ListView.builder(
-            physics: const NeverScrollableScrollPhysics(),
-            padding: const EdgeInsets.fromLTRB(22, 0, 22, 24),
-            itemCount: 7,
-            itemBuilder: (_, _) => const _DoctorSkeletonRow(),
+          child: Column(
+            children: [for (var i = 0; i < 7; i++) const _DoctorSkeletonRow()],
           ),
         );
       },
@@ -816,15 +828,16 @@ class _MessageState extends StatelessWidget {
       padding: const EdgeInsets.symmetric(vertical: 40, horizontal: 20),
       child: Column(
         children: [
-          AppIcon(icon, size: 34, color: AppColors.textSecondary),
+          AppIcon(icon, size: 34, color: V2Colors.secondaryInk),
           const SizedBox(height: 10),
           Text(
             message,
             textAlign: TextAlign.center,
-            style: GoogleFonts.outfit(
-              fontSize: 13,
-              fontWeight: FontWeight.w500,
-              color: AppColors.textSecondary,
+            style: v2Type(
+              13,
+              18,
+              weight: FontWeight.w500,
+              color: V2Colors.secondaryInk,
             ),
           ),
         ],

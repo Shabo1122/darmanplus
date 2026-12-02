@@ -107,5 +107,28 @@ serve(async (request) => {
       allowedRestrictedDoctorIds.has(doctorId)
   })
 
-  return json({ doctors: visibleDoctors })
+  if (visibleDoctors.length === 0) return json({ doctors: visibleDoctors })
+
+  // Enrich only the rows that passed the existing catalogue and audience rules.
+  const { data: preferences, error: languageError } = await admin
+    .from("doctor_spoken_language_preferences")
+    .select("doctor_id, language_codes")
+    .in("doctor_id", visibleDoctors.map((doctor) => String(doctor.uid)))
+  if (languageError) {
+    // An older deployment may not expose the additive preferences table yet.
+    if (languageError.code !== "42P01" && languageError.code !== "PGRST205") {
+      console.error("[public-doctors] language query failed", languageError.code)
+    }
+    return json({ doctors: visibleDoctors })
+  }
+
+  const languagesByDoctor = new Map(
+    (preferences ?? []).map((row) => [String(row.doctor_id), row.language_codes]),
+  )
+  return json({
+    doctors: visibleDoctors.map((doctor) => ({
+      ...doctor,
+      spoken_language_codes: languagesByDoctor.get(String(doctor.uid)) ?? [],
+    })),
+  })
 })

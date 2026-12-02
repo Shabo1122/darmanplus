@@ -5,6 +5,7 @@
 - Work in `C:\Users\HP\Documents\Codex\DarmanPlus-V2` on `codex/darman-v2-implementation`. Stage A and the initial Stage B check use baseline `157de4a3f1d44bd39dabb717fbc33c163f05d174`. Verify the worktree before editing.
 - Keep implementation and checkpoints local. Remote pushes, merges, deployments, production data access, migrations and storage operations require explicit approval. Preserve the separate uncommitted work in the original checkout.
 - Stage B covers the design foundation and isolated representative validation. Full screen and workflow integration is Stage C and requires review of Stage B. Record results and open gaps under `C:\Users\HP\Documents\Codex\Darman-V2-Audit\Stage-B`.
+- Stage C was authorized on the Stage B checkpoint `93c46f092cd8642442cf0c38f88c9c25a1ec47ab`. Record rollout, screen-state coverage, native evidence and local checkpoints under `C:\Users\HP\Documents\Codex\Darman-V2-Audit\Stage-C`. Use the installed `com.user.darman.v2preview` package for representative checks and the separate `com.user.darman.v2development` package for integrated local checks. Inspect identity, signing, permissions and configuration before installing any experimental package.
 
 ## Design source
 
@@ -22,3 +23,4 @@
 - Scope the locale foundation to English, Persian and Urdu. Check Vazirmatn and mixed-direction shaping, with narrow LTR handling for phone numbers, OTP and appropriate numeric data. Keep Balochi in spoken-language capabilities.
 - Build isolated synthetic renders for discovery, search, portrait, auth sheet, chat and splash. Compare each against the matching Figma frame with captures and overlays, and record exact discrepancies. Use original doodle and splash vectors. Splash preparation preserves auth and role routing. Exercise protected wallet behavior and existing functional tests. Report actual Android rendering separately from widget or desktop rendering.
 - Keep test environments isolated from production. Document baseline findings separately, including the known 20% versus 25% receipt test. Save visual QA evidence outside application assets. Create a local checkpoint after verification.
+- The onboarding reference labels a patient photo optional, while the established routing and validation require it. Preserve the existing requirement unless the user approves that product change. Keep doctor introductory media, stored references and authoring while reporting the unresolved replacement playback location.

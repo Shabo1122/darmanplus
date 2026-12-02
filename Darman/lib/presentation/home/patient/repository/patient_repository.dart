@@ -34,9 +34,8 @@ class PatientRepository {
   /// first. Rating order uses a 95% confidence-adjusted lower bound so a very
   /// small number of perfect reviews cannot outrank a consistently strong
   /// doctor purely because of the raw average.
-  Future<List<UserModel>> getDoctorsBySpecialization(
-    String specialization,
-  ) => _getPublicDoctors(specialization: specialization);
+  Future<List<UserModel>> getDoctorsBySpecialization(String specialization) =>
+      _getPublicDoctors(specialization: specialization);
 
   Future<List<UserModel>> getAllDoctors() => _getPublicDoctors();
 
@@ -49,26 +48,27 @@ class PatientRepository {
         .stream(primaryKey: ['id'])
         .eq('patient_id', patientId)
         .map((rows) {
-          final bookings = rows
-              .map(BookingModel.fromMap)
-              .where(
-                (booking) =>
-                    _activeStatuses.contains(booking.status.name) ||
-                    booking.hasUpcomingFollowUp,
-              )
-              .toList()
-            ..sort((a, b) {
-              if (a.hasUpcomingFollowUp != b.hasUpcomingFollowUp) {
-                return a.hasUpcomingFollowUp ? -1 : 1;
-              }
-              final aDate = a.followUpDate;
-              final bDate = b.followUpDate;
-              if (aDate != null && bDate != null) {
-                final order = aDate.compareTo(bDate);
-                if (order != 0) return order;
-              }
-              return b.updatedAt.compareTo(a.updatedAt);
-            });
+          final bookings =
+              rows
+                  .map(BookingModel.fromMap)
+                  .where(
+                    (booking) =>
+                        _activeStatuses.contains(booking.status.name) ||
+                        booking.hasUpcomingFollowUp,
+                  )
+                  .toList()
+                ..sort((a, b) {
+                  if (a.hasUpcomingFollowUp != b.hasUpcomingFollowUp) {
+                    return a.hasUpcomingFollowUp ? -1 : 1;
+                  }
+                  final aDate = a.followUpDate;
+                  final bDate = b.followUpDate;
+                  if (aDate != null && bDate != null) {
+                    final order = aDate.compareTo(bDate);
+                    if (order != 0) return order;
+                  }
+                  return b.updatedAt.compareTo(a.updatedAt);
+                });
           return bookings;
         });
   }
@@ -79,21 +79,18 @@ class PatientRepository {
         specialization: specialization,
       );
       if (cached != null) {
-        return cached
-            .where(_canShowInPublicCatalogue)
-            .map((doctor) {
-              final map = doctor.toMap()..['is_available'] = false;
-              return UserModel.fromMap(map);
-            })
-            .toList();
+        return cached.where(_canShowInPublicCatalogue).map((doctor) {
+          final map = doctor.toMap()
+            ..['is_available'] = false
+            ..['spoken_language_codes'] = doctor.spokenLanguageCodes;
+          return UserModel.fromMap(map);
+        }).toList();
       }
     }
     try {
       final response = await _supabase.functions.invoke(
         'public-doctors',
-        body: {
-          if (specialization != null) 'specialization': specialization,
-        },
+        body: {if (specialization != null) 'specialization': specialization},
       );
       if (response.status != 200 || response.data is! Map) {
         throw Exception('Unable to load doctors right now.');
@@ -111,9 +108,9 @@ class PatientRepository {
         if (a.isAvailable != b.isAvailable) {
           return a.isAvailable ? -1 : 1;
         }
-        final ratingOrder = _doctorRankingScore(b).compareTo(
-          _doctorRankingScore(a),
-        );
+        final ratingOrder = _doctorRankingScore(
+          b,
+        ).compareTo(_doctorRankingScore(a));
         if (ratingOrder != 0) return ratingOrder;
         final reviewOrder = b.doctorReviewCount.compareTo(a.doctorReviewCount);
         if (reviewOrder != 0) return reviewOrder;
@@ -131,13 +128,12 @@ class PatientRepository {
       if (cached != null) {
         // Availability is live state. Never advertise a cached doctor as
         // reachable while the current refresh cannot contact the server.
-        return cached
-            .where(_canShowInPublicCatalogue)
-            .map((doctor) {
-              final map = doctor.toMap()..['is_available'] = false;
-              return UserModel.fromMap(map);
-            })
-            .toList();
+        return cached.where(_canShowInPublicCatalogue).map((doctor) {
+          final map = doctor.toMap()
+            ..['is_available'] = false
+            ..['spoken_language_codes'] = doctor.spokenLanguageCodes;
+          return UserModel.fromMap(map);
+        }).toList();
       }
       final message = e.toString().replaceFirst('Exception: ', '');
       throw Exception(message);
@@ -153,15 +149,17 @@ class PatientRepository {
 
     const z = 1.96;
     const zSquared = z * z;
-    final normalizedRating =
-        (doctor.doctorRating / 5).clamp(0.0, 1.0).toDouble();
+    final normalizedRating = (doctor.doctorRating / 5)
+        .clamp(0.0, 1.0)
+        .toDouble();
     final denominator = 1 + zSquared / count;
     final center = normalizedRating + zSquared / (2 * count);
-    final margin = z * math.sqrt(
-      (normalizedRating * (1 - normalizedRating) +
-              zSquared / (4 * count)) /
-          count,
-    );
+    final margin =
+        z *
+        math.sqrt(
+          (normalizedRating * (1 - normalizedRating) + zSquared / (4 * count)) /
+              count,
+        );
     return (center - margin) / denominator;
   }
 
@@ -220,7 +218,7 @@ class PatientRepository {
   /// own `wallet_balance` (the same field doubles as the doctor's payout
   /// balance and the patient's spendable balance — `wallet_reserved_balance`
   /// is only ever used on the patient side, to hold funds mid-booking).
-   Future<BookingModel> createBooking({required String doctorId}) async {
+  Future<BookingModel> createBooking({required String doctorId}) async {
     final patientId = _supabase.auth.currentUser?.id;
     if (patientId == null) {
       throw Exception('You must be signed in to book an appointment.');
@@ -311,12 +309,12 @@ class PatientRepository {
           .order('follow_up_date')
           .limit(20);
       final relevantFollowUps = (followUps as List)
-          .map((row) => BookingModel.fromMap(
-                Map<String, dynamic>.from(row as Map),
-              ))
+          .map(
+            (row) =>
+                BookingModel.fromMap(Map<String, dynamic>.from(row as Map)),
+          )
           .where(
-            (booking) =>
-                booking.isFollowUpOpen || booking.hasUpcomingFollowUp,
+            (booking) => booking.isFollowUpOpen || booking.hasUpcomingFollowUp,
           )
           .toList();
       if (relevantFollowUps.isNotEmpty) {
@@ -363,9 +361,8 @@ class PatientRepository {
           .order('follow_up_date');
       final followUps = (rows as List)
           .map(
-            (row) => BookingModel.fromMap(
-              Map<String, dynamic>.from(row as Map),
-            ),
+            (row) =>
+                BookingModel.fromMap(Map<String, dynamic>.from(row as Map)),
           )
           .where((booking) => booking.hasUpcomingFollowUp)
           .toList();
@@ -396,9 +393,7 @@ class PatientRepository {
           .order('updated_at', ascending: false)
           .limit(1);
       if ((rows as List).isEmpty) return null;
-      return BookingModel.fromMap(
-        Map<String, dynamic>.from(rows.first as Map),
-      );
+      return BookingModel.fromMap(Map<String, dynamic>.from(rows.first as Map));
     } on PostgrestException catch (error) {
       throw Exception(error.message);
     }
@@ -517,7 +512,8 @@ class PatientRepository {
   /// Used by the appointments tab — unlike `getActiveBooking`, this isn't
   /// scoped to a single doctor or to active statuses.
   Future<List<BookingModel>> getPatientBookings() async {
-    final patientId = _supabase.auth.currentUser?.id ??
+    final patientId =
+        _supabase.auth.currentUser?.id ??
         (await OfflineCacheService.instance.readLastUserId());
     if (patientId == null) {
       throw Exception('You must be signed in to view your appointments.');
@@ -583,7 +579,8 @@ class PatientRepository {
   /// this to render anything beyond a bare booking row.
   Future<Map<String, UserModel>> getDoctorsByIds(List<String> doctorIds) async {
     if (doctorIds.isEmpty) return {};
-    final ownerId = _supabase.auth.currentUser?.id ??
+    final ownerId =
+        _supabase.auth.currentUser?.id ??
         (await OfflineCacheService.instance.readLastUserId()) ??
         'guest';
     if (await OfflineCacheService.instance.isDeviceOffline) {
@@ -631,27 +628,36 @@ class PatientRepository {
 
   Future<UserModel> getPatientProfile() async {
     final authUser = _supabase.auth.currentUser;
-    final patientId = authUser?.id ??
-        (await OfflineCacheService.instance.readLastUserId());
-    if (patientId == null) throw Exception('Please sign in to view your profile.');
+    final patientId =
+        authUser?.id ?? (await OfflineCacheService.instance.readLastUserId());
+    if (patientId == null)
+      throw Exception('Please sign in to view your profile.');
     if (await OfflineCacheService.instance.isDeviceOffline) {
       final cached = await OfflineCacheService.instance.readUser(patientId);
       if (cached != null) return cached;
     }
     try {
-      final row = await _supabase.from('users').select().eq('uid', patientId).single();
+      final row = await _supabase
+          .from('users')
+          .select()
+          .eq('uid', patientId)
+          .single();
       final profile = Map<String, dynamic>.from(row);
       final storedPhone = profile['phone']?.toString().trim();
       if (storedPhone == null || storedPhone.isEmpty) {
-        final authPhone = (authUser?.phone ??
-                authUser?.userMetadata?['verified_phone']?.toString())
-            ?.trim();
+        final authPhone =
+            (authUser?.phone ??
+                    authUser?.userMetadata?['verified_phone']?.toString())
+                ?.trim();
         if (authPhone?.isNotEmpty == true) {
-          await _supabase.from('users').update({
-            'phone': authPhone,
-            'is_phone_verified': true,
-            'updated_at': DateTime.now().toUtc().toIso8601String(),
-          }).eq('uid', patientId);
+          await _supabase
+              .from('users')
+              .update({
+                'phone': authPhone,
+                'is_phone_verified': true,
+                'updated_at': DateTime.now().toUtc().toIso8601String(),
+              })
+              .eq('uid', patientId);
           profile['phone'] = authPhone;
           profile['is_phone_verified'] = true;
         }
@@ -675,38 +681,47 @@ class PatientRepository {
     File? profilePhoto,
   }) async {
     final patientId = _supabase.auth.currentUser?.id;
-    if (patientId == null) throw Exception('Please sign in to update your profile.');
+    if (patientId == null)
+      throw Exception('Please sign in to update your profile.');
     final cleanName = name.trim();
     if (cleanName.length < 2) throw Exception('Please enter your full name.');
     try {
       String? profileImageUrl;
       if (profilePhoto != null) {
         final path = '$patientId/profile.jpg';
-        await _supabase.storage.from('patient-avatars').upload(
-          path,
-          profilePhoto,
-          fileOptions: const FileOptions(
-            upsert: true,
-            contentType: 'image/jpeg',
-            cacheControl: '31536000',
-          ),
-        );
-        final publicUrl =
-            _supabase.storage.from('patient-avatars').getPublicUrl(path);
+        await _supabase.storage
+            .from('patient-avatars')
+            .upload(
+              path,
+              profilePhoto,
+              fileOptions: const FileOptions(
+                upsert: true,
+                contentType: 'image/jpeg',
+                cacheControl: '31536000',
+              ),
+            );
+        final publicUrl = _supabase.storage
+            .from('patient-avatars')
+            .getPublicUrl(path);
         profileImageUrl =
             '$publicUrl?v=${DateTime.now().millisecondsSinceEpoch}';
       }
 
-      await _supabase.from('users').update({
-        'name': cleanName,
-        if (phone?.trim().isNotEmpty == true) 'phone': phone!.trim(),
-        if (gender?.trim().isNotEmpty == true) 'gender': gender!.trim(),
-        if (dateOfBirth != null)
-          'date_of_birth': dateOfBirth.toUtc().toIso8601String(),
-        'is_profile_completed': true,
-        'updated_at': DateTime.now().toUtc().toIso8601String(),
-        if (profileImageUrl != null) 'profile_image': profileImageUrl,
-      }).eq('uid', patientId).select('uid').single();
+      await _supabase
+          .from('users')
+          .update({
+            'name': cleanName,
+            if (phone?.trim().isNotEmpty == true) 'phone': phone!.trim(),
+            if (gender?.trim().isNotEmpty == true) 'gender': gender!.trim(),
+            if (dateOfBirth != null)
+              'date_of_birth': dateOfBirth.toUtc().toIso8601String(),
+            'is_profile_completed': true,
+            'updated_at': DateTime.now().toUtc().toIso8601String(),
+            if (profileImageUrl != null) 'profile_image': profileImageUrl,
+          })
+          .eq('uid', patientId)
+          .select('uid')
+          .single();
     } on StorageException catch (error) {
       throw Exception(error.message);
     } on PostgrestException catch (error) {
@@ -727,5 +742,6 @@ class InsufficientWalletBalanceException implements Exception {
   final double shortfall;
 
   @override
-  String toString() => 'Your wallet balance is insufficient for this consultation.';
+  String toString() =>
+      'Your wallet balance is insufficient for this consultation.';
 }

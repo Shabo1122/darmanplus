@@ -12,7 +12,8 @@ import 'package:darmaan/widgets/auth_customer_care_button.dart';
 import 'doctor_document_screen.dart';
 
 class ChooseRoleScreen extends StatefulWidget {
-  const ChooseRoleScreen({super.key});
+  const ChooseRoleScreen({super.key, this.preselectedRole});
+  final UserRole? preselectedRole;
 
   @override
   State<ChooseRoleScreen> createState() => _ChooseRoleScreenState();
@@ -21,7 +22,7 @@ class ChooseRoleScreen extends StatefulWidget {
 class _ChooseRoleScreenState extends State<ChooseRoleScreen> {
   final UserRepository _userRepository = UserRepository();
 
-  UserRole? selectedRole;
+  late UserRole? selectedRole = widget.preselectedRole;
 
   bool isLoading = false;
 

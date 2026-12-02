@@ -102,7 +102,14 @@ class OfflineCacheService {
     String? specialization,
   }) => _write(
     _doctorsKey(specialization),
-    doctors.map((doctor) => doctor.toMap()).toList(),
+    doctors
+        .map(
+          (doctor) => {
+            ...doctor.toMap(),
+            'spoken_language_codes': doctor.spokenLanguageCodes,
+          },
+        )
+        .toList(),
   );
 
   Future<List<UserModel>?> readPublicDoctors({String? specialization}) async {
@@ -160,9 +167,9 @@ class OfflineCacheService {
   }) async {
     final data = await _read(_peopleKey(scope, userId));
     if (data is! List) return null;
-    final people = data
-        .whereType<Map>()
-        .map((row) => UserModel.fromMap(Map<String, dynamic>.from(row)));
+    final people = data.whereType<Map>().map(
+      (row) => UserModel.fromMap(Map<String, dynamic>.from(row)),
+    );
     return {for (final person in people) person.uid: person};
   }
 

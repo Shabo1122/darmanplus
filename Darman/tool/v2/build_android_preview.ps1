@@ -30,6 +30,8 @@ environment:
 dependencies:
   flutter:
     sdk: flutter
+  flutter_localizations:
+    sdk: flutter
   flutter_svg: 2.3.0
   shared_preferences: 2.5.5
 flutter:
@@ -37,6 +39,7 @@ flutter:
   assets:
     - assets/v2/icons/
     - assets/v2/wallpaper/
+    - assets/v2/store/
     - assets/v2/fixtures/
     - assets/v2/l10n/
     - assets/v2/licenses/

@@ -1,6 +1,114 @@
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 
 import 'foundation.dart';
+import 'localization.dart';
+
+class V2GuestProfile extends StatelessWidget {
+  const V2GuestProfile({
+    super.key,
+    required this.onBack,
+    required this.onLogin,
+    this.footer,
+  });
+  final VoidCallback onBack;
+  final VoidCallback onLogin;
+  final Widget? footer;
+
+  @override
+  Widget build(BuildContext context) {
+    final strings = V2Strings.of(context);
+    return Column(
+      children: [
+        V2AccountBar(
+          title: strings['profile'],
+          backLabel: strings['back'],
+          onBack: onBack,
+        ),
+        Expanded(
+          child: Center(
+            child: SingleChildScrollView(
+              padding: const EdgeInsets.all(24),
+              child: Column(
+                mainAxisSize: MainAxisSize.min,
+                children: [
+                  V2GuestProfilePrompt(
+                    title: strings['guestTitle'],
+                    description: strings['guestDescription'],
+                  ),
+                  const SizedBox(height: 20),
+                  SizedBox(
+                    width: 174,
+                    child: V2PrimaryButton(
+                      label: strings['signIn'],
+                      onPressed: onLogin,
+                    ),
+                  ),
+                ],
+              ),
+            ),
+          ),
+        ),
+        if (footer case final widget?) widget,
+      ],
+    );
+  }
+}
+
+class V2GuestProfilePrompt extends StatelessWidget {
+  const V2GuestProfilePrompt({
+    super.key,
+    required this.title,
+    required this.description,
+  });
+
+  final String title;
+  final String description;
+
+  @override
+  Widget build(BuildContext context) => Column(
+    mainAxisSize: MainAxisSize.min,
+    children: [
+      Container(
+        width: 64,
+        height: 64,
+        alignment: Alignment.center,
+        decoration: BoxDecoration(
+          color: V2Colors.paleBlue,
+          borderRadius: BorderRadius.circular(20),
+        ),
+        child: const V2Artwork('guest_profile', width: 30),
+      ),
+      const SizedBox(height: 24),
+      Text(
+        title,
+        textAlign: TextAlign.center,
+        style: v2Type(
+          25,
+          32,
+          weight: FontWeight.w500,
+          tracking: -4,
+          percent: true,
+        ),
+      ),
+      const SizedBox(height: 10),
+      ConstrainedBox(
+        constraints: const BoxConstraints(maxWidth: 277),
+        child: Text(
+          description,
+          textAlign: TextAlign.center,
+          style: v2Type(
+            15,
+            21,
+            tracking: -1,
+            percent: true,
+            color: V2Colors.ink.withValues(alpha: .69),
+          ),
+        ),
+      ),
+    ],
+  );
+}
 
 /// Approved 28 dp sheet shell. The application owns navigation and auth.
 class V2SheetSurface extends StatelessWidget {
@@ -26,11 +134,15 @@ class V2AccountBar extends StatelessWidget {
     required this.title,
     required this.backLabel,
     required this.onBack,
+    this.titleStyle,
+    this.separatorColor,
   });
 
   final String title;
   final String backLabel;
   final VoidCallback onBack;
+  final TextStyle? titleStyle;
+  final Color? separatorColor;
 
   @override
   Widget build(BuildContext context) => Column(
@@ -54,13 +166,15 @@ class V2AccountBar extends StatelessWidget {
             Expanded(
               child: Text(
                 title,
-                style: v2Type(
-                  20,
-                  26,
-                  weight: FontWeight.w500,
-                  tracking: -4,
-                  percent: true,
-                ),
+                style:
+                    titleStyle ??
+                    v2Type(
+                      20,
+                      26,
+                      weight: FontWeight.w500,
+                      tracking: -4,
+                      percent: true,
+                    ),
               ),
             ),
           ],
@@ -69,7 +183,7 @@ class V2AccountBar extends StatelessWidget {
       SizedBox(
         width: double.infinity,
         height: 1,
-        child: ColoredBox(color: V2Colors.sheetSeparator),
+        child: ColoredBox(color: separatorColor ?? V2Colors.sheetSeparator),
       ),
     ],
   );
@@ -90,6 +204,11 @@ class V2AuthSheet extends StatelessWidget {
     required this.onCountry,
     required this.onSend,
     required this.onRegister,
+    this.phoneHint,
+    this.phoneFocus,
+    this.inputFormatters,
+    this.error,
+    this.busy = false,
   });
 
   final String title;
@@ -104,6 +223,11 @@ class V2AuthSheet extends StatelessWidget {
   final VoidCallback onCountry;
   final VoidCallback? onSend;
   final VoidCallback onRegister;
+  final String? phoneHint;
+  final FocusNode? phoneFocus;
+  final List<TextInputFormatter>? inputFormatters;
+  final String? error;
+  final bool busy;
 
   static Color get scrim => V2Colors.ink.withValues(alpha: .28);
 
@@ -113,42 +237,10 @@ class V2AuthSheet extends StatelessWidget {
       child: Column(
         mainAxisSize: MainAxisSize.min,
         children: [
-          const SizedBox(height: 10),
-          Container(
-            width: 32,
-            height: 4,
-            decoration: BoxDecoration(
-              borderRadius: BorderRadius.circular(2),
-              color: V2Colors.ink.withValues(alpha: .17),
-            ),
-          ),
-          Padding(
-            padding: const EdgeInsetsDirectional.fromSTEB(24, 0, 17, 24),
-            child: Row(
-              crossAxisAlignment: CrossAxisAlignment.center,
-              children: [
-                Expanded(
-                  child: Text(
-                    title,
-                    style: v2Type(
-                      25,
-                      32,
-                      weight: FontWeight.w500,
-                      tracking: -4,
-                      percent: true,
-                    ),
-                  ),
-                ),
-                V2IconAction(
-                  label: closeLabel,
-                  onPressed: onClose,
-                  visualSize: 34,
-                  extent: 50,
-                  fill: V2Colors.neutral,
-                  art: const V2Artwork('auth_close', width: 20),
-                ),
-              ],
-            ),
+          V2AuthSheetHeading(
+            title: title,
+            closeLabel: closeLabel,
+            onClose: onClose,
           ),
           Padding(
             padding: const EdgeInsets.symmetric(horizontal: 24),
@@ -172,13 +264,38 @@ class V2AuthSheet extends StatelessWidget {
                   phoneLabel: phoneLabel,
                   controller: number,
                   onCountry: onCountry,
+                  hint: phoneHint,
+                  focusNode: phoneFocus,
+                  inputFormatters: inputFormatters,
+                  onSubmitted: onSend == null ? null : (_) => onSend!(),
                 ),
-                const SizedBox(height: 45),
-                V2PrimaryButton(label: sendLabel, onPressed: onSend),
+                if (error case final message?)
+                  Padding(
+                    padding: const EdgeInsets.only(top: 8),
+                    child: Semantics(
+                      liveRegion: true,
+                      child: Text(
+                        message,
+                        style: v2Type(
+                          12,
+                          16,
+                          color: Theme.of(context).colorScheme.error,
+                        ),
+                      ),
+                    ),
+                  ),
+                SizedBox(height: error == null ? 45 : 13),
+                if (busy)
+                  const SizedBox(
+                    height: 50,
+                    child: Center(child: CircularProgressIndicator()),
+                  )
+                else
+                  V2PrimaryButton(label: sendLabel, onPressed: onSend),
                 const SizedBox(height: 16),
                 V2Tap(
                   label: registerLabel,
-                  onTap: onRegister,
+                  onTap: busy ? null : onRegister,
                   radius: 9,
                   child: ConstrainedBox(
                     constraints: const BoxConstraints(minHeight: 44),
@@ -207,6 +324,66 @@ class V2AuthSheet extends StatelessWidget {
   );
 }
 
+class V2AuthSheetHeading extends StatelessWidget {
+  const V2AuthSheetHeading({
+    super.key,
+    required this.title,
+    required this.closeLabel,
+    required this.onClose,
+  });
+
+  final String title;
+  final String closeLabel;
+  final VoidCallback? onClose;
+
+  @override
+  Widget build(BuildContext context) => Column(
+    mainAxisSize: MainAxisSize.min,
+    children: [
+      const SizedBox(height: 10),
+      Container(
+        width: 32,
+        height: 4,
+        decoration: BoxDecoration(
+          borderRadius: BorderRadius.circular(2),
+          color: V2Colors.ink.withValues(alpha: .17),
+        ),
+      ),
+      Padding(
+        padding: const EdgeInsetsDirectional.fromSTEB(24, 0, 17, 24),
+        child: Row(
+          crossAxisAlignment: CrossAxisAlignment.center,
+          children: [
+            Expanded(
+              child: Text(
+                title,
+                style: v2Type(
+                  25,
+                  32,
+                  weight: FontWeight.w500,
+                  tracking: -4,
+                  percent: true,
+                ),
+              ),
+            ),
+            if (onClose == null)
+              const SizedBox.square(dimension: 50)
+            else
+              V2IconAction(
+                label: closeLabel,
+                onPressed: onClose,
+                visualSize: 34,
+                extent: 50,
+                fill: V2Colors.neutral,
+                art: const V2Artwork('auth_close', width: 20),
+              ),
+          ],
+        ),
+      ),
+    ],
+  );
+}
+
 class V2PhoneInput extends StatelessWidget {
   const V2PhoneInput({
     super.key,
@@ -215,6 +392,10 @@ class V2PhoneInput extends StatelessWidget {
     required this.phoneLabel,
     required this.controller,
     required this.onCountry,
+    this.hint,
+    this.focusNode,
+    this.inputFormatters,
+    this.onSubmitted,
   });
 
   final String countryCode;
@@ -222,6 +403,10 @@ class V2PhoneInput extends StatelessWidget {
   final String phoneLabel;
   final TextEditingController controller;
   final VoidCallback onCountry;
+  final String? hint;
+  final FocusNode? focusNode;
+  final List<TextInputFormatter>? inputFormatters;
+  final ValueChanged<String>? onSubmitted;
 
   @override
   Widget build(BuildContext context) {
@@ -263,6 +448,11 @@ class V2PhoneInput extends StatelessWidget {
             Expanded(
               child: V2Field(
                 controller: controller,
+                focusNode: focusNode,
+                inputFormatters: inputFormatters,
+                onSubmitted: onSubmitted,
+                hint: hint,
+                placeholderStyle: v2Type(16, 22, color: V2Colors.muted),
                 style: type,
                 keyboardType: TextInputType.phone,
                 semanticLabel: phoneLabel,
@@ -279,6 +469,156 @@ class V2PhoneInput extends StatelessWidget {
       ),
     );
   }
+}
+
+class V2OnboardingInput extends StatelessWidget {
+  const V2OnboardingInput({
+    super.key,
+    required this.label,
+    required this.hint,
+    required this.controller,
+    this.focusNode,
+    this.error,
+    this.enabled = true,
+  });
+
+  final String label;
+  final String hint;
+  final TextEditingController controller;
+  final FocusNode? focusNode;
+  final String? error;
+  final bool enabled;
+
+  @override
+  Widget build(BuildContext context) => Column(
+    crossAxisAlignment: CrossAxisAlignment.start,
+    children: [
+      Text(
+        label,
+        style: v2Type(
+          14,
+          19,
+          weight: FontWeight.w500,
+          tracking: -2.5999999046325684,
+          percent: true,
+        ),
+      ),
+      const SizedBox(height: 6),
+      Container(
+        constraints: const BoxConstraints(minHeight: 54),
+        alignment: AlignmentDirectional.centerStart,
+        decoration: BoxDecoration(
+          color: V2Colors.neutral,
+          borderRadius: BorderRadius.circular(15),
+        ),
+        child: V2Field(
+          controller: controller,
+          focusNode: focusNode,
+          enabled: enabled,
+          hint: hint,
+          semanticLabel: label,
+          capitalization: TextCapitalization.words,
+          action: TextInputAction.done,
+          style: v2Type(16, 22, tracking: -.6499999761581421, percent: true),
+          placeholderStyle: v2Type(
+            16,
+            22,
+            tracking: -.6499999761581421,
+            percent: true,
+            color: V2Colors.ink.withValues(alpha: .69),
+          ),
+          padding: const EdgeInsets.symmetric(horizontal: 15, vertical: 12),
+        ),
+      ),
+      if (error case final message?) V2FormError(message),
+    ],
+  );
+}
+
+class V2FormError extends StatelessWidget {
+  const V2FormError(this.message, {super.key});
+  final String message;
+
+  @override
+  Widget build(BuildContext context) => Padding(
+    padding: const EdgeInsets.only(top: 8),
+    child: Semantics(
+      liveRegion: true,
+      child: Text(
+        message,
+        style: v2Type(12, 16, color: Theme.of(context).colorScheme.error),
+      ),
+    ),
+  );
+}
+
+class V2OnboardingAction extends StatelessWidget {
+  const V2OnboardingAction({
+    super.key,
+    required this.title,
+    required this.leading,
+    required this.onTap,
+    this.detail,
+  });
+
+  final String title;
+  final String? detail;
+  final Widget leading;
+  final VoidCallback? onTap;
+
+  @override
+  Widget build(BuildContext context) => V2Tap(
+    onTap: onTap,
+    label: title,
+    radius: 15,
+    child: Container(
+      constraints: const BoxConstraints(minHeight: 59),
+      padding: const EdgeInsetsDirectional.fromSTEB(10, 7, 13, 7),
+      decoration: BoxDecoration(
+        color: V2Colors.neutral,
+        borderRadius: BorderRadius.circular(15),
+      ),
+      child: Row(
+        spacing: 12,
+        children: [
+          leading,
+          Expanded(
+            child: Column(
+              mainAxisSize: MainAxisSize.min,
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Text(
+                  title,
+                  style: v2Type(
+                    16,
+                    22,
+                    tracking: -.6499999761581421,
+                    percent: true,
+                  ),
+                ),
+                if (detail case final text?)
+                  Text(
+                    text,
+                    style: v2Type(
+                      13,
+                      18,
+                      tracking: -1,
+                      percent: true,
+                      color: V2Colors.ink.withValues(alpha: .69),
+                    ),
+                  ),
+              ],
+            ),
+          ),
+          const V2Artwork(
+            'onboarding_photo_next',
+            width: 21,
+            directional: true,
+          ),
+        ],
+      ),
+    ),
+  );
 }
 
 /// Stops at the confirmation boundary. The caller owns all account actions.
@@ -303,6 +643,40 @@ class V2ConfirmationSheet extends StatelessWidget {
   final VoidCallback onConfirm;
   final Widget icon;
   final bool destructive;
+
+  static Future<bool?> show(
+    BuildContext context, {
+    required String titleKey,
+    required String descriptionKey,
+    required String confirmKey,
+    required Widget icon,
+    bool destructive = false,
+  }) => showModalBottomSheet<bool>(
+    context: context,
+    useSafeArea: true,
+    isScrollControlled: true,
+    backgroundColor: Colors.transparent,
+    barrierColor: V2AuthSheet.scrim,
+    builder: (_) => V2Localized(
+      child: V2Surface(
+        child: Builder(
+          builder: (sheetContext) {
+            final strings = V2Strings.of(sheetContext);
+            return V2ConfirmationSheet(
+              title: strings[titleKey],
+              description: strings[descriptionKey],
+              cancelLabel: strings['cancel'],
+              confirmLabel: strings[confirmKey],
+              onCancel: () => Navigator.of(sheetContext).pop(false),
+              onConfirm: () => Navigator.of(sheetContext).pop(true),
+              icon: icon,
+              destructive: destructive,
+            );
+          },
+        ),
+      ),
+    ),
+  );
 
   @override
   Widget build(BuildContext context) {

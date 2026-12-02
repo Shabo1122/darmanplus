@@ -16,6 +16,8 @@ import 'package:darmaan/widgets/app_icon.dart';
 import 'package:darmaan/widgets/video_dilog.dart';
 
 import 'package:flutter/material.dart';
+import 'package:darmaan/design_v2/foundation.dart';
+import 'package:darmaan/design_v2/localization.dart';
 import 'package:flutter_screenutil/flutter_screenutil.dart';
 import 'package:google_fonts/google_fonts.dart';
 import 'package:url_launcher/url_launcher.dart';
@@ -374,12 +376,9 @@ class _DoctorProfileScreenState extends State<DoctorProfileScreen> {
       scrolledUnderElevation: 0.5,
       centerTitle: true,
       title: Text(
-        'My profile',
-        style: GoogleFonts.outfit(
-          fontSize: 17.sp,
-          fontWeight: FontWeight.w500,
-          color: AppColors.textPrimary,
-        ),
+        V2Strings.of(context)['profile'],
+        style: v2Type(20, 26, weight: FontWeight.w500,
+          tracking: -4, percent: true),
       ),
     );
   }

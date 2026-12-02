@@ -97,32 +97,37 @@ class V2SplashFrame extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    if (progress >= 1 && !authoredMidpoint) return child;
+    final active = progress < 1 || authoredMidpoint;
     return Stack(
       fit: StackFit.expand,
       children: [
-        ExcludeSemantics(excluding: true, child: IgnorePointer(child: child)),
-        CustomPaint(
-          painter: _Aperture(
-            progress: progress,
-            authoredMidpoint: authoredMidpoint,
-          ),
+        ExcludeSemantics(
+          excluding: active,
+          child: IgnorePointer(ignoring: active, child: child),
         ),
-        Align(
-          // Figma center of the wordmark is at (196.4998245, 424.8686695).
-          alignment: const Alignment(-.0000008934, -.0027779174),
-          child: Padding(
-            padding: const EdgeInsets.symmetric(horizontal: 24),
-            child: Opacity(
-              opacity: authoredMidpoint ? 0.5699999928474426 : 1 - progress,
-              child: const V2Artwork(
-                'splash_wordmark',
-                width: 193.99832153320312,
-                height: 37.73733901977539,
+        if (active)
+          CustomPaint(
+            painter: _Aperture(
+              progress: progress,
+              authoredMidpoint: authoredMidpoint,
+            ),
+          ),
+        if (active)
+          Align(
+            // Figma center of the wordmark is at (196.4998245, 424.8686695).
+            alignment: const Alignment(-.0000008934, -.0027779174),
+            child: Padding(
+              padding: const EdgeInsets.symmetric(horizontal: 24),
+              child: Opacity(
+                opacity: authoredMidpoint ? 0.5699999928474426 : 1 - progress,
+                child: const V2Artwork(
+                  'splash_wordmark',
+                  width: 193.99832153320312,
+                  height: 37.73733901977539,
+                ),
               ),
             ),
           ),
-        ),
       ],
     );
   }

@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 import 'package:flutter_svg/flutter_svg.dart';
 
 /// Measurements from the approved Darman Figma canvas (page 1688:177).
@@ -243,12 +244,14 @@ class V2Avatar extends StatelessWidget {
     this.image,
     this.available = false,
     this.background = V2Colors.neutral,
+    this.fallback,
   });
 
   final double diameter;
   final ImageProvider? image;
   final bool available;
   final Color background;
+  final Widget? fallback;
 
   @override
   Widget build(BuildContext context) => SizedBox.square(
@@ -260,11 +263,11 @@ class V2Avatar extends StatelessWidget {
             child: ColoredBox(
               color: background,
               child: image == null
-                  ? null
+                  ? (fallback == null ? null : Center(child: fallback))
                   : Image(
                       image: image!,
                       fit: BoxFit.cover,
-                      errorBuilder: (_, _, _) => const SizedBox.expand(),
+                      errorBuilder: (_, _, _) => Center(child: fallback),
                     ),
             ),
           ),
@@ -301,6 +304,12 @@ class V2Field extends StatelessWidget {
   const V2Field({
     super.key,
     this.controller,
+    this.focusNode,
+    this.inputFormatters,
+    this.onSubmitted,
+    this.maxLines = 1,
+    this.capitalization = TextCapitalization.none,
+    this.enabled = true,
     this.onChanged,
     this.keyboardType,
     this.direction,
@@ -313,6 +322,12 @@ class V2Field extends StatelessWidget {
   });
 
   final TextEditingController? controller;
+  final FocusNode? focusNode;
+  final List<TextInputFormatter>? inputFormatters;
+  final ValueChanged<String>? onSubmitted;
+  final int maxLines;
+  final TextCapitalization capitalization;
+  final bool enabled;
   final ValueChanged<String>? onChanged;
   final TextInputType? keyboardType;
   final TextDirection? direction;
@@ -328,11 +343,17 @@ class V2Field extends StatelessWidget {
     label: semanticLabel,
     child: TextField(
       controller: controller,
+      focusNode: focusNode,
+      inputFormatters: inputFormatters,
+      onSubmitted: onSubmitted,
       onChanged: onChanged,
       keyboardType: keyboardType,
       textDirection: direction,
       textInputAction: action,
-      maxLines: 1,
+      maxLines: maxLines,
+      minLines: 1,
+      textCapitalization: capitalization,
+      enabled: enabled,
       style: style,
       decoration: InputDecoration(
         isCollapsed: true,

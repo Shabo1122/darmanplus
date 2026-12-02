@@ -5,7 +5,11 @@ import 'package:darmaan/widgets/app_icon.dart';
 import 'package:flutter_screenutil/flutter_screenutil.dart';
 import 'package:google_fonts/google_fonts.dart';
 
-void openLogin(BuildContext context) {
+void openLogin(BuildContext context, {bool useV2 = false}) {
+  if (useV2) {
+    LoginScreen.showV2(context);
+    return;
+  }
   Navigator.of(
     context,
   ).push(MaterialPageRoute(builder: (_) => const LoginScreen()));
@@ -15,6 +19,7 @@ Future<void> showLoginRequiredDialog(
   BuildContext context, {
   String title = 'Login required',
   String message = 'Please login to continue.',
+  bool useV2 = false,
 }) {
   return showDialog<void>(
     context: context,
@@ -104,7 +109,7 @@ Future<void> showLoginRequiredDialog(
                 child: FilledButton(
                   onPressed: () {
                     Navigator.pop(dialogContext);
-                    openLogin(context);
+                    openLogin(context, useV2: useV2);
                   },
                   style: FilledButton.styleFrom(
                     elevation: 0,

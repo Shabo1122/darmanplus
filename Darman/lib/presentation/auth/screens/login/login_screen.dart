@@ -1,4 +1,8 @@
 import 'package:country_picker/country_picker.dart';
+import 'package:darmaan/core/models/user_model.dart';
+import 'package:darmaan/design_v2/auth.dart';
+import 'package:darmaan/design_v2/foundation.dart';
+import 'package:darmaan/design_v2/localization.dart';
 import 'package:darmaan/presentation/auth/repository/login/phone_auth_repository.dart';
 import 'package:darmaan/presentation/auth/screens/login/otp_verification_screen.dart';
 import 'package:flutter/material.dart';
@@ -29,9 +33,9 @@ class _CountryRule {
     String trunk = '',
     this.prefixOptional = false,
     this.addPrefix = '',
-  })  : minLength = nsnLength,
-        maxLength = nsnLength,
-        trunkPrefix = hasLeadingZero ? '0' : trunk;
+  }) : minLength = nsnLength,
+       maxLength = nsnLength,
+       trunkPrefix = hasLeadingZero ? '0' : trunk;
 
   /// Variable-length rule (some countries have several mobile lengths).
   const _CountryRule.range({
@@ -575,7 +579,20 @@ const int _kMaxE164Digits = 15;
 const int _kMinGenericNationalDigits = 6;
 
 class LoginScreen extends StatefulWidget {
-  const LoginScreen({super.key});
+  const LoginScreen({super.key, this.modal = false});
+  final bool modal;
+
+  static Future<void> showV2(BuildContext context) =>
+      showModalBottomSheet<void>(
+        context: context,
+        useSafeArea: true,
+        isScrollControlled: true,
+        backgroundColor: Colors.transparent,
+        barrierColor: V2AuthSheet.scrim,
+        builder: (_) => const V2Localized(
+          child: V2Surface(child: LoginScreen(modal: true)),
+        ),
+      );
 
   @override
   State<LoginScreen> createState() => _LoginScreenState();
@@ -591,6 +608,8 @@ class _LoginScreenState extends State<LoginScreen>
   bool isLoading = false;
   bool _isPhoneValid = false;
   String? _errorText;
+  String? _pendingOtpPhone;
+  bool _doctorRegistration = false;
 
   // Default to Pakistan.
   Country _selectedCountry = Country.parse('PK');
@@ -684,7 +703,8 @@ class _LoginScreenState extends State<LoginScreen>
     if (rule == null) {
       final national = _stripLeadingZeros(digits);
       final maxNational = _kMaxE164Digits - _selectedCountry.phoneCode.length;
-      final ok = national.length >= _kMinGenericNationalDigits &&
+      final ok =
+          national.length >= _kMinGenericNationalDigits &&
           national.length <= maxNational;
       return ok ? national : null;
     }
@@ -702,7 +722,7 @@ class _LoginScreenState extends State<LoginScreen>
 
     // Typed without a prefix: allowed when the country has none, or when
     // the prefix is optional there.
-    if (trunk.isEmpty || rule.prefixOptional) {
+    if (trunk.isEmpty || rule.prefixOptional || widget.modal) {
       if (lengthOk(digits)) return digits;
     }
 
@@ -751,6 +771,10 @@ class _LoginScreenState extends State<LoginScreen>
       await _phoneAuthRepository.sendOtp(phoneNumber: phone);
 
       if (!mounted) return;
+      if (widget.modal) {
+        setState(() => _pendingOtpPhone = phone);
+        return;
+      }
 
       await Navigator.of(context).push(
         MaterialPageRoute(
@@ -831,6 +855,47 @@ class _LoginScreenState extends State<LoginScreen>
 
   @override
   Widget build(BuildContext context) {
+    if (widget.modal) {
+      final strings = V2Strings.of(context);
+      final bottom =
+          MediaQuery.viewInsetsOf(context).bottom +
+          MediaQuery.paddingOf(context).bottom;
+      return Padding(
+        padding: EdgeInsets.only(bottom: bottom),
+        child: switch (_pendingOtpPhone) {
+          final String phone => OtpVerificationScreen(
+            phoneNumber: phone,
+            preferredRole: _doctorRegistration ? UserRole.doctor : null,
+            onEditNumber: () => setState(() => _pendingOtpPhone = null),
+          ),
+          null => V2AuthSheet(
+            title: strings[_doctorRegistration ? 'register' : 'signIn'],
+            phoneLabel: strings['phone'],
+            countryLabel: strings['country'],
+            countryCode: '+${_selectedCountry.phoneCode}',
+            number: _phoneController,
+            phoneHint: _selectedCountry.countryCode == 'PK'
+                ? '300 000 0000'
+                : _hintText,
+            phoneFocus: _phoneFocusNode,
+            inputFormatters: [
+              FilteringTextInputFormatter.digitsOnly,
+              LengthLimitingTextInputFormatter(_maxInputLength),
+            ],
+            sendLabel: strings['sendCode'],
+            registerLabel: strings[_doctorRegistration ? 'signIn' : 'register'],
+            closeLabel: strings['dismiss'],
+            busy: isLoading,
+            error: _errorText,
+            onClose: () => Navigator.of(context).pop(),
+            onCountry: _openCountryPicker,
+            onSend: _isPhoneValid && !isLoading ? _continueWithPhone : null,
+            onRegister: () =>
+                setState(() => _doctorRegistration = !_doctorRegistration),
+          ),
+        },
+      );
+    }
     final bottomInset = MediaQuery.of(context).viewInsets.bottom;
 
     return GestureDetector(

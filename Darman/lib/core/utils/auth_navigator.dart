@@ -22,8 +22,22 @@ class AuthNavigator {
   static final UserRepository _userRepository = UserRepository();
 
   static Future<void> goToCorrectScreen(
-    BuildContext context,
-  ) async {
+    BuildContext context, {
+    UserRole? preferredRole,
+  }) async {
+    final target = await resolveTarget(context, preferredRole: preferredRole);
+    if (target == null || !context.mounted) return;
+    Navigator.pushAndRemoveUntil(
+      context,
+      MaterialPageRoute(builder: (_) => target),
+      (route) => false,
+    );
+  }
+
+  static Future<Widget?> resolveTarget(
+    BuildContext context, {
+    UserRole? preferredRole,
+  }) async {
     UserModel? user;
     final prioritizingAcceptedCall =
         PushNotificationService.instance.hasPendingAcceptedIncomingCall;
@@ -38,7 +52,7 @@ class AuthNavigator {
       user = null;
     }
 
-    if (!context.mounted) return;
+    if (!context.mounted) return null;
 
     /*
      * Register the FCM device token for:
@@ -50,28 +64,23 @@ class AuthNavigator {
     final isOffline = prioritizingAcceptedCall
         ? false
         : await OfflineCacheService.instance.isDeviceOffline;
-    if (!context.mounted) return;
-    final shouldActivateNotifications =
-        !isOffline &&
-        user != null;
+    if (!context.mounted) return null;
+    final shouldActivateNotifications = !isOffline && user != null;
 
     if (shouldActivateNotifications && !prioritizingAcceptedCall) {
       try {
-        await PushNotificationService.instance
-            .activateForSignedInUser();
+        await PushNotificationService.instance.activateForSignedInUser();
       } catch (error) {
-        debugPrint(
-          'Push notification registration failed: $error',
-        );
+        debugPrint('Push notification registration failed: $error');
       }
 
-      if (!context.mounted) return;
+      if (!context.mounted) return null;
     }
 
     final Widget target;
 
     if (user == null) {
-      target = const ChooseRoleScreen();
+      target = ChooseRoleScreen(preselectedRole: preferredRole);
     } else if (user.isPatient && !_isPatientProfileComplete(user)) {
       target = const PatientProfileSetupScreen();
     } else if (user.isPatient) {
@@ -80,9 +89,7 @@ class AuthNavigator {
           child: ConsultationProgressCoordinator(
             child: FollowUpEndCoordinator(
               child: PatientSessionStartCoordinator(
-                child: PatientCompletionCoordinator(
-                  child: PatientHomeScreen(),
-                ),
+                child: PatientCompletionCoordinator(child: PatientHomeScreen()),
               ),
             ),
           ),
@@ -97,22 +104,14 @@ class AuthNavigator {
         child: ChatNotificationCoordinator(
           child: ConsultationProgressCoordinator(
             child: FollowUpEndCoordinator(
-              child: DoctorRatingCoordinator(
-                child: DoctorHomeScreen(),
-              ),
+              child: DoctorRatingCoordinator(child: DoctorHomeScreen()),
             ),
           ),
         ),
       );
     }
 
-    Navigator.pushAndRemoveUntil(
-      context,
-      MaterialPageRoute(
-        builder: (_) => target,
-      ),
-      (route) => false,
-    );
+    return target;
   }
 
   static bool _isPatientProfileComplete(UserModel user) {

@@ -9,6 +9,7 @@ import 'package:darmaan/widgets/app_icon.dart';
 import 'package:darmaan/widgets/app_shimmer.dart';
 import 'package:darmaan/widgets/unread_message_badge.dart';
 import 'package:flutter/material.dart';
+import 'package:darmaan/design_v2/foundation.dart';
 import 'package:google_fonts/google_fonts.dart';
 import 'package:intl/intl.dart';
 
@@ -161,21 +162,13 @@ class _FollowUpPageHeader extends StatelessWidget {
       children: [
         Text(
           'Follow-ups',
-          style: GoogleFonts.outfit(
-            fontSize: 20,
-            height: 1.1,
-            letterSpacing: -0.6,
-            fontWeight: FontWeight.w500,
-            color: const Color(0xFF102047),
-          ),
+          style: v2Type(20, 26, weight: FontWeight.w500,
+            tracking: -4, percent: true),
         ),
         const SizedBox(height: 4),
         Text(
           'Stay connected with your patients',
-          style: GoogleFonts.outfit(
-            fontSize: 12,
-            color: const Color(0xFF788294),
-          ),
+          style: v2Type(13, 17, color: V2Colors.secondaryInk),
         ),
       ],
     );

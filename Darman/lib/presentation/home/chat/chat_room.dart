@@ -11,6 +11,9 @@ import 'package:darmaan/core/services/server_clock_service.dart';
 import 'package:darmaan/core/theme/app_colors.dart';
 import 'package:darmaan/core/utils/app_error_message.dart';
 import 'package:darmaan/core/utils/auth_navigator.dart';
+import 'package:darmaan/design_v2/chat.dart';
+import 'package:darmaan/design_v2/foundation.dart';
+import 'package:darmaan/design_v2/localization.dart';
 import 'package:darmaan/presentation/home/chat/chat_repository.dart';
 import 'package:darmaan/presentation/home/patient/repository/patient_repository.dart';
 import 'package:darmaan/presentation/home/video_call/outgoing_video_call_screen.dart';
@@ -26,7 +29,7 @@ import 'package:flutter/services.dart';
 import 'package:gal/gal.dart';
 import 'package:google_fonts/google_fonts.dart';
 import 'package:image_picker/image_picker.dart';
-import 'package:intl/intl.dart';
+import 'package:intl/intl.dart' show DateFormat, NumberFormat;
 import 'package:just_audio/just_audio.dart';
 import 'package:path_provider/path_provider.dart';
 import 'package:record/record.dart';
@@ -91,6 +94,7 @@ class _ChatRoomScreenState extends State<ChatRoomScreen>
   bool _peerTyping = false;
   bool _peerRecording = false;
   bool _peerOnline = false;
+  String? _currentAvatarUrl;
 
   final List<ChatMessageModel> _messages = [];
   final Map<String, GlobalKey> _messageKeys = {};
@@ -180,6 +184,7 @@ class _ChatRoomScreenState extends State<ChatRoomScreen>
         _loading = false;
       });
       _startTypingChannel(room);
+      unawaited(_loadOwnAvatar());
 
       // -----------------------------------------------------------------------
       // WATCH MESSAGES
@@ -2458,14 +2463,44 @@ class _ChatRoomScreenState extends State<ChatRoomScreen>
   // BUILD
   // ===========================================================================
 
+  Future<void> _loadOwnAvatar() async {
+    try {
+      final url = await _repository.getCurrentUserAvatar();
+      if (mounted) setState(() => _currentAvatarUrl = url);
+    } catch (_) {
+      // The shared neutral avatar remains available offline.
+    }
+  }
+
+  ImageProvider? _avatar(String? url) {
+    final value = url?.trim();
+    return value == null || value.isEmpty
+        ? null
+        : CachedNetworkImageProvider(value);
+  }
+
+  V2WallpaperState get _wallpaper {
+    if (_session?.bookingStatus == 'pending')
+      return V2WallpaperState.waitingFull;
+    if (_messages.isNotEmpty) return V2WallpaperState.conversation;
+    return _session?.isInProgress == true
+        ? V2WallpaperState.connected
+        : V2WallpaperState.draft;
+  }
+
   @override
-  Widget build(BuildContext context) {
+  Widget build(BuildContext context) => V2Localized(
+    child: V2Surface(child: Builder(builder: _buildChat)),
+  );
+
+  Widget _buildChat(BuildContext context) {
     final canCompose = _canComposeMessages;
+    final strings = V2Strings.of(context);
     return Scaffold(
       // WhatsApp-like warm neutral conversation surface.
       backgroundColor: const Color(0xFFF0EEEA),
 
-      appBar: _buildAppBar(),
+      appBar: _buildAppBar(context),
 
       body: _loading
           ? const _LoadingView()
@@ -2481,230 +2516,235 @@ class _ChatRoomScreenState extends State<ChatRoomScreen>
                 _initialize();
               },
             )
-          : Column(
-              children: [
-                // ---------------------------------------------------------
-                // PATIENT APPOINTMENT STATUS
-                // ---------------------------------------------------------
-                if (!_isDoctor &&
-                    _session != null &&
-                    _session?.bookingStatus == 'pending' &&
-                    _session?.isFollowUpOpen != true)
-                  _PatientAppointmentStatusBar(
-                    session: _session!,
-                    doctorName: widget.peerName,
-                    cancelling: _cancellingAppointment,
-                    onCancel: _cancelAcceptedAppointment,
-                  ),
+          : V2ChatWallpaper(
+              state: _wallpaper,
+              child: Column(
+                children: [
+                  // ---------------------------------------------------------
+                  // PATIENT APPOINTMENT STATUS
+                  // ---------------------------------------------------------
+                  if (!_isDoctor &&
+                      _session != null &&
+                      _session?.bookingStatus == 'pending' &&
+                      _session?.isFollowUpOpen != true)
+                    _PatientAppointmentStatusBar(
+                      session: _session!,
+                      doctorName: widget.peerName,
+                      cancelling: _cancellingAppointment,
+                      onCancel: _cancelAcceptedAppointment,
+                    ),
 
-                // ---------------------------------------------------------
-                // ACTIVE CONSULTATION
-                // ---------------------------------------------------------
-                if (_isDoctor && _session?.isInProgress == true)
-                  _ActiveConsultationBar(
-                    ending: _endingSession,
-                    onEnd: _endSession,
-                    label: 'End consultation',
-                    endingLabel: 'Ending consultation…',
-                  ),
+                  // ---------------------------------------------------------
+                  // ACTIVE CONSULTATION
+                  // ---------------------------------------------------------
+                  if (_isDoctor && _session?.isInProgress == true)
+                    _ActiveConsultationBar(
+                      ending: _endingSession,
+                      onEnd: _endSession,
+                      label: 'End consultation',
+                      endingLabel: 'Ending consultation…',
+                    ),
 
-                if (_isDoctor && _session?.isFollowUpOpen == true)
-                  _ActiveConsultationBar(
-                    ending: _endingSession,
-                    onEnd: _endFollowUp,
-                    label: 'End follow-up',
-                    endingLabel: 'Ending follow-up…',
-                  ),
+                  if (_isDoctor && _session?.isFollowUpOpen == true)
+                    _ActiveConsultationBar(
+                      ending: _endingSession,
+                      onEnd: _endFollowUp,
+                      label: 'End follow-up',
+                      endingLabel: 'Ending follow-up…',
+                    ),
 
-                // ---------------------------------------------------------
-                // MESSAGE AREA
-                // ---------------------------------------------------------
-                Expanded(
-                  child: _messages.isEmpty
-                      ? _EmptyChat(
-                          peerName: widget.peerName,
-                          connected: _session?.isInProgress == true,
-                        )
-                      : ListView.builder(
-                          controller: _scrollController,
-                          keyboardDismissBehavior:
-                              ScrollViewKeyboardDismissBehavior.onDrag,
-                          padding: const EdgeInsets.fromLTRB(8, 8, 8, 16),
-                          itemCount: _messages.length + (_loadingOlder ? 1 : 0),
-                          itemBuilder: (context, index) {
-                            if (_loadingOlder && index == 0) {
-                              return const Padding(
-                                padding: EdgeInsets.symmetric(vertical: 12),
-                                child: Center(
-                                  child: SizedBox(
-                                    width: 18,
-                                    height: 18,
-                                    child: CircularProgressIndicator(
-                                      strokeWidth: 2,
+                  // ---------------------------------------------------------
+                  // MESSAGE AREA
+                  // ---------------------------------------------------------
+                  Expanded(
+                    child: _messages.isEmpty
+                        ? _EmptyChat(
+                            peerName: widget.peerName,
+                            connected: _session?.isInProgress == true,
+                          )
+                        : ListView.builder(
+                            controller: _scrollController,
+                            keyboardDismissBehavior:
+                                ScrollViewKeyboardDismissBehavior.onDrag,
+                            padding: const EdgeInsets.fromLTRB(8, 8, 8, 16),
+                            itemCount:
+                                _messages.length + (_loadingOlder ? 1 : 0),
+                            itemBuilder: (context, index) {
+                              if (_loadingOlder && index == 0) {
+                                return const Padding(
+                                  padding: EdgeInsets.symmetric(vertical: 12),
+                                  child: Center(
+                                    child: SizedBox(
+                                      width: 18,
+                                      height: 18,
+                                      child: CircularProgressIndicator(
+                                        strokeWidth: 2,
+                                      ),
                                     ),
                                   ),
-                                ),
-                              );
-                            }
-
-                            final offset = _loadingOlder ? 1 : 0;
-
-                            final messageIndex = index - offset;
-
-                            var message = _messages[messageIndex];
-
-                            // ---------------------------------------------
-                            // RESOLVE REPLY
-                            // ---------------------------------------------
-
-                            if (message.replyToMessageId != null) {
-                              final matches = _messages.where(
-                                (item) => item.id == message.replyToMessageId,
-                              );
-
-                              if (matches.isNotEmpty) {
-                                message = message.copyWith(
-                                  replyTo: matches.first,
                                 );
                               }
-                            }
 
-                            final mine =
-                                message.senderId == _repository.currentUserId;
+                              final offset = _loadingOlder ? 1 : 0;
 
-                            final showDate =
-                                messageIndex == 0 ||
-                                !_sameDay(
-                                  _messages[messageIndex - 1].createdAt,
-                                  message.createdAt,
+                              final messageIndex = index - offset;
+
+                              var message = _messages[messageIndex];
+
+                              // ---------------------------------------------
+                              // RESOLVE REPLY
+                              // ---------------------------------------------
+
+                              if (message.replyToMessageId != null) {
+                                final matches = _messages.where(
+                                  (item) => item.id == message.replyToMessageId,
                                 );
 
-                            return KeyedSubtree(
-                              key: _messageKeys.putIfAbsent(
-                                message.id,
-                                () => GlobalKey(),
-                              ),
-                              child: Column(
-                                children: [
-                                  if (showDate)
-                                    _DateDivider(date: message.createdAt),
+                                if (matches.isNotEmpty) {
+                                  message = message.copyWith(
+                                    replyTo: matches.first,
+                                  );
+                                }
+                              }
 
-                                  if (message.type == MessageType.system)
-                                    _SystemMessage(message: message)
-                                  else
-                                    _MessageBubble(
-                                      message: message,
-                                      highlighted:
-                                          _highlightedMessageId == message.id,
-                                      mine: mine,
-                                      repository: _repository,
-                                      onReply: () {
-                                        setState(() {
-                                          _replyingTo = message;
-                                        });
-                                      },
-                                      onReplyTap:
-                                          message.replyToMessageId == null
-                                          ? null
-                                          : () => _goToRepliedMessage(
-                                              message.replyToMessageId!,
-                                            ),
-                                      onRetry:
-                                          mine &&
-                                              message.status ==
-                                                  MessageStatus.failed
-                                          ? () => _retryMessage(message)
-                                          : null,
-                                      onDelete: mine && !message.isDeleted
-                                          ? () {
-                                              if (message.status ==
-                                                  MessageStatus.failed) {
-                                                setState(() {
-                                                  _messages.removeWhere(
-                                                    (item) =>
-                                                        item.id == message.id,
-                                                  );
-                                                });
-                                              } else {
-                                                _delete(message);
+                              final mine =
+                                  message.senderId == _repository.currentUserId;
+
+                              final showDate =
+                                  messageIndex == 0 ||
+                                  !_sameDay(
+                                    _messages[messageIndex - 1].createdAt,
+                                    message.createdAt,
+                                  );
+
+                              return KeyedSubtree(
+                                key: _messageKeys.putIfAbsent(
+                                  message.id,
+                                  () => GlobalKey(),
+                                ),
+                                child: Column(
+                                  children: [
+                                    if (showDate)
+                                      _DateDivider(date: message.createdAt),
+
+                                    if (message.type == MessageType.system)
+                                      _SystemMessage(message: message)
+                                    else
+                                      _MessageBubble(
+                                        message: message,
+                                        highlighted:
+                                            _highlightedMessageId == message.id,
+                                        mine: mine,
+                                        avatar: mine
+                                            ? _avatar(_currentAvatarUrl)
+                                            : _avatar(widget.peerAvatarUrl),
+                                        repository: _repository,
+                                        onReply: () {
+                                          setState(() {
+                                            _replyingTo = message;
+                                          });
+                                        },
+                                        onReplyTap:
+                                            message.replyToMessageId == null
+                                            ? null
+                                            : () => _goToRepliedMessage(
+                                                message.replyToMessageId!,
+                                              ),
+                                        onRetry:
+                                            mine &&
+                                                message.status ==
+                                                    MessageStatus.failed
+                                            ? () => _retryMessage(message)
+                                            : null,
+                                        onDelete: mine && !message.isDeleted
+                                            ? () {
+                                                if (message.status ==
+                                                    MessageStatus.failed) {
+                                                  setState(() {
+                                                    _messages.removeWhere(
+                                                      (item) =>
+                                                          item.id == message.id,
+                                                    );
+                                                  });
+                                                } else {
+                                                  _delete(message);
+                                                }
                                               }
-                                            }
-                                          : null,
-                                    ),
-                                ],
-                              ),
-                            );
-                          },
-                        ),
-                ),
+                                            : null,
+                                      ),
+                                  ],
+                                ),
+                              );
+                            },
+                          ),
+                  ),
 
-                // ---------------------------------------------------------
-                // INPUT
-                // ---------------------------------------------------------
-                if (_messageCounterUsed != null && _messageCounterTotal != null)
-                  _LimitedMessageCounter(
-                    used: _messageCounterUsed!,
-                    total: _messageCounterTotal!,
-                  ),
-                if (_session?.isRefunded == true)
-                  const _ClosedNotice(
-                    message:
-                        'This consultation was refunded. Chat history is view-only.',
-                  )
-                else if (_session?.bookingStatus == 'pending')
-                  const _ClosedNotice(
-                    message:
-                        'Chat will open after the doctor accepts your consultation request.',
-                  )
-                else if (canCompose &&
-                    !_preSessionLimitReached &&
-                    !_upcomingFollowUpLimitReached &&
-                    !_postConsultationLimitReached)
-                  _Composer(
-                    controller: _textController,
-                    reply: _replyingTo,
-                    sending: _sending,
-                    recording: _recording,
-                    recordingPaused: _recordingPaused,
-                    recordingElapsed: _recordingElapsed,
-                    waveform: _recordingWaveform,
-                    onChanged: _onComposerChanged,
-                    onCancelReply: () {
-                      setState(() {
-                        _replyingTo = null;
-                      });
-                    },
-                    onAttach: _showAttachments,
-                    onRecordStart: _startRecording,
-                    onRecordSend: () => _finishRecording(send: true),
-                    onRecordCancel: () => _finishRecording(send: false),
-                    onRecordTogglePause: _togglePauseRecording,
-                    onSend: _sendText,
-                  )
-                else if (_preSessionLimitReached)
-                  _MessageLimitNotice(
-                    isDoctor: _isDoctor,
-                    pending: _session?.isRequestPending == true,
-                    busy: _sessionActionBusy,
-                    onStart: _requestSessionStart,
-                  )
-                else if (_upcomingFollowUpLimitReached)
-                  _ClosedNotice(
-                    message:
-                        'Waiting-period message limit reached. Follow-up chat fully opens on ${DateFormat('d MMMM yyyy').format(_session!.followUpDate!)}.',
-                  )
-                else if (_postConsultationLimitReached)
-                  const _ClosedNotice(
-                    message:
-                        'Post-consultation message limit reached. You can still view this chat from history.',
-                  )
-                else
-                  _ClosedNotice(
-                    message: _session?.isFollowUpUpcoming == true
-                        ? 'You can send up to 5 messages before the follow-up date. Video call unlocks on ${DateFormat('d MMMM yyyy').format(_session!.followUpDate!)}.'
-                        : null,
-                  ),
-              ],
+                  // ---------------------------------------------------------
+                  // INPUT
+                  // ---------------------------------------------------------
+                  if (_messageCounterUsed != null &&
+                      _messageCounterTotal != null)
+                    _LimitedMessageCounter(
+                      used: _messageCounterUsed!,
+                      total: _messageCounterTotal!,
+                    ),
+                  if (_session?.isRefunded == true)
+                    const _ClosedNotice(
+                      message:
+                          'This consultation was refunded. Chat history is view-only.',
+                    )
+                  else if (_session?.bookingStatus == 'pending')
+                    _ClosedNotice(message: strings['waiting'])
+                  else if (canCompose &&
+                      !_preSessionLimitReached &&
+                      !_upcomingFollowUpLimitReached &&
+                      !_postConsultationLimitReached)
+                    _Composer(
+                      controller: _textController,
+                      reply: _replyingTo,
+                      sending: _sending,
+                      recording: _recording,
+                      recordingPaused: _recordingPaused,
+                      recordingElapsed: _recordingElapsed,
+                      waveform: _recordingWaveform,
+                      onChanged: _onComposerChanged,
+                      onCancelReply: () {
+                        setState(() {
+                          _replyingTo = null;
+                        });
+                      },
+                      onAttach: _showAttachments,
+                      onRecordStart: _startRecording,
+                      onRecordSend: () => _finishRecording(send: true),
+                      onRecordCancel: () => _finishRecording(send: false),
+                      onRecordTogglePause: _togglePauseRecording,
+                      onSend: _sendText,
+                    )
+                  else if (_preSessionLimitReached)
+                    _MessageLimitNotice(
+                      isDoctor: _isDoctor,
+                      pending: _session?.isRequestPending == true,
+                      busy: _sessionActionBusy,
+                      onStart: _requestSessionStart,
+                    )
+                  else if (_upcomingFollowUpLimitReached)
+                    _ClosedNotice(
+                      message:
+                          'Waiting-period message limit reached. Follow-up chat fully opens on ${DateFormat('d MMMM yyyy').format(_session!.followUpDate!)}.',
+                    )
+                  else if (_postConsultationLimitReached)
+                    const _ClosedNotice(
+                      message:
+                          'Post-consultation message limit reached. You can still view this chat from history.',
+                    )
+                  else
+                    _ClosedNotice(
+                      message: _session?.isFollowUpUpcoming == true
+                          ? 'You can send up to 5 messages before the follow-up date. Video call unlocks on ${DateFormat('d MMMM yyyy').format(_session!.followUpDate!)}.'
+                          : null,
+                    ),
+                ],
+              ),
             ),
     );
   }
@@ -2713,284 +2753,64 @@ class _ChatRoomScreenState extends State<ChatRoomScreen>
   // APP BAR
   // ===========================================================================
 
-  PreferredSizeWidget _buildAppBar() {
+  PreferredSizeWidget _buildAppBar(BuildContext context) {
+    final strings = V2Strings.of(context);
     final inProgress = _session?.isInProgress == true;
     final canCall = inProgress || _session?.isFollowUpOpen == true;
-    final showLockedCall =
-        _session?.isFollowUpUpcoming == true && !canCall;
-    final hasActiveCall =
+    final locked = _session?.isFollowUpUpcoming == true && !canCall;
+    final activeCall =
         widget.onReturnToCall != null && _session?.callEndedAt == null;
-
-    return AppBar(
-      elevation: 0,
-      scrolledUnderElevation: 0,
-
-      backgroundColor: Colors.white,
-
-      surfaceTintColor: Colors.transparent,
-
-      toolbarHeight: 70,
-
-      titleSpacing: 0,
-
-      leadingWidth: 47,
-
-      leading: IconButton(
-        onPressed: () {
-          Navigator.pop(context);
-        },
-        splashRadius: 21,
-        icon: const AppIcon(Icons.arrow_back_rounded, size: 23),
-        color: AppColors.textPrimary,
-      ),
-
-      title: Row(
-        children: [
-          // -------------------------------------------------------------------
-          // DOCTOR IMAGE + ACTIVE DOT
-          // -------------------------------------------------------------------
-          GestureDetector(
-            onTap: widget.onPeerTap,
-            behavior: HitTestBehavior.opaque,
-            child: Stack(
-              clipBehavior: Clip.none,
-              children: [
-                Container(
-                  width: 44,
-                  height: 44,
-                  decoration: BoxDecoration(
-                    color: const Color(0xFFF1F3F5),
-                    shape: BoxShape.circle,
-                    border: Border.all(color: const Color(0xFFE5E8EC)),
-                  ),
-                  clipBehavior: Clip.antiAlias,
-                  child: widget.peerAvatarUrl?.trim().isNotEmpty == true
-                      ? CachedNetworkImage(
-                          imageUrl: widget.peerAvatarUrl!,
-                          fit: BoxFit.cover,
-                          errorWidget: (_, _, _) {
-                            return AppIcon(
-                              Icons.person_rounded,
-                              size: 23,
-                              color: AppColors.brand,
-                            );
-                          },
-                        )
-                      : AppIcon(
-                          Icons.person_rounded,
-                          size: 23,
-                          color: AppColors.brand,
-                        ),
-                ),
-
-                if (!_isDoctor && inProgress)
-                  Positioned(
-                    right: 0,
-                    bottom: 0,
-                    child: Container(
-                      width: 13,
-                      height: 13,
-                      padding: const EdgeInsets.all(2),
-                      decoration: const BoxDecoration(
-                        color: Colors.white,
-                        shape: BoxShape.circle,
+    return PreferredSize(
+      preferredSize: const Size.fromHeight(77),
+      child: Material(
+        color: V2Colors.surface,
+        child: SafeArea(
+          bottom: false,
+          child: Center(
+            child: V2ChatHeader(
+              name: widget.peerName,
+              specialty: _peerRecording
+                  ? strings['recording']
+                  : _peerTyping
+                  ? strings['typing']
+                  : widget.peerSubtitle,
+              subtitleAccent: _peerRecording || _peerTyping,
+              backLabel: strings['back'],
+              videoLabel: strings['video'],
+              verifiedLabel: strings['verified'],
+              verified: widget.peerVerified,
+              online: _isDoctor ? _peerOnline : inProgress,
+              avatar: _avatar(widget.peerAvatarUrl),
+              onPeerTap: widget.onPeerTap,
+              onBack: () => Navigator.of(context).pop(),
+              showVideo: canCall,
+              onVideo: _callStarting ? null : _startVideoCall,
+              trailing: activeCall
+                  ? FilledButton(
+                      onPressed: widget.onReturnToCall,
+                      child: Text(strings['callActive']),
+                    )
+                  : locked
+                  ? V2IconAction(
+                      label: strings['video'],
+                      onPressed: () =>
+                          ScaffoldMessenger.of(context).showSnackBar(
+                            SnackBar(content: Text(strings['callLocked'])),
+                          ),
+                      fill: V2Colors.neutral,
+                      art: const Icon(Icons.lock_rounded, size: 19),
+                    )
+                  : _callStarting
+                  ? const SizedBox.square(
+                      dimension: 48,
+                      child: Center(
+                        child: CircularProgressIndicator(strokeWidth: 2),
                       ),
-                      child: Container(
-                        decoration: const BoxDecoration(
-                          color: Color(0xFF18A957),
-                          shape: BoxShape.circle,
-                        ),
-                      ),
-                    ),
-                  ),
-              ],
+                    )
+                  : null,
             ),
           ),
-
-          const SizedBox(width: 11),
-
-          // -------------------------------------------------------------------
-          // DOCTOR NAME + VERIFIED
-          // -------------------------------------------------------------------
-          Expanded(
-            child: GestureDetector(
-              onTap: widget.onPeerTap,
-              behavior: HitTestBehavior.opaque,
-              child: Column(
-                mainAxisSize: MainAxisSize.min,
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: [
-                  Row(
-                    children: [
-                      Flexible(
-                        child: Text(
-                          widget.peerName,
-                          maxLines: 1,
-                          overflow: TextOverflow.ellipsis,
-                          style: GoogleFonts.outfit(
-                            fontSize: 16,
-                            height: 1.12,
-                            fontWeight: FontWeight.w500,
-                            color: AppColors.textPrimary,
-                            letterSpacing: -0.2,
-                          ),
-                        ),
-                      ),
-
-                      if (widget.peerVerified) ...[
-                        const SizedBox(width: 5),
-
-                        AppIcon(
-                          Icons.verified_rounded,
-                          size: 17,
-                          color: AppColors.brand,
-                        ),
-                      ],
-
-                      if (_isDoctor && _peerOnline) ...[
-                        const SizedBox(width: 7),
-                        Semantics(
-                          label: 'Patient is online',
-                          child: Container(
-                            width: 9,
-                            height: 9,
-                            decoration: const BoxDecoration(
-                              color: Color(0xFF18A957),
-                              shape: BoxShape.circle,
-                            ),
-                          ),
-                        ),
-                      ],
-                    ],
-                  ),
-
-                  const SizedBox(height: 4),
-
-                  Row(
-                    children: [
-                      Flexible(
-                        child: AnimatedSwitcher(
-                          duration: const Duration(milliseconds: 160),
-                          child: Text(
-                            _peerRecording
-                                ? 'recording audio…'
-                                : (_peerTyping
-                                      ? 'typing…'
-                                      : widget.peerSubtitle),
-                            key: ValueKey(
-                              _peerRecording
-                                  ? 'recording'
-                                  : (_peerTyping ? 'typing' : 'subtitle'),
-                            ),
-                            maxLines: 1,
-                            overflow: TextOverflow.ellipsis,
-                            style: GoogleFonts.outfit(
-                              fontSize: 10.8,
-                              height: 1.15,
-                              fontWeight: FontWeight.w400,
-                              color: _peerTyping || _peerRecording
-                                  ? AppColors.brand
-                                  : AppColors.textSecondary,
-                            ),
-                          ),
-                        ),
-                      ),
-                    ],
-                  ),
-                ],
-              ),
-            ),
-          ),
-        ],
-      ),
-
-      // -----------------------------------------------------------------------
-      // VIDEO CALL
-      // -----------------------------------------------------------------------
-      actions: [
-        if (hasActiveCall)
-          Padding(
-            padding: const EdgeInsets.only(right: 10),
-            child: Center(
-              child: FilledButton.icon(
-                onPressed: widget.onReturnToCall,
-                icon: const AppIcon(Icons.videocam_rounded, size: 17),
-                label: const Text('Call active'),
-                style: FilledButton.styleFrom(
-                  elevation: 0,
-                  backgroundColor: const Color(0xFFEAF7EF),
-                  foregroundColor: const Color(0xFF16834B),
-                  padding: const EdgeInsets.symmetric(horizontal: 12),
-                  minimumSize: const Size(0, 38),
-                  shape: RoundedRectangleBorder(
-                    borderRadius: BorderRadius.circular(20),
-                  ),
-                ),
-              ),
-            ),
-          )
-        else if (canCall || showLockedCall)
-          Padding(
-            padding: const EdgeInsets.only(right: 12),
-            child: Material(
-              color: (canCall ? AppColors.brand : AppColors.textSecondary)
-                  .withValues(alpha: 0.075),
-              shape: const CircleBorder(),
-              child: InkWell(
-                customBorder: const CircleBorder(),
-                onTap: !canCall
-                    ? () {
-                        ScaffoldMessenger.of(context).showSnackBar(
-                          const SnackBar(
-                            content: Text(
-                              'Video call unlocks when the doctor starts the consultation.',
-                            ),
-                          ),
-                        );
-                      }
-                    : (_callStarting ? null : _startVideoCall),
-                child: SizedBox(
-                  width: 43,
-                  height: 43,
-                  child: _callStarting
-                      ? Padding(
-                          padding: const EdgeInsets.all(12),
-                          child: CircularProgressIndicator(
-                            strokeWidth: 2,
-                            color: AppColors.brand,
-                          ),
-                        )
-                      : Stack(
-                          alignment: Alignment.center,
-                          children: [
-                            AppIcon(
-                              Icons.videocam_rounded,
-                              size: 21,
-                              color: canCall
-                                  ? AppColors.brand
-                                  : AppColors.textSecondary,
-                            ),
-                            if (showLockedCall)
-                              Positioned(
-                                right: 9,
-                                bottom: 9,
-                                child: AppIcon(
-                                  Icons.lock_rounded,
-                                  size: 10,
-                                  color: AppColors.textSecondary,
-                                ),
-                              ),
-                          ],
-                        ),
-                ),
-              ),
-            ),
-          ),
-      ],
-
-      bottom: const PreferredSize(
-        preferredSize: Size.fromHeight(1),
-        child: Divider(height: 1, thickness: 1, color: Color(0xFFE9ECF0)),
+        ),
       ),
     );
   }
@@ -3069,60 +2889,28 @@ class _DateDivider extends StatelessWidget {
 
   final DateTime date;
 
-  String get _text {
-    final value = date.toLocal();
-
-    final now = DateTime.now();
-
-    final today = DateTime(now.year, now.month, now.day);
-
-    final messageDay = DateTime(value.year, value.month, value.day);
-
-    final difference = today.difference(messageDay);
-
-    if (difference.inDays == 0) {
-      return 'Today';
-    }
-
-    if (difference.inDays == 1) {
-      return 'Yesterday';
-    }
-
-    if (value.year == now.year) {
-      return DateFormat('MMM d').format(value);
-    }
-
-    return DateFormat('MMM d, yyyy').format(value);
-  }
-
   @override
   Widget build(BuildContext context) {
+    final value = date.toLocal();
+    final now = DateTime.now();
+    final strings = V2Strings.of(context);
+    final difference = DateTime.utc(
+      now.year,
+      now.month,
+      now.day,
+    ).difference(DateTime.utc(value.year, value.month, value.day));
+    final locale = Localizations.localeOf(context).languageCode;
+    final label = switch (difference.inDays) {
+      0 => strings['today'],
+      1 => strings['yesterday'],
+      _ => DateFormat(
+        value.year == now.year ? 'MMM d' : 'MMM d, yyyy',
+        locale,
+      ).format(value),
+    };
     return Padding(
       padding: const EdgeInsets.symmetric(vertical: 9),
-      child: Center(
-        child: Container(
-          padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 5),
-          decoration: BoxDecoration(
-            color: Colors.white.withValues(alpha: 0.92),
-            borderRadius: BorderRadius.circular(8),
-            boxShadow: [
-              BoxShadow(
-                color: Colors.black.withValues(alpha: 0.025),
-                blurRadius: 2,
-                offset: const Offset(0, 1),
-              ),
-            ],
-          ),
-          child: Text(
-            _text,
-            style: GoogleFonts.outfit(
-              fontSize: 10,
-              fontWeight: FontWeight.w500,
-              color: const Color(0xFF6C727B),
-            ),
-          ),
-        ),
-      ),
+      child: V2DateMarker(label),
     );
   }
 }
@@ -3168,6 +2956,7 @@ class _MessageBubble extends StatelessWidget {
   const _MessageBubble({
     required this.message,
     required this.mine,
+    required this.avatar,
     required this.repository,
     required this.onReply,
     required this.highlighted,
@@ -3178,6 +2967,7 @@ class _MessageBubble extends StatelessWidget {
 
   final ChatMessageModel message;
   final bool mine;
+  final ImageProvider? avatar;
   final ChatRepository repository;
 
   final VoidCallback onReply;
@@ -3202,8 +2992,6 @@ class _MessageBubble extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final screenWidth = MediaQuery.sizeOf(context).width;
-
     return AnimatedContainer(
       duration: const Duration(milliseconds: 220),
       color: highlighted
@@ -3212,7 +3000,7 @@ class _MessageBubble extends StatelessWidget {
       padding: const EdgeInsets.symmetric(vertical: 2),
       child: _SwipeToReply(
         enabled: !message.isDeleted,
-        swipeLeft: mine,
+        swipeLeft: mine == (Directionality.of(context) == TextDirection.ltr),
         onReply: onReply,
         child: GestureDetector(
           behavior: HitTestBehavior.translucent,
@@ -3221,134 +3009,105 @@ class _MessageBubble extends StatelessWidget {
               : () {
                   _showMessageActions(context);
                 },
-          child: Align(
-            alignment: mine ? Alignment.centerRight : Alignment.centerLeft,
-            child: ConstrainedBox(
-              constraints: BoxConstraints(maxWidth: screenWidth * 0.80),
-              child: Container(
-                margin: EdgeInsets.only(
-                  left: mine ? 48 : 0,
-                  right: mine ? 0 : 48,
-                  bottom: 5,
-                ),
+          child: V2MessageBubble(
+            mine: mine,
+            avatar: avatar,
+            width: _isImage
+                ? 232
+                : _isVoice
+                ? 246
+                : 255,
+            padding: _isImage
+                ? const EdgeInsets.all(4)
+                : const EdgeInsetsDirectional.fromSTEB(11, 9, 11, 8),
+            content: message.isDeleted
+                ? _DeletedMessage(mine: mine)
+                : Column(
+                    mainAxisSize: MainAxisSize.min,
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      // -------------------------------------------------------
+                      // REPLY
+                      // -------------------------------------------------------
+                      if (message.replyToMessageId != null) ...[
+                        _ReplyBubble(
+                          message: message.replyTo,
+                          mine: mine,
+                          onTap: onReplyTap,
+                        ),
 
-                padding: _isImage
-                    ? const EdgeInsets.all(4)
-                    : _isDocument
-                    ? const EdgeInsets.fromLTRB(6, 6, 6, 5)
-                    : const EdgeInsets.fromLTRB(10, 7, 9, 6),
+                        const SizedBox(height: 5),
+                      ],
 
-                decoration: BoxDecoration(
-                  color: mine ? AppColors.brand : Colors.white,
+                      // -------------------------------------------------------
+                      // IMAGE
+                      // -------------------------------------------------------
+                      if (_isImage)
+                        _ImageMessage(
+                          message: message,
+                          repository: repository,
+                          mine: mine,
+                          onRetry: onRetry,
+                        )
+                      else if (_isVideo)
+                        _VideoMessage(
+                          message: message,
+                          repository: repository,
+                          mine: mine,
+                        )
+                      // -------------------------------------------------------
+                      // DOCUMENT
+                      // -------------------------------------------------------
+                      else if (_isDocument)
+                        _DocumentMessage(
+                          message: message,
+                          repository: repository,
+                          mine: mine,
+                        )
+                      // -------------------------------------------------------
+                      // VOICE
+                      // -------------------------------------------------------
+                      else if (_isVoice)
+                        _VoicePlayer(
+                          key: ValueKey('${message.id}-${message.mediaUrl}'),
+                          path: message.mediaUrl!,
+                          repository: repository,
+                          duration: message.voiceDurationSeconds,
+                          mine: mine,
+                          localFile:
+                              message.status == MessageStatus.sending ||
+                              message.status == MessageStatus.failed,
+                        )
+                      // -------------------------------------------------------
+                      // TEXT
+                      // -------------------------------------------------------
+                      else
+                        _TextMessage(
+                          message: message,
+                          mine: mine,
+                          onRetry: onRetry,
+                        ),
 
-                  borderRadius: BorderRadius.only(
-                    topLeft: Radius.circular(mine ? 17 : 5),
-                    topRight: Radius.circular(mine ? 5 : 17),
-                    bottomLeft: const Radius.circular(17),
-                    bottomRight: const Radius.circular(17),
+                      // -------------------------------------------------------
+                      // META FOR DOCUMENT / VOICE
+                      // -------------------------------------------------------
+                      if (_isDocument || _isVoice) ...[
+                        const SizedBox(height: 5),
+
+                        Align(
+                          alignment: AlignmentDirectional.centerEnd,
+                          child: Padding(
+                            padding: const EdgeInsets.only(right: 2),
+                            child: _MessageMeta(
+                              message: message,
+                              mine: mine,
+                              onRetry: onRetry,
+                            ),
+                          ),
+                        ),
+                      ],
+                    ],
                   ),
-
-                  boxShadow: [
-                    BoxShadow(
-                      color: Colors.black.withValues(alpha: 0.04),
-                      blurRadius: 3,
-                      offset: const Offset(0, 1),
-                    ),
-                  ],
-                ),
-
-                child: message.isDeleted
-                    ? _DeletedMessage(mine: mine)
-                    : Column(
-                        mainAxisSize: MainAxisSize.min,
-                        crossAxisAlignment: CrossAxisAlignment.start,
-                        children: [
-                          // -------------------------------------------------------
-                          // REPLY
-                          // -------------------------------------------------------
-                          if (message.replyToMessageId != null) ...[
-                            _ReplyBubble(
-                              message: message.replyTo,
-                              mine: mine,
-                              onTap: onReplyTap,
-                            ),
-
-                            const SizedBox(height: 5),
-                          ],
-
-                          // -------------------------------------------------------
-                          // IMAGE
-                          // -------------------------------------------------------
-                          if (_isImage)
-                            _ImageMessage(
-                              message: message,
-                              repository: repository,
-                              mine: mine,
-                              onRetry: onRetry,
-                            )
-                          else if (_isVideo)
-                            _VideoMessage(
-                              message: message,
-                              repository: repository,
-                              mine: mine,
-                            )
-                          // -------------------------------------------------------
-                          // DOCUMENT
-                          // -------------------------------------------------------
-                          else if (_isDocument)
-                            _DocumentMessage(
-                              message: message,
-                              repository: repository,
-                              mine: mine,
-                            )
-                          // -------------------------------------------------------
-                          // VOICE
-                          // -------------------------------------------------------
-                          else if (_isVoice)
-                            _VoicePlayer(
-                              key: ValueKey(
-                                '${message.id}-${message.mediaUrl}',
-                              ),
-                              path: message.mediaUrl!,
-                              repository: repository,
-                              duration: message.voiceDurationSeconds,
-                              mine: mine,
-                              localFile:
-                                  message.status == MessageStatus.sending ||
-                                  message.status == MessageStatus.failed,
-                            )
-                          // -------------------------------------------------------
-                          // TEXT
-                          // -------------------------------------------------------
-                          else
-                            _TextMessage(
-                              message: message,
-                              mine: mine,
-                              onRetry: onRetry,
-                            ),
-
-                          // -------------------------------------------------------
-                          // META FOR DOCUMENT / VOICE
-                          // -------------------------------------------------------
-                          if (_isDocument || _isVoice) ...[
-                            const SizedBox(height: 5),
-
-                            Align(
-                              alignment: Alignment.centerRight,
-                              child: Padding(
-                                padding: const EdgeInsets.only(right: 2),
-                                child: _MessageMeta(
-                                  message: message,
-                                  mine: mine,
-                                  onRetry: onRetry,
-                                ),
-                              ),
-                            ),
-                          ],
-                        ],
-                      ),
-              ),
-            ),
           ),
         ),
       ),
@@ -3891,10 +3650,8 @@ class _FullScreenImageViewer extends StatelessWidget {
           cacheKey: cacheKey,
           fit: BoxFit.contain,
           useOldImageOnUrlChange: true,
-          errorWidget: (_, _, _) => const AppIcon(
-            Icons.broken_image_outlined,
-            color: Colors.white,
-          ),
+          errorWidget: (_, _, _) =>
+              const AppIcon(Icons.broken_image_outlined, color: Colors.white),
         ),
       ),
     ),
@@ -4800,11 +4557,11 @@ class _Composer extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final strings = V2Strings.of(context);
     return SafeArea(
       top: false,
       child: Container(
-        color: const Color(0xFFF0EEEA),
-        padding: const EdgeInsets.fromLTRB(7, 6, 13, 7),
+        padding: const EdgeInsetsDirectional.fromSTEB(11, 6, 11, 18),
         child: Column(
           mainAxisSize: MainAxisSize.min,
           children: [
@@ -4866,96 +4623,34 @@ class _Composer extends StatelessWidget {
                 onSend: onRecordSend,
               )
             else
-              Row(
-                crossAxisAlignment: CrossAxisAlignment.end,
-                children: [
-                  // ---------------------------------------------------------
-                  // MESSAGE FIELD
-                  // ---------------------------------------------------------
-                  Expanded(
-                    child: Container(
-                      constraints: const BoxConstraints(minHeight: 47),
-                      decoration: BoxDecoration(
-                        color: Colors.white,
-                        borderRadius: BorderRadius.circular(24),
-                      ),
-                      child: Row(
-                        crossAxisAlignment: CrossAxisAlignment.end,
-                        children: [
-                          Expanded(
-                            child: TextField(
-                              controller: controller,
-                              onChanged: onChanged,
-                              minLines: 1,
-                              maxLines: 5,
-                              textCapitalization: TextCapitalization.sentences,
-                              keyboardType: TextInputType.multiline,
-                              style: GoogleFonts.outfit(
-                                fontSize: 14,
-                                height: 1.35,
-                                color: AppColors.textPrimary,
-                              ),
-                              decoration: InputDecoration(
-                                hintText: 'Message',
-                                hintStyle: GoogleFonts.outfit(
-                                  fontSize: 14,
-                                  color: AppColors.textSecondary,
-                                ),
-                                border: InputBorder.none,
-                                isDense: true,
-                                contentPadding: const EdgeInsets.fromLTRB(
-                                  16,
-                                  14,
-                                  4,
-                                  13,
-                                ),
-                              ),
+              ValueListenableBuilder<TextEditingValue>(
+                valueListenable: controller,
+                builder: (context, value, _) {
+                  final hasText = value.text.trim().isNotEmpty;
+                  return V2MessageComposer(
+                    hint: strings['message'],
+                    attachLabel: strings['attach'],
+                    voiceLabel: strings[hasText ? 'send' : 'voice'],
+                    controller: controller,
+                    onChanged: onChanged,
+                    maxLines: 5,
+                    onAttach: onAttach,
+                    onVoice: sending
+                        ? null
+                        : hasText
+                        ? onSend
+                        : onRecordStart,
+                    actionArt: sending
+                        ? const SizedBox.square(
+                            dimension: 20,
+                            child: CircularProgressIndicator(
+                              strokeWidth: 2,
+                              color: V2Colors.surface,
                             ),
-                          ),
-                          Padding(
-                            padding: const EdgeInsets.only(right: 3, bottom: 3),
-                            child: IconButton(
-                              tooltip: 'Share a file',
-                              onPressed: sending ? null : onAttach,
-                              visualDensity: VisualDensity.compact,
-                              icon: AppIcon(
-                                Icons.attach_file_rounded,
-                                size: 22,
-                                color: AppColors.textSecondary,
-                              ),
-                            ),
-                          ),
-                        ],
-                      ),
-                    ),
-                  ),
-
-                  const SizedBox(width: 6),
-
-                  // ---------------------------------------------------------
-                  // SEND / MIC
-                  // ---------------------------------------------------------
-                  ValueListenableBuilder<TextEditingValue>(
-                    valueListenable: controller,
-                    builder: (context, value, _) {
-                      final hasText = value.text.trim().isNotEmpty;
-
-                      if (hasText) {
-                        return _RoundComposerButton(
-                          icon: Icons.send_rounded,
-                          onTap: onSend,
-                        );
-                      }
-                      // Single tap starts recording directly in the
-                      // "locked" panel state — matches WhatsApp's
-                      // current mic UI (tap or drag both land here).
-                      return _RoundComposerButton(
-                        icon: Icons.mic_rounded,
-                        onTap: onRecordStart,
-                      );
-                    },
-                  ),
-                ],
+                          )
+                        : V2Artwork(hasText ? 'chat_send' : 'voice', width: 21),
+                  );
+                },
               ),
           ],
         ),
@@ -5175,47 +4870,6 @@ class _VoiceRecordingPanelState extends State<_VoiceRecordingPanel> {
   }
 }
 
-class _RoundComposerButton extends StatelessWidget {
-  const _RoundComposerButton({
-    required this.icon,
-    this.onTap,
-    this.busy = false,
-  });
-
-  final IconData icon;
-  final VoidCallback? onTap;
-  final bool busy;
-
-  @override
-  Widget build(BuildContext context) {
-    return Material(
-      color: AppColors.brand,
-      shape: const CircleBorder(),
-      child: InkWell(
-        customBorder: const CircleBorder(),
-        onTap: busy ? null : onTap,
-        child: SizedBox(
-          width: 47,
-          height: 47,
-          child: busy
-              ? const Padding(
-                  padding: EdgeInsets.all(14),
-                  child: CircularProgressIndicator(
-                    strokeWidth: 2,
-                    color: Colors.white,
-                  ),
-                )
-              : AppIcon(icon, size: 22, color: Colors.white),
-        ),
-      ),
-    );
-  }
-}
-
-// =============================================================================
-// ATTACHMENT SHEET
-// =============================================================================
-
 class _AttachmentSheet extends StatelessWidget {
   const _AttachmentSheet({
     required this.onCamera,
@@ -5388,7 +5042,8 @@ class _EmptyChat extends StatelessWidget {
               builder: (context, constraints) {
                 final compact = constraints.maxHeight < 280;
                 final verticalPadding = compact ? 8.0 : 0.0;
-                final minimumHeight = constraints.maxHeight > verticalPadding * 2
+                final minimumHeight =
+                    constraints.maxHeight > verticalPadding * 2
                     ? constraints.maxHeight - verticalPadding * 2
                     : 0.0;
                 final outerSize = compact ? 88.0 : 116.0;
@@ -5416,7 +5071,9 @@ class _EmptyChat extends StatelessWidget {
                                 width: outerSize,
                                 height: outerSize,
                                 decoration: BoxDecoration(
-                                  color: AppColors.brand.withValues(alpha: 0.07),
+                                  color: AppColors.brand.withValues(
+                                    alpha: 0.07,
+                                  ),
                                   shape: BoxShape.circle,
                                 ),
                                 alignment: Alignment.center,
@@ -5668,29 +5325,29 @@ class _PatientAppointmentStatusBar extends StatelessWidget {
               ),
               if (session.bookingStatus == 'pending')
                 SizedBox(
-                height: 38,
-                child: TextButton(
-                  onPressed: cancelling ? null : onCancel,
-                  style: TextButton.styleFrom(
-                    foregroundColor: AppColors.textSecondary,
-                    disabledForegroundColor: AppColors.textSecondary,
-                    padding: const EdgeInsets.symmetric(horizontal: 10),
-                    minimumSize: const Size(48, 38),
-                  ),
-                  child: cancelling
-                      ? const SizedBox.square(
-                          dimension: 14,
-                          child: CircularProgressIndicator(strokeWidth: 2),
-                        )
-                      : Text(
-                          'Cancel',
-                          style: GoogleFonts.outfit(
-                            fontSize: 11.5,
-                            fontWeight: FontWeight.w500,
+                  height: 38,
+                  child: TextButton(
+                    onPressed: cancelling ? null : onCancel,
+                    style: TextButton.styleFrom(
+                      foregroundColor: AppColors.textSecondary,
+                      disabledForegroundColor: AppColors.textSecondary,
+                      padding: const EdgeInsets.symmetric(horizontal: 10),
+                      minimumSize: const Size(48, 38),
+                    ),
+                    child: cancelling
+                        ? const SizedBox.square(
+                            dimension: 14,
+                            child: CircularProgressIndicator(strokeWidth: 2),
+                          )
+                        : Text(
+                            'Cancel',
+                            style: GoogleFonts.outfit(
+                              fontSize: 11.5,
+                              fontWeight: FontWeight.w500,
+                            ),
                           ),
-                        ),
+                  ),
                 ),
-              ),
             ],
           ),
         ),
@@ -6156,10 +5813,7 @@ class _MessageLimitNotice extends StatelessWidget {
 }
 
 class _LimitedMessageCounter extends StatelessWidget {
-  const _LimitedMessageCounter({
-    required this.used,
-    required this.total,
-  });
+  const _LimitedMessageCounter({required this.used, required this.total});
 
   final int used;
   final int total;
@@ -6180,9 +5834,7 @@ class _LimitedMessageCounter extends StatelessWidget {
           decoration: BoxDecoration(
             color: Colors.white,
             borderRadius: BorderRadius.circular(999),
-            border: Border.all(
-              color: const Color(0xFFE9EBEE),
-            ),
+            border: Border.all(color: const Color(0xFFE9EBEE)),
             boxShadow: [
               BoxShadow(
                 color: Colors.black.withValues(alpha: 0.05),

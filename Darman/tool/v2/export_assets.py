@@ -25,6 +25,27 @@ GLYPHS = {
     'attach': '1793:7976', 'voice': '1793:7979', 'file': '1736:2611',
     'play_outgoing': '1730:2180', 'play_incoming': '1730:2222',
     'waiting_track': '1793:7453',
+    'store_mark': '1867:3772',
+    'pending_schedule': '1716:1239',
+    'pending_next': '1716:1244',
+    'profile_edit': '1761:8900',
+    'profile_verified': '1761:8897',
+    'profile_history': '1761:8905',
+    'profile_settings': '1761:8914',
+    'profile_support': '1761:8923',
+    'profile_next': '1761:8909',
+    'profile_privacy': '1756:8139',
+    'profile_terms': '1756:8148',
+    'profile_outbound': '1756:8143',
+    'profile_logout': '1756:8159',
+    'profile_delete': '1756:8168',
+    'doctor_identity_verified': '1752:7168',
+    'doctor_credentials': '1752:7183',
+    'chat_send': '1716:1099',
+    'history_doctor': '1756:8094',
+    'onboarding_gender_check': '1845:11047',
+    'onboarding_photo_next': '1845:15504',
+    'onboarding_upload': '1849:21918',
     'wave_outgoing': '1730:2182', 'wave_incoming': '1730:2224',
     'specialty_general': '1688:611', 'specialty_cardio': '1688:615',
     'specialty_skin': '1688:619', 'specialty_child': '1688:623',
@@ -36,6 +57,7 @@ WALLPAPERS = {
     'draft': '1741:3412', 'conversation': '1741:3547', 'attachments': '1750:6875',
     'request': '1793:6953', 'waiting_full': '1793:7193',
     'waiting_partial': '1793:7481', 'connected': '1793:7733',
+    'medicines': '1862:2508',
 }
 
 
@@ -189,6 +211,26 @@ def main():
             (left, top, right, bottom),
         )
         crop.save(fixture / 'monitor.png')
+        store = output / 'store'
+        store.mkdir(exist_ok=True)
+        for name, layer, frame in [
+            ('medicines', '1872:3860', '1872:3859'),
+            ('cosmetics', '1872:3864', '1872:3863'),
+        ]:
+            node = canvas.nodes[layer]
+            paint = node['fillPaints'][0]
+            assert paint['imageScaleMode'] == 'FIT'
+            image_id = base64.b64decode(paint['image']['hash']['base64']).hex()
+            source = Image.open(BytesIO(archive.read(f'images/{image_id}'))).convert('RGBA')
+            w, h = node['size']['x'], node['size']['y']
+            viewport = canvas.nodes[frame]['size']
+            scale = min(w / source.width, h / source.height)
+            x = node['transform']['m02'] + (w - source.width * scale) / 2
+            y = node['transform']['m12'] + (h - source.height * scale) / 2
+            tile = Image.new('RGBA', (round(viewport['x'] * 3), round(viewport['y'] * 3)), 'white')
+            photo = source.resize((round(source.width * scale * 3), round(source.height * scale * 3)), Image.Resampling.LANCZOS)
+            tile.paste(photo, (round(x * 3), round(y * 3)), photo)
+            tile.convert('RGB').save(store / (name + '.png'), optimize=True)
 
     out = app / 'lib' / 'design_v2' / 'splash_shapes.dart'
     out.parent.mkdir(parents=True, exist_ok=True)

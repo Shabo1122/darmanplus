@@ -1,3 +1,5 @@
+import 'doctor_spoken_language.dart';
+
 enum UserRole { patient, doctor }
 
 class UserModel {
@@ -29,6 +31,7 @@ class UserModel {
   final double? consultationFee;
   final String? bio;
   final String? introVideoUrl;
+  final List<String> spokenLanguageCodes;
 
   // Doctor verification documents
   final List<String> doctorDocuments;
@@ -79,6 +82,7 @@ class UserModel {
     this.consultationFee,
     this.bio,
     this.introVideoUrl,
+    this.spokenLanguageCodes = const [],
 
     this.doctorDocuments = const [],
 
@@ -233,6 +237,9 @@ class UserModel {
       bio: map['bio'],
 
       introVideoUrl: map['intro_video_url'],
+      spokenLanguageCodes: DoctorSpokenLanguage.decode(
+        map['spoken_language_codes'],
+      ),
 
       // Doctor documents
       doctorDocuments: map['doctor_documents'] != null

@@ -1,12 +1,13 @@
 import 'dart:io';
 
-import 'package:darmaan/core/constants/images.dart';
 import 'package:darmaan/core/theme/app_colors.dart';
 import 'package:darmaan/core/utils/app_error_message.dart';
 import 'package:darmaan/core/utils/auth_navigator.dart';
 import 'package:darmaan/presentation/home/patient/repository/patient_repository.dart';
 import 'package:flutter/material.dart';
-import 'package:google_fonts/google_fonts.dart';
+import 'package:darmaan/design_v2/auth.dart';
+import 'package:darmaan/design_v2/foundation.dart';
+import 'package:darmaan/design_v2/localization.dart';
 import 'package:image_cropper/image_cropper.dart';
 import 'package:image_picker/image_picker.dart';
 import 'package:supabase_flutter/supabase_flutter.dart';
@@ -63,7 +64,7 @@ class _PatientProfileSetupScreenState extends State<PatientProfileSetupScreen> {
         _gender = savedGender == null || savedGender.isEmpty
             ? null
             : '${savedGender[0].toUpperCase()}'
-                '${savedGender.substring(1).toLowerCase()}';
+                  '${savedGender.substring(1).toLowerCase()}';
         _existingPhotoUrl = patient.profileImage;
       });
     } catch (_) {
@@ -121,8 +122,8 @@ class _PatientProfileSetupScreenState extends State<PatientProfileSetupScreen> {
     final name = _nameController.text.trim();
     setState(() {
       _nameError = name.length < 2 ? 'Enter your full name' : null;
-      _photoError = _photo == null &&
-              _existingPhotoUrl?.trim().isNotEmpty != true
+      _photoError =
+          _photo == null && _existingPhotoUrl?.trim().isNotEmpty != true
           ? 'Add a profile photo'
           : null;
       _genderError = _gender == null ? 'Select your gender' : null;
@@ -133,9 +134,10 @@ class _PatientProfileSetupScreenState extends State<PatientProfileSetupScreen> {
     setState(() => _saving = true);
     try {
       final authUser = Supabase.instance.client.auth.currentUser;
-      final verifiedPhone = (authUser?.phone ??
-              authUser?.userMetadata?['verified_phone']?.toString())
-          ?.trim();
+      final verifiedPhone =
+          (authUser?.phone ??
+                  authUser?.userMetadata?['verified_phone']?.toString())
+              ?.trim();
       await _repository.updatePatientProfile(
         name: name,
         phone: verifiedPhone,
@@ -154,12 +156,16 @@ class _PatientProfileSetupScreenState extends State<PatientProfileSetupScreen> {
   void _showError(String message) {
     ScaffoldMessenger.of(context)
       ..hideCurrentSnackBar()
-      ..showSnackBar(SnackBar(
-        content: Text(message),
-        behavior: SnackBarBehavior.floating,
-        backgroundColor: const Color(0xFF20252B),
-        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)),
-      ));
+      ..showSnackBar(
+        SnackBar(
+          content: Text(message),
+          behavior: SnackBarBehavior.floating,
+          backgroundColor: const Color(0xFF20252B),
+          shape: RoundedRectangleBorder(
+            borderRadius: BorderRadius.circular(12),
+          ),
+        ),
+      );
   }
 
   @override
@@ -170,271 +176,175 @@ class _PatientProfileSetupScreenState extends State<PatientProfileSetupScreen> {
   }
 
   @override
-  Widget build(BuildContext context) {
+  Widget build(BuildContext context) => V2Localized(
+    child: V2Surface(child: Builder(builder: _buildSetup)),
+  );
+
+  Widget _buildSetup(BuildContext context) {
+    final strings = V2Strings.of(context);
+    final existingPhoto = _existingPhotoUrl?.trim();
+    final image = _photo != null
+        ? FileImage(_photo!) as ImageProvider
+        : existingPhoto == null || existingPhoto.isEmpty
+        ? null
+        : NetworkImage(existingPhoto);
     return PopScope(
       canPop: false,
       child: Scaffold(
-        backgroundColor: const Color(0xFFF8FAFC),
+        backgroundColor: V2Colors.surface,
         floatingActionButton: const AuthCustomerCareButton(),
         floatingActionButtonLocation: FloatingActionButtonLocation.endTop,
         body: SafeArea(
-          child: Column(
-            children: [
-              Expanded(
+          child: Center(
+            child: ConstrainedBox(
+              constraints: const BoxConstraints(maxWidth: 480),
+              child: V2SheetSurface(
                 child: SingleChildScrollView(
                   keyboardDismissBehavior:
                       ScrollViewKeyboardDismissBehavior.onDrag,
-                  padding: const EdgeInsets.fromLTRB(24, 18, 24, 24),
-                  child: Center(
-                    child: ConstrainedBox(
-                      constraints: const BoxConstraints(maxWidth: 460),
-                      child: Column(
-                        crossAxisAlignment: CrossAxisAlignment.start,
-                        children: [
-                        
-                          const SizedBox(height: 30),
-                          Text(
-                            'Complete your profile',
-                            style: GoogleFonts.outfit(
-                              fontSize: 20,
-                              fontWeight: FontWeight.w500,
-                              letterSpacing: -.5,
-                              color: AppColors.textPrimary,
-                            ),
-                          ),
-                        
-                          const SizedBox(height: 28),
-                          Center(child: _buildPhoto()),
-                          if (_photoError != null) ...[
-                            const SizedBox(height: 8),
-                            Center(child: _errorText(_photoError!)),
-                          ],
-                          const SizedBox(height: 30),
-                          _label('Full name'),
-                          const SizedBox(height: 8),
-                          TextField(
-                            controller: _nameController,
-                            focusNode: _nameFocus,
-                            textCapitalization: TextCapitalization.words,
-                            textInputAction: TextInputAction.done,
-                            style: GoogleFonts.outfit(
-                              fontSize: 14.5,
-                              color: AppColors.textPrimary,
-                            ),
-                            decoration: _inputDecoration(
-                              hint: 'Enter your full name',
-                              icon: Icons.person_outline_rounded,
-                              error: _nameError,
-                            ),
-                          ),
-                          const SizedBox(height: 22),
-                          _label('Gender'),
-                          const SizedBox(height: 10),
-                          Row(
-                            children: [
-                              Expanded(child: _genderOption('Male')),
-                              const SizedBox(width: 10),
-                              Expanded(child: _genderOption('Female')),
-                            
-                            ],
-                          ),
-                          if (_genderError != null) ...[
-                            const SizedBox(height: 8),
-                            _errorText(_genderError!),
-                          ],
-                        ],
+                  child: Column(
+                    mainAxisSize: MainAxisSize.min,
+                    children: [
+                      V2AuthSheetHeading(
+                        title: strings['completeProfile'],
+                        closeLabel: strings['dismiss'],
+                        onClose: null,
                       ),
-                    ),
-                  ),
-                ),
-              ),
-              Container(
-                color: Colors.white,
-                padding: const EdgeInsets.fromLTRB(24, 14, 24, 16),
-                child: SafeArea(
-                  top: false,
-                  child: SizedBox(
-                    width: double.infinity,
-                    height: 52,
-                    child: FilledButton(
-                      onPressed: _saving ? null : _save,
-                      style: FilledButton.styleFrom(
-                        elevation: 0,
-                        backgroundColor: AppColors.brand,
-                        disabledBackgroundColor:
-                            AppColors.brand.withValues(alpha: .55),
-                        shape: RoundedRectangleBorder(
-                          borderRadius: BorderRadius.circular(14),
+                      Padding(
+                        padding: const EdgeInsets.fromLTRB(24, 0, 24, 24),
+                        child: Column(
+                          crossAxisAlignment: CrossAxisAlignment.stretch,
+                          children: [
+                            V2OnboardingAction(
+                              title:
+                                  strings[image == null
+                                      ? 'addPhoto'
+                                      : 'changePhoto'],
+                              detail: strings['photoRequired'],
+                              leading: V2Avatar(
+                                diameter: 45,
+                                image: image,
+                                background: V2Colors.surface,
+                                fallback: const V2Artwork('profile', width: 20),
+                              ),
+                              onTap: _saving || _pickingPhoto
+                                  ? null
+                                  : _pickPhoto,
+                            ),
+                            if (_photoError != null)
+                              V2FormError(strings['photoRequired']),
+                            const SizedBox(height: 23),
+                            V2OnboardingInput(
+                              label: strings['fullName'],
+                              hint: strings['enterFullName'],
+                              controller: _nameController,
+                              focusNode: _nameFocus,
+                              enabled: !_saving,
+                              error: _nameError == null
+                                  ? null
+                                  : strings['enterFullName'],
+                            ),
+                            const SizedBox(height: 17),
+                            Text(
+                              strings['gender'],
+                              style: v2Type(
+                                14,
+                                19,
+                                weight: FontWeight.w500,
+                                tracking: -2.5999999046325684,
+                                percent: true,
+                              ),
+                            ),
+                            const SizedBox(height: 7),
+                            Row(
+                              spacing: 9,
+                              children: [
+                                for (final (value, label) in [
+                                  ('Male', strings['male']),
+                                  ('Female', strings['female']),
+                                ])
+                                  Expanded(
+                                    child: V2Tap(
+                                      label: label,
+                                      selected: _gender == value,
+                                      radius: 15,
+                                      onTap: _saving
+                                          ? null
+                                          : () => setState(() {
+                                              _gender = value;
+                                              _genderError = null;
+                                            }),
+                                      child: Container(
+                                        constraints: const BoxConstraints(
+                                          minHeight: 52,
+                                        ),
+                                        decoration: BoxDecoration(
+                                          color: _gender == value
+                                              ? V2Colors.paleBlue
+                                              : V2Colors.neutral,
+                                          borderRadius: BorderRadius.circular(
+                                            15,
+                                          ),
+                                        ),
+                                        padding: const EdgeInsets.symmetric(
+                                          horizontal: 10,
+                                          vertical: 7,
+                                        ),
+                                        child: Row(
+                                          children: [
+                                            const SizedBox(width: 20),
+                                            Expanded(
+                                              child: Text(
+                                                label,
+                                                textAlign: TextAlign.center,
+                                                style: v2Type(
+                                                  16,
+                                                  22,
+                                                  weight: FontWeight.w500,
+                                                  tracking: -2.5999999046325684,
+                                                  percent: true,
+                                                ),
+                                              ),
+                                            ),
+                                            if (_gender == value)
+                                              const V2Artwork(
+                                                'onboarding_gender_check',
+                                                width: 20,
+                                              )
+                                            else
+                                              const SizedBox(width: 20),
+                                          ],
+                                        ),
+                                      ),
+                                    ),
+                                  ),
+                              ],
+                            ),
+                            if (_genderError != null)
+                              V2FormError(strings['chooseGender']),
+                            const SizedBox(height: 33),
+                            if (_saving)
+                              const SizedBox(
+                                height: 50,
+                                child: Center(
+                                  child: CircularProgressIndicator(),
+                                ),
+                              )
+                            else
+                              V2PrimaryButton(
+                                label: strings['saveContinue'],
+                                onPressed: _save,
+                              ),
+                          ],
                         ),
                       ),
-                      child: _saving
-                          ? const SizedBox(
-                              width: 20,
-                              height: 20,
-                              child: CircularProgressIndicator(
-                                strokeWidth: 2,
-                                color: Colors.white,
-                              ),
-                            )
-                          : Text(
-                              'Save and continue',
-                              style: GoogleFonts.outfit(
-                                fontSize: 14,
-                                fontWeight: FontWeight.w500,
-                              ),
-                            ),
-                    ),
+                    ],
                   ),
                 ),
               ),
-            ],
-          ),
-        ),
-      ),
-    );
-  }
-
-  Widget _buildPhoto() {
-    return Semantics(
-      button: true,
-      label: 'Choose profile photo',
-      child: InkWell(
-        onTap: _pickingPhoto ? null : _pickPhoto,
-        customBorder: const CircleBorder(),
-        child: Stack(
-          clipBehavior: Clip.none,
-          children: [
-            Container(
-              width: 112,
-              height: 112,
-              decoration: BoxDecoration(
-                shape: BoxShape.circle,
-                color: const Color(0xFFEFF4FA),
-                border: Border.all(color: Colors.white, width: 4),
-                boxShadow: [
-                  BoxShadow(
-                    color: Colors.black.withValues(alpha: .08),
-                    blurRadius: 20,
-                    offset: const Offset(0, 7),
-                  ),
-                ],
-                image: _photo != null
-                    ? DecorationImage(image: FileImage(_photo!), fit: BoxFit.cover)
-                    : _existingPhotoUrl?.trim().isNotEmpty == true
-                        ? DecorationImage(
-                            image: NetworkImage(_existingPhotoUrl!),
-                            fit: BoxFit.cover,
-                          )
-                        : null,
-              ),
-              child: _photo != null ||
-                      _existingPhotoUrl?.trim().isNotEmpty == true
-                  ? null
-                  : _pickingPhoto
-                      ? const Padding(
-                          padding: EdgeInsets.all(42),
-                          child: CircularProgressIndicator(strokeWidth: 2),
-                        )
-                      : Icon(Icons.person_rounded,
-                          size: 48, color: AppColors.textSecondary),
-            ),
-            Positioned(
-              right: 1,
-              bottom: 5,
-              child: Container(
-                width: 34,
-                height: 34,
-                decoration: BoxDecoration(
-                  color: AppColors.brand,
-                  shape: BoxShape.circle,
-                  border: Border.all(color: Colors.white, width: 3),
-                ),
-                child: const Icon(Icons.camera_alt_rounded,
-                    size: 16, color: Colors.white),
-              ),
-            ),
-          ],
-        ),
-      ),
-    );
-  }
-
-  Widget _genderOption(String value) {
-    final selected = _gender == value;
-    return Material(
-      color: selected
-          ? AppColors.brand.withValues(alpha: .09)
-          : Colors.white,
-      borderRadius: BorderRadius.circular(13),
-      child: InkWell(
-        onTap: _saving
-            ? null
-            : () => setState(() {
-                  _gender = value;
-                  _genderError = null;
-                }),
-        borderRadius: BorderRadius.circular(13),
-        child: Container(
-          height: 48,
-          alignment: Alignment.center,
-          decoration: BoxDecoration( 
-            borderRadius: BorderRadius.circular(13),
-         
-          ),
-          child: Text(
-            value,
-            style: GoogleFonts.outfit(
-              fontSize: 13,
-              fontWeight: selected ? FontWeight.w500 : FontWeight.w500,
-              color: selected ? AppColors.brand : AppColors.textPrimary,
             ),
           ),
         ),
-      ),
-    );
-  }
-
-  Widget _label(String text) => Text(
-        text,
-        style: GoogleFonts.outfit(
-          fontSize: 13,
-          fontWeight: FontWeight.w500,
-          color: AppColors.textPrimary,
-        ),
-      );
-
-  Widget _errorText(String text) => Text(
-        text,
-        style: GoogleFonts.outfit(
-          fontSize: 11.5,
-          color: const Color(0xFFB42318),
-        ),
-      );
-
-  InputDecoration _inputDecoration({
-    required String hint,
-    required IconData icon,
-    String? error,
-  }) {
-    return InputDecoration(
-      hintText: hint,
-      errorText: error,
-      hintStyle: GoogleFonts.outfit(color: AppColors.textSecondary),
-      prefixIcon: Icon(icon, size: 20, color: AppColors.textSecondary),
-      filled: true,
-      fillColor: Colors.white,
-      contentPadding: const EdgeInsets.symmetric(vertical: 16),
-      border: OutlineInputBorder(
-        borderRadius: BorderRadius.circular(14),
-        borderSide: const BorderSide(color: AppColors.border),
-      ),
-      enabledBorder: OutlineInputBorder(
-        borderRadius: BorderRadius.circular(14),
-        borderSide: const BorderSide(color: AppColors.border),
-      ),
-      focusedBorder: OutlineInputBorder(
-        borderRadius: BorderRadius.circular(14),
-        borderSide: const BorderSide(color: AppColors.brand, width: 1.4),
       ),
     );
   }

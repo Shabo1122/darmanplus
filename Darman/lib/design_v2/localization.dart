@@ -1,9 +1,6 @@
-import 'package:flutter/cupertino.dart'
-    show CupertinoLocalizations, DefaultCupertinoLocalizations;
-import 'package:flutter/material.dart'
-    show MaterialLocalizations, DefaultMaterialLocalizations;
 import 'package:flutter/foundation.dart';
 import 'package:flutter/widgets.dart';
+import 'package:flutter_localizations/flutter_localizations.dart';
 
 import 'package:shared_preferences/shared_preferences.dart';
 
@@ -45,6 +42,69 @@ class V2Strings {
   String operator [](String key) => _values[key]!;
 }
 
+/// Places the design locale above an adopted route subtree. Legacy route
+/// siblings continue to inherit the original MaterialApp configuration.
+class V2Localized extends StatelessWidget {
+  const V2Localized({super.key, required this.child});
+  final Widget child;
+
+  @override
+  Widget build(BuildContext context) {
+    final preference = V2LocaleHost.of(context);
+    return Localizations.override(
+      context: context,
+      locale: preference?.value ?? const Locale('en'),
+      delegates: const [
+        V2Strings.delegate,
+        ...GlobalMaterialLocalizations.delegates,
+      ],
+      child: child,
+    );
+  }
+}
+
+class V2LocaleHost extends StatefulWidget {
+  const V2LocaleHost({super.key, required this.child});
+  final Widget child;
+
+  static V2LocalePreference? of(BuildContext context) =>
+      context.dependOnInheritedWidgetOfExactType<_V2LocaleScope>()?.notifier;
+
+  @override
+  State<V2LocaleHost> createState() => _V2LocaleHostState();
+}
+
+class _V2LocaleHostState extends State<V2LocaleHost> {
+  V2LocalePreference? _preference;
+
+  @override
+  void initState() {
+    super.initState();
+    _restore();
+  }
+
+  Future<void> _restore() async {
+    final store = await SharedPreferences.getInstance();
+    if (mounted) {
+      setState(() => _preference = V2LocalePreference(store));
+    }
+  }
+
+  @override
+  void dispose() {
+    _preference?.dispose();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) =>
+      _V2LocaleScope(notifier: _preference, child: widget.child);
+}
+
+class _V2LocaleScope extends InheritedNotifier<V2LocalePreference> {
+  const _V2LocaleScope({super.notifier, required super.child});
+}
+
 class _V2StringsDelegate extends LocalizationsDelegate<V2Strings> {
   const _V2StringsDelegate();
   @override
@@ -62,51 +122,4 @@ class _V2StringsDelegate extends LocalizationsDelegate<V2Strings> {
 
   @override
   bool shouldReload(_V2StringsDelegate old) => false;
-}
-
-/// Flutter's Directionality is derived from WidgetsLocalizations. This
-/// delegate supports the scoped locale without changing legacy app delegates.
-class V2WidgetsLocalizations extends DefaultWidgetsLocalizations {
-  V2WidgetsLocalizations(this.locale);
-  final Locale locale;
-  static const delegate = _V2WidgetsDelegate();
-  @override
-  TextDirection get textDirection =>
-      locale.languageCode == 'en' ? TextDirection.ltr : TextDirection.rtl;
-}
-
-class _V2WidgetsDelegate extends LocalizationsDelegate<WidgetsLocalizations> {
-  const _V2WidgetsDelegate();
-  @override
-  bool isSupported(Locale locale) => V2Strings.delegate.isSupported(locale);
-  @override
-  Future<WidgetsLocalizations> load(Locale locale) =>
-      SynchronousFuture(V2WidgetsLocalizations(locale));
-  @override
-  bool shouldReload(_V2WidgetsDelegate old) => false;
-}
-
-/// Framework controls retain their default labels until the app adopts its
-/// full localization delegate set. Preview labels and layout are scoped here.
-const v2MaterialDelegate = _V2FrameworkDelegate<MaterialLocalizations>(
-  _material,
-);
-const v2CupertinoDelegate = _V2FrameworkDelegate<CupertinoLocalizations>(
-  _cupertino,
-);
-
-MaterialLocalizations _material(Locale _) =>
-    const DefaultMaterialLocalizations();
-CupertinoLocalizations _cupertino(Locale _) =>
-    const DefaultCupertinoLocalizations();
-
-class _V2FrameworkDelegate<T> extends LocalizationsDelegate<T> {
-  const _V2FrameworkDelegate(this.localization);
-  final T Function(Locale) localization;
-  @override
-  bool isSupported(Locale locale) => V2Strings.delegate.isSupported(locale);
-  @override
-  Future<T> load(Locale locale) => SynchronousFuture(localization(locale));
-  @override
-  bool shouldReload(_V2FrameworkDelegate<T> old) => false;
 }

@@ -9,6 +9,7 @@ import 'package:darmaan/widgets/app_shimmer.dart';
 import 'package:darmaan/presentation/home/chat/chat_room.dart';
 import 'package:darmaan/presentation/home/doctor/repository/doctor_appointments_repository.dart';
 import 'package:flutter/material.dart';
+import 'package:darmaan/design_v2/foundation.dart';
 import 'package:google_fonts/google_fonts.dart';
 import 'package:cached_network_image/cached_network_image.dart';
 import 'package:darmaan/widgets/unread_message_badge.dart';
@@ -817,16 +818,15 @@ class _Header extends StatelessWidget {
                 width: 38,
                 height: 38,
               ),
-              icon: const Icon(Icons.arrow_back_rounded),
+              icon: const V2Artwork('header_back', width: 22, directional: true),
             ),
             const SizedBox(width: 8),
           ],
-          Text(
-            title,
-            style: GoogleFonts.outfit(
-              fontSize: 24,
-              fontWeight: FontWeight.w500,
-              color: AppColors.textPrimary,
+          Expanded(
+            child: Text(
+              title,
+              style: v2Type(20, 26, weight: FontWeight.w500,
+                tracking: -4, percent: true),
             ),
           ),
         ],

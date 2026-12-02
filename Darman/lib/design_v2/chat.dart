@@ -12,6 +12,7 @@ enum V2WallpaperState {
   request('request'),
   waitingFull('waiting_full'),
   waitingPartial('waiting_partial'),
+  medicines('medicines'),
   connected('connected');
 
   const V2WallpaperState(this.asset);
@@ -89,6 +90,11 @@ class V2ChatHeader extends StatelessWidget {
     required this.onVideo,
     this.verified = true,
     this.avatar,
+    this.onPeerTap,
+    this.showVideo = true,
+    this.online = false,
+    this.subtitleAccent = false,
+    this.trailing,
   });
 
   final String name;
@@ -100,6 +106,11 @@ class V2ChatHeader extends StatelessWidget {
   final VoidCallback? onVideo;
   final bool verified;
   final ImageProvider? avatar;
+  final VoidCallback? onPeerTap;
+  final bool showVideo;
+  final bool online;
+  final bool subtitleAccent;
+  final Widget? trailing;
 
   @override
   Widget build(BuildContext context) => ConstrainedBox(
@@ -114,56 +125,67 @@ class V2ChatHeader extends StatelessWidget {
             art: const V2Artwork('chat_back', width: 21, directional: true),
           ),
           const SizedBox(width: 2),
-          V2Avatar(diameter: 44, image: avatar),
+          V2Tap(
+            onTap: onPeerTap,
+            child: V2Avatar(diameter: 44, image: avatar, available: online),
+          ),
           const SizedBox(width: 10),
           Expanded(
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              mainAxisSize: MainAxisSize.min,
-              children: [
-                Row(
-                  children: [
-                    Flexible(
-                      child: Text(
-                        name,
-                        maxLines: 1,
-                        overflow: TextOverflow.ellipsis,
-                        style: v2Type(
-                          16,
-                          20,
-                          weight: FontWeight.w500,
-                          tracking: -3,
-                          percent: true,
-                          color: V2Colors.strongInk,
+            child: V2Tap(
+              onTap: onPeerTap,
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                mainAxisSize: MainAxisSize.min,
+                children: [
+                  Row(
+                    children: [
+                      Flexible(
+                        child: Text(
+                          name,
+                          maxLines: 1,
+                          overflow: TextOverflow.ellipsis,
+                          style: v2Type(
+                            16,
+                            20,
+                            weight: FontWeight.w500,
+                            tracking: -3,
+                            percent: true,
+                            color: V2Colors.strongInk,
+                          ),
                         ),
                       ),
-                    ),
-                    if (verified) ...[
-                      const SizedBox(width: 4),
-                      V2VerificationBadge(label: verifiedLabel),
+                      if (verified) ...[
+                        const SizedBox(width: 4),
+                        V2VerificationBadge(label: verifiedLabel),
+                      ],
                     ],
-                  ],
-                ),
-                Text(
-                  specialty,
-                  maxLines: 1,
-                  overflow: TextOverflow.ellipsis,
-                  style: v2Type(
-                    13,
-                    17,
-                    tracking: .25,
-                    color: V2Colors.secondaryInk,
                   ),
-                ),
-              ],
+                  Text(
+                    specialty,
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
+                    style: v2Type(
+                      13,
+                      17,
+                      tracking: .25,
+                      color: subtitleAccent
+                          ? V2Colors.brand
+                          : V2Colors.secondaryInk,
+                    ),
+                  ),
+                ],
+              ),
             ),
           ),
-          V2IconAction(
-            label: videoLabel,
-            onPressed: onVideo,
-            fill: V2Colors.paleBlue,
-            art: const V2Artwork('video', width: 23),
-          ),
+          if (trailing case final control?)
+            control
+          else if (showVideo)
+            V2IconAction(
+              label: videoLabel,
+              onPressed: onVideo,
+              fill: V2Colors.paleBlue,
+              art: const V2Artwork('video', width: 23),
+            ),
         ],
       ),
     ),
@@ -177,15 +199,17 @@ class V2DateMarker extends StatelessWidget {
   @override
   Widget build(BuildContext context) => Center(
     child: Container(
-      width: math.max(58, 58 * MediaQuery.textScalerOf(context).scale(12) / 12),
-      constraints: const BoxConstraints(minHeight: 27),
+      constraints: const BoxConstraints(minWidth: 58, minHeight: 27),
       padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 4),
-      alignment: Alignment.center,
       decoration: BoxDecoration(
         color: V2Colors.surface,
         borderRadius: BorderRadius.circular(10),
       ),
-      child: Text(label, style: v2Type(12, 17, color: V2Colors.strongInk)),
+      child: Text(
+        label,
+        textAlign: TextAlign.center,
+        style: v2Type(12, 17, color: V2Colors.strongInk),
+      ),
     ),
   );
 }
@@ -378,6 +402,9 @@ class V2MessageComposer extends StatelessWidget {
     required this.onAttach,
     required this.onVoice,
     this.controller,
+    this.onChanged,
+    this.maxLines = 1,
+    this.actionArt = const V2Artwork('voice', width: 21),
   });
 
   final String hint;
@@ -386,6 +413,9 @@ class V2MessageComposer extends StatelessWidget {
   final VoidCallback? onAttach;
   final VoidCallback? onVoice;
   final TextEditingController? controller;
+  final ValueChanged<String>? onChanged;
+  final int maxLines;
+  final Widget actionArt;
 
   @override
   Widget build(BuildContext context) => Row(
@@ -409,6 +439,10 @@ class V2MessageComposer extends StatelessWidget {
               Expanded(
                 child: V2Field(
                   controller: controller,
+                  onChanged: onChanged,
+                  maxLines: maxLines,
+                  keyboardType: maxLines > 1 ? TextInputType.multiline : null,
+                  capitalization: TextCapitalization.sentences,
                   hint: hint,
                   semanticLabel: hint,
                   style: v2Type(14, 19, tracking: .10000000149011612),
@@ -436,7 +470,7 @@ class V2MessageComposer extends StatelessWidget {
         onPressed: onVoice,
         fill: V2Colors.brand,
         visualSize: 48,
-        art: const V2Artwork('voice', width: 21),
+        art: actionArt,
       ),
     ],
   );
@@ -453,19 +487,21 @@ class V2ConsultationCountdown extends StatelessWidget {
   });
 
   final String label;
-  final Duration remaining;
+  final Duration? remaining;
   final Duration total;
 
   @override
   Widget build(BuildContext context) {
-    final seconds = math.max(0, remaining.inSeconds);
-    final stamp =
-        '${(seconds ~/ 60).toString().padLeft(2, '0')}:${(seconds % 60).toString().padLeft(2, '0')}';
+    final milliseconds = math.max(0, remaining?.inMilliseconds ?? 0);
+    final seconds = (milliseconds + 999) ~/ 1000;
+    final stamp = remaining == null
+        ? '--:--'
+        : '${(seconds ~/ 60).toString().padLeft(2, '0')}:${(seconds % 60).toString().padLeft(2, '0')}';
     final fraction =
-        (remaining.inMilliseconds / math.max(1, total.inMilliseconds)).clamp(
-          0.0,
-          1.0,
-        );
+        (remaining == null
+                ? 1.0
+                : milliseconds / math.max(1, total.inMilliseconds))
+            .clamp(0.0, 1.0);
     return Column(
       mainAxisSize: MainAxisSize.min,
       children: [

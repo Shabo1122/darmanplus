@@ -8,6 +8,8 @@ import 'package:darmaan/presentation/home/doctor/repository/doctor_profile_repos
 import 'package:darmaan/widgets/app_icon.dart';
 import 'package:darmaan/widgets/video_dilog.dart';
 import 'package:flutter/material.dart';
+import 'package:darmaan/design_v2/localization.dart';
+import 'package:darmaan/presentation/home/doctor/widgets/doctor_spoken_languages.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_screenutil/flutter_screenutil.dart';
 import 'package:google_fonts/google_fonts.dart';
@@ -760,6 +762,13 @@ void initState() {
                     ),
 
                     SizedBox(height: 14.h),
+
+                    const _SectionCard(
+                      children: [
+                        V2Localized(child: DoctorSpokenLanguagesEditor()),
+                      ],
+                    ),
+                    const SizedBox(height: 14),
 
                     _SectionCard(
                       children: [

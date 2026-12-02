@@ -1,9 +1,10 @@
 import 'package:darmaan/core/models/user_model.dart';
-import 'package:darmaan/core/theme/app_colors.dart';
 import 'package:darmaan/core/utils/account_deletion_request.dart';
 import 'package:flutter/material.dart';
-import 'package:darmaan/widgets/app_icon.dart';
-import 'package:google_fonts/google_fonts.dart';
+import 'package:darmaan/design_v2/auth.dart';
+import 'package:darmaan/design_v2/foundation.dart';
+import 'package:darmaan/design_v2/localization.dart';
+import 'package:darmaan/design_v2/profile.dart';
 import 'package:url_launcher/url_launcher.dart';
 
 class AccountScreen extends StatelessWidget {
@@ -37,232 +38,73 @@ class AccountScreen extends StatelessWidget {
   }
 
   @override
-  Widget build(BuildContext context) {
-    final accountType = user.role == UserRole.doctor ? 'Doctor' : 'Patient';
+  Widget build(BuildContext context) => V2Localized(
+    child: V2Surface(child: Builder(builder: _buildAccount)),
+  );
 
+  Widget _buildAccount(BuildContext context) {
+    final strings = V2Strings.of(context);
+    final accountType = user.role == UserRole.doctor ? 'Doctor' : 'Patient';
     return Scaffold(
-      backgroundColor: const Color(0xFFF6F7F9),
-      appBar: AppBar(
-        backgroundColor: const Color(0xFFF6F7F9),
-        surfaceTintColor: Colors.transparent,
-        elevation: 0,
-        scrolledUnderElevation: 0,
-        title: Text(
-          'Account',
-          style: GoogleFonts.outfit(
-            fontSize: 20,
-            fontWeight: FontWeight.w500,
-            letterSpacing: -0.4,
-            color: AppColors.textPrimary,
-          ),
-        ),
-      ),
+      backgroundColor: V2Colors.surface,
       body: SafeArea(
-        top: false,
-        child: ListView(
-          padding: const EdgeInsets.fromLTRB(16, 12, 16, 32),
+        child: Column(
           children: [
-            Text(
-              'ACCOUNT MANAGEMENT',
-              style: GoogleFonts.outfit(
-                fontSize: 11.5,
-                fontWeight: FontWeight.w500,
-                letterSpacing: 0.4,
-                color: AppColors.textSecondary.withValues(alpha: 0.75),
-              ),
+            V2AccountBar(
+              title: strings['accountSettings'],
+              backLabel: strings['back'],
+              onBack: () => Navigator.of(context).maybePop(),
             ),
-            const SizedBox(height: 10),
-            _LegalLinkButton(
-              icon: Icons.privacy_tip_outlined,
-              title: 'Privacy Policy',
-              subtitle: 'Read how Darman handles your data',
-              onTap: () => _openLegalPage(
-                context,
-                'https://darman-web.vercel.app/privacy-policy',
-              ),
-            ),
-            const SizedBox(height: 10),
-            _LegalLinkButton(
-              icon: Icons.description_outlined,
-              title: 'Terms and Conditions',
-              subtitle: 'Read the terms for using Darman',
-              onTap: () => _openLegalPage(
-                context,
-                'https://darman-web.vercel.app/terms-and-conditions',
-              ),
-            ),
-            const SizedBox(height: 10),
-            Container(
-              decoration: BoxDecoration(
-                color: Colors.white,
-                borderRadius: BorderRadius.circular(18),
-                boxShadow: [
-                  BoxShadow(
-                    color: Colors.black.withValues(alpha: 0.025),
-                    blurRadius: 12,
-                    offset: const Offset(0, 3),
+            Expanded(
+              child: ListView(
+                padding: const EdgeInsets.fromLTRB(24, 27, 24, 24),
+                children: [
+                  _sectionTitle(strings['privacyAndTerms']),
+                  V2ProfileDestination(
+                    title: strings['privacyPolicy'],
+                    description: strings['privacyDescription'],
+                    icon: const V2Artwork('profile_privacy', width: 21),
+                    trailing: const V2Artwork('profile_outbound', width: 19),
+                    onTap: () => _openLegalPage(
+                      context,
+                      'https://darman-web.vercel.app/privacy-policy',
+                    ),
+                  ),
+                  V2ProfileDestination(
+                    title: strings['terms'],
+                    description: strings['termsDescription'],
+                    icon: const V2Artwork('profile_terms', width: 21),
+                    trailing: const V2Artwork('profile_outbound', width: 19),
+                    divider: false,
+                    onTap: () => _openLegalPage(
+                      context,
+                      'https://darman-web.vercel.app/terms-and-conditions',
+                    ),
+                  ),
+                  const SizedBox(height: 16),
+                  Divider(height: 1, color: V2Colors.sheetSeparator),
+                  const SizedBox(height: 22),
+                  _sectionTitle(strings['accountAccess']),
+                  V2ProfileDestination(
+                    title: strings[isLoggingOut ? 'signingOut' : 'signOut'],
+                    description: strings['signOutDescription'],
+                    icon: const V2Artwork('profile_logout', width: 21),
+                    onTap: isLoggingOut ? null : onLogout,
+                  ),
+                  V2ProfileDestination(
+                    title: strings['deleteAccount'],
+                    description: strings['deleteDescription'],
+                    icon: const V2Artwork('profile_delete', width: 21),
+                    destructive: true,
+                    divider: false,
+                    onTap: () => requestAccountDeletion(
+                      context,
+                      accountType: accountType,
+                      fullName: user.name,
+                      phoneNumber: user.phone,
+                    ),
                   ),
                 ],
-              ),
-              clipBehavior: Clip.antiAlias,
-              child: Material(
-                color: Colors.transparent,
-                child: InkWell(
-                  onTap: isLoggingOut ? null : onLogout,
-                  child: Padding(
-                    padding: const EdgeInsets.symmetric(
-                      horizontal: 16,
-                      vertical: 15,
-                    ),
-                    child: Row(
-                      children: [
-                        Container(
-                          width: 38,
-                          height: 38,
-                          decoration: BoxDecoration(
-                            color: const Color(0xFFF1F3F5),
-                            borderRadius: BorderRadius.circular(11),
-                          ),
-                          child: const AppIcon(
-                            Icons.logout_rounded,
-                            color: Color(0xFF344054),
-                            size: 19,
-                          ),
-                        ),
-                        const SizedBox(width: 12),
-                        Expanded(
-                          child: Column(
-                            crossAxisAlignment: CrossAxisAlignment.start,
-                            children: [
-                              Text(
-                                isLoggingOut ? 'Signing out…' : 'Sign out',
-                                style: GoogleFonts.outfit(
-                                  fontSize: 13.5,
-                                  fontWeight: FontWeight.w500,
-                                  color: AppColors.textPrimary,
-                                ),
-                              ),
-                              const SizedBox(height: 2),
-                              Text(
-                                'Sign out securely from this device',
-                                style: GoogleFonts.outfit(
-                                  fontSize: 10.5,
-                                  color: AppColors.textSecondary,
-                                ),
-                              ),
-                            ],
-                          ),
-                        ),
-                        if (isLoggingOut)
-                          const SizedBox.square(
-                            dimension: 17,
-                            child: CircularProgressIndicator(
-                              strokeWidth: 2,
-                              color: Color(0xFF344054),
-                            ),
-                          )
-                        else
-                          AppIcon(
-                            Icons.chevron_right_rounded,
-                            size: 20,
-                            color: AppColors.textSecondary.withValues(
-                              alpha: 0.55,
-                            ),
-                          ),
-                      ],
-                    ),
-                  ),
-                ),
-              ),
-            ),
-            const SizedBox(height: 10),
-            Container(
-              decoration: BoxDecoration(
-                color: Colors.white,
-                borderRadius: BorderRadius.circular(18),
-                boxShadow: [
-                  BoxShadow(
-                    color: Colors.black.withValues(alpha: 0.025),
-                    blurRadius: 12,
-                    offset: const Offset(0, 3),
-                  ),
-                ],
-              ),
-              clipBehavior: Clip.antiAlias,
-              child: Material(
-                color: Colors.transparent,
-                child: InkWell(
-                  onTap: () => requestAccountDeletion(
-                    context,
-                    accountType: accountType,
-                    fullName: user.name,
-                    phoneNumber: user.phone,
-                  ),
-                  child: Padding(
-                    padding: const EdgeInsets.symmetric(
-                      horizontal: 16,
-                      vertical: 15,
-                    ),
-                    child: Row(
-                      children: [
-                        Container(
-                          width: 38,
-                          height: 38,
-                          decoration: BoxDecoration(
-                            color: const Color(0xFFFFF0EE),
-                            borderRadius: BorderRadius.circular(11),
-                          ),
-                          child: const AppIcon(
-                            Icons.delete_outline_rounded,
-                            color: Color(0xFFB42318),
-                            size: 19,
-                          ),
-                        ),
-                        const SizedBox(width: 12),
-                        Expanded(
-                          child: Column(
-                            crossAxisAlignment: CrossAxisAlignment.start,
-                            children: [
-                              Text(
-                                'Delete account',
-                                style: GoogleFonts.outfit(
-                                  fontSize: 13.5,
-                                  fontWeight: FontWeight.w500,
-                                  color: const Color(0xFFB42318),
-                                ),
-                              ),
-                              const SizedBox(height: 2),
-                              Text(
-                                'Request permanent account deletion',
-                                style: GoogleFonts.outfit(
-                                  fontSize: 10.5,
-                                  color: AppColors.textSecondary,
-                                ),
-                              ),
-                            ],
-                          ),
-                        ),
-                        AppIcon(
-                          Icons.chevron_right_rounded,
-                          size: 20,
-                          color: AppColors.textSecondary.withValues(alpha: 0.55),
-                        ),
-                      ],
-                    ),
-                  ),
-                ),
-              ),
-            ),
-            const SizedBox(height: 14),
-            Padding(
-              padding: const EdgeInsets.symmetric(horizontal: 6),
-              child: Text(
-                'Darman verifies account ownership before processing a deletion request. Deletion is permanent once completed.',
-                style: GoogleFonts.outfit(
-                  fontSize: 11.5,
-                  height: 1.5,
-                  color: AppColors.textSecondary,
-                ),
               ),
             ),
           ],
@@ -270,87 +112,18 @@ class AccountScreen extends StatelessWidget {
       ),
     );
   }
-}
 
-class _LegalLinkButton extends StatelessWidget {
-  const _LegalLinkButton({
-    required this.icon,
-    required this.title,
-    required this.subtitle,
-    required this.onTap,
-  });
-
-  final IconData icon;
-  final String title;
-  final String subtitle;
-  final VoidCallback onTap;
-
-  @override
-  Widget build(BuildContext context) {
-    return Container(
-      decoration: BoxDecoration(
-        color: Colors.white,
-        borderRadius: BorderRadius.circular(18),
-        boxShadow: [
-          BoxShadow(
-            color: Colors.black.withValues(alpha: 0.025),
-            blurRadius: 12,
-            offset: const Offset(0, 3),
-          ),
-        ],
+  Widget _sectionTitle(String title) => Padding(
+    padding: const EdgeInsets.only(bottom: 10),
+    child: Text(
+      title,
+      style: v2Type(
+        18,
+        24,
+        weight: FontWeight.w500,
+        tracking: -2.5999999046325684,
+        percent: true,
       ),
-      clipBehavior: Clip.antiAlias,
-      child: Material(
-        color: Colors.transparent,
-        child: InkWell(
-          onTap: onTap,
-          child: Padding(
-            padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 15),
-            child: Row(
-              children: [
-                Container(
-                  width: 38,
-                  height: 38,
-                  decoration: BoxDecoration(
-                    color: const Color(0xFFF1F3F5),
-                    borderRadius: BorderRadius.circular(11),
-                  ),
-                  child: AppIcon(icon, color: const Color(0xFF344054), size: 19),
-                ),
-                const SizedBox(width: 12),
-                Expanded(
-                  child: Column(
-                    crossAxisAlignment: CrossAxisAlignment.start,
-                    children: [
-                      Text(
-                        title,
-                        style: GoogleFonts.outfit(
-                          fontSize: 13.5,
-                          fontWeight: FontWeight.w500,
-                          color: AppColors.textPrimary,
-                        ),
-                      ),
-                      const SizedBox(height: 2),
-                      Text(
-                        subtitle,
-                        style: GoogleFonts.outfit(
-                          fontSize: 10.5,
-                          color: AppColors.textSecondary,
-                        ),
-                      ),
-                    ],
-                  ),
-                ),
-                AppIcon(
-                  Icons.open_in_new_rounded,
-                  size: 18,
-                  color: AppColors.textSecondary.withValues(alpha: 0.55),
-                ),
-              ],
-            ),
-          ),
-        ),
-      ),
-    );
-  }
+    ),
+  );
 }

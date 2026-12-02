@@ -3,6 +3,9 @@ import 'dart:async';
 import 'package:darmaan/core/models/booking_model.dart';
 import 'package:darmaan/core/models/user_model.dart';
 import 'package:darmaan/core/theme/app_colors.dart';
+import 'package:darmaan/design_v2/chat.dart';
+import 'package:darmaan/design_v2/foundation.dart';
+import 'package:darmaan/design_v2/localization.dart';
 import 'package:darmaan/core/utils/app_error_message.dart';
 import 'package:darmaan/presentation/home/chat/chat_room.dart';
 import 'package:darmaan/presentation/home/patient/repository/patient_repository.dart';
@@ -211,6 +214,7 @@ class _PatientConsultationRequestScreenState
     if (_isGuest) {
       await showLoginRequiredDialog(
         context,
+        useV2: true,
         title: 'Login to request a consultation',
         message:
             'Please login before sending a consultation request to ${doctor.name}.',
@@ -283,9 +287,7 @@ class _PatientConsultationRequestScreenState
     }
 
     final added = await Navigator.of(context).push<bool>(
-      MaterialPageRoute<bool>(
-        builder: (_) => JazzCashPaymentScreen(),
-      ),
+      MaterialPageRoute<bool>(builder: (_) => JazzCashPaymentScreen()),
     );
     if (added == true && mounted) await _refreshPatientProfile();
   }
@@ -609,7 +611,11 @@ class _PatientConsultationRequestScreenState
   }
 
   @override
-  Widget build(BuildContext context) {
+  Widget build(BuildContext context) => V2Localized(
+    child: V2Surface(child: Builder(builder: _buildRequest)),
+  );
+
+  Widget _buildRequest(BuildContext context) {
     if (_chatUnlocked) {
       return ChatRoomScreen(
         bookingId: _booking!.id,
@@ -816,118 +822,53 @@ class _ConversationPrelude extends StatelessWidget {
   final VoidCallback onCancel;
 
   @override
-  Widget build(BuildContext context) => Stack(
-    children: [
-      const Positioned.fill(child: _ConversationPattern()),
-      Column(
-        children: [
-          Padding(
-            padding: const EdgeInsets.only(top: 15),
-            child: Container(
-              padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 5),
-              decoration: BoxDecoration(
-                color: Colors.white.withValues(alpha: .88),
-                borderRadius: BorderRadius.circular(16),
-                boxShadow: const [
-                  BoxShadow(
-                    color: Color(0x08000000),
-                    blurRadius: 8,
-                    offset: Offset(0, 2),
-                  ),
-                ],
-              ),
-              child: Text(
-                'Today',
-                style: GoogleFonts.outfit(
-                  fontSize: 11.5,
-                  fontWeight: FontWeight.w400,
-                  color: AppColors.textSecondary,
-                ),
-              ),
-            ),
-          ),
-          Expanded(
-            child: LayoutBuilder(
-              builder: (context, constraints) => SingleChildScrollView(
-                padding: const EdgeInsets.fromLTRB(24, 18, 24, 22),
-                child: ConstrainedBox(
-                  constraints: BoxConstraints(
-                    minHeight: constraints.maxHeight > 40
-                        ? constraints.maxHeight - 40
-                        : 0,
-                  ),
-                  child: Center(
-                    child: Transform.translate(
-                      offset: const Offset(0, 16),
-                      child: pending
-                          ? _PendingRequestStatus(
-                              remaining: cancellationRemaining,
-                              serverTimeReady: serverTimeReady,
-                              canCancel: canCancel,
-                              cancelling: cancelling,
-                              onCancel: onCancel,
-                            )
-                          : _StartConversationPrompt(
-                              doctorName: doctorName,
-                              requesting: requesting,
-                              doctorAvailable: doctorAvailable,
-                              onRequest: onRequest,
-                            ),
-                    ),
-                  ),
-                ),
-              ),
-            ),
-          ),
-        ],
-      ),
-    ],
-  );
-}
-
-class _ConversationPattern extends StatelessWidget {
-  const _ConversationPattern();
-
-  @override
-  Widget build(BuildContext context) => IgnorePointer(
-    child: ExcludeSemantics(
-      child: Opacity(
-        opacity: .025,
-        child: Stack(
-          children: const [
-            Positioned(
-              left: 24,
-              top: 90,
-              child: AppIcon(Icons.chat_bubble_outline_rounded, size: 46),
-            ),
-            Positioned(
-              right: 34,
-              top: 145,
-              child: AppIcon(Icons.medical_services_outlined, size: 42),
-            ),
-            Positioned(
-              left: 54,
-              top: 270,
-              child: AppIcon(Icons.description_outlined, size: 38),
-            ),
-            Positioned(
-              right: 58,
-              top: 360,
-              child: AppIcon(Icons.health_and_safety_rounded, size: 48),
-            ),
-            Positioned(
-              left: 18,
-              bottom: 52,
-              child: AppIcon(Icons.favorite_border_rounded, size: 42),
-            ),
-            Positioned(
-              right: 22,
-              bottom: 30,
-              child: AppIcon(Icons.chat_bubble_outline_rounded, size: 38),
-            ),
-          ],
+  Widget build(BuildContext context) => V2ChatWallpaper(
+    state: pending
+        ? (cancellationRemaining == null ||
+                  cancellationRemaining == const Duration(minutes: 30)
+              ? V2WallpaperState.waitingFull
+              : V2WallpaperState.waitingPartial)
+        : V2WallpaperState.request,
+    child: Column(
+      children: [
+        Padding(
+          padding: const EdgeInsets.only(top: 15),
+          child: V2DateMarker(V2Strings.of(context)['today']),
         ),
-      ),
+        Expanded(
+          child: LayoutBuilder(
+            builder: (context, constraints) => SingleChildScrollView(
+              padding: const EdgeInsets.fromLTRB(24, 18, 24, 22),
+              child: ConstrainedBox(
+                constraints: BoxConstraints(
+                  minHeight: constraints.maxHeight > 40
+                      ? constraints.maxHeight - 40
+                      : 0,
+                ),
+                child: Center(
+                  child: Transform.translate(
+                    offset: const Offset(0, 16),
+                    child: pending
+                        ? _PendingRequestStatus(
+                            remaining: cancellationRemaining,
+                            serverTimeReady: serverTimeReady,
+                            canCancel: canCancel,
+                            cancelling: cancelling,
+                            onCancel: onCancel,
+                          )
+                        : _StartConversationPrompt(
+                            doctorName: doctorName,
+                            requesting: requesting,
+                            doctorAvailable: doctorAvailable,
+                            onRequest: onRequest,
+                          ),
+                  ),
+                ),
+              ),
+            ),
+          ),
+        ),
+      ],
     ),
   );
 }
@@ -1141,7 +1082,7 @@ class _PulseRing extends StatelessWidget {
   }
 }
 
-class _PendingRequestStatus extends StatefulWidget {
+class _PendingRequestStatus extends StatelessWidget {
   const _PendingRequestStatus({
     required this.remaining,
     required this.serverTimeReady,
@@ -1157,184 +1098,34 @@ class _PendingRequestStatus extends StatefulWidget {
   final VoidCallback onCancel;
 
   @override
-  State<_PendingRequestStatus> createState() => _PendingRequestStatusState();
-}
-
-class _PendingRequestStatusState extends State<_PendingRequestStatus>
-    with SingleTickerProviderStateMixin {
-  static const _blue = Color(0xFF007EFE);
-
-  late final AnimationController _breathingController;
-  bool _animationsDisabled = false;
-
-  @override
-  void initState() {
-    super.initState();
-    _breathingController = AnimationController(
-      vsync: this,
-      duration: const Duration(milliseconds: 3200),
-    )..repeat();
-  }
-
-  @override
-  void didChangeDependencies() {
-    super.didChangeDependencies();
-    final animationsDisabled =
-        MediaQuery.maybeOf(context)?.disableAnimations ?? false;
-    if (_animationsDisabled == animationsDisabled) return;
-
-    _animationsDisabled = animationsDisabled;
-    if (_animationsDisabled) {
-      _breathingController.stop();
-    } else if (!_breathingController.isAnimating) {
-      _breathingController.repeat();
-    }
-  }
-
-  @override
-  void dispose() {
-    _breathingController.dispose();
-    super.dispose();
-  }
-
-  String get _countdown {
-    final milliseconds = widget.remaining?.inMilliseconds ?? 0;
-    final seconds = (milliseconds + 999) ~/ 1000;
-    final minutes = seconds ~/ 60;
-    final remainder = seconds % 60;
-    return '${minutes.toString().padLeft(2, '0')}:${remainder.toString().padLeft(2, '0')}';
-  }
-
-  @override
   Widget build(BuildContext context) {
-    final totalSeconds = _PatientConsultationRequestScreenState
-        ._patientCancellationDelay
-        .inSeconds;
-    final secondsRemaining = widget.remaining?.inSeconds.clamp(0, totalSeconds);
-    final progress = widget.serverTimeReady && secondsRemaining != null
-        ? secondsRemaining / totalSeconds
-        : 1.0;
-
-    return Semantics(
-      liveRegion: true,
-      label: widget.serverTimeReady
-          ? widget.canCancel
-                ? 'Waiting for doctor. You can cancel the request.'
-                : 'Waiting for doctor. $_countdown remaining.'
-          : 'Waiting for doctor.',
-      child: ConstrainedBox(
-        constraints: const BoxConstraints(maxWidth: 320),
-        child: Column(
-          mainAxisSize: MainAxisSize.min,
-          children: [
-            SizedBox.square(
-              dimension: 178,
-              child: Stack(
-                alignment: Alignment.center,
-                clipBehavior: Clip.none,
-                children: [
-                  if (!_animationsDisabled)
-                    IgnorePointer(
-                      child: RepaintBoundary(
-                        child: AnimatedBuilder(
-                          animation: _breathingController,
-                          builder: (context, child) {
-                            final pulse = Curves.easeOutCubic.transform(
-                              _breathingController.value,
-                            );
-                            return Transform.scale(
-                              scale: 1 + (.10 * pulse),
-                              child: Opacity(
-                                opacity: (1 - _breathingController.value) * .26,
-                                child: Container(
-                                  width: 168,
-                                  height: 168,
-                                  decoration: BoxDecoration(
-                                    shape: BoxShape.circle,
-                                    border: Border.all(
-                                      color: _blue.withValues(alpha: .18),
-                                      width: 3,
-                                    ),
-                                    boxShadow: [
-                                      BoxShadow(
-                                        color: _blue.withValues(alpha: .08),
-                                        blurRadius: 20,
-                                        spreadRadius: 2,
-                                      ),
-                                    ],
-                                  ),
-                                ),
-                              ),
-                            );
-                          },
-                        ),
-                      ),
-                    ),
-                  SizedBox.square(
-                    dimension: 150,
-                    child: TweenAnimationBuilder<double>(
-                      tween: Tween<double>(begin: progress, end: progress),
-                      duration: const Duration(seconds: 1),
-                      curve: Curves.linear,
-                      builder: (context, animatedProgress, child) =>
-                          CircularProgressIndicator(
-                            value: animatedProgress,
-                            strokeWidth: 6,
-                            strokeCap: StrokeCap.round,
-                            backgroundColor: const Color(0xFFD9EAFD),
-                            color: _blue,
-                          ),
-                    ),
-                  ),
-                  Column(
-                    mainAxisSize: MainAxisSize.min,
-                    children: [
-                      Text(
-                        widget.serverTimeReady ? _countdown : '--:--',
-                        style: GoogleFonts.outfit(
-                          fontSize: 26,
-                          height: 1,
-                          fontWeight: FontWeight.w500,
-                          letterSpacing: .4,
-                          color: AppColors.textPrimary,
-                        ),
-                      ),
-                      const SizedBox(height: 9),
-                      Text(
-                        'Waiting for doctor',
-                        style: GoogleFonts.outfit(
-                          fontSize: 12,
-                          height: 1.2,
-                          fontWeight: FontWeight.w400,
-                          color: AppColors.textSecondary,
-                        ),
-                      ),
-                    ],
-                  ),
-                ],
+    final strings = V2Strings.of(context);
+    return ConstrainedBox(
+      constraints: const BoxConstraints(maxWidth: 320),
+      child: Column(
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          V2ConsultationCountdown(
+            label: strings['waitForAcceptance'],
+            remaining: serverTimeReady ? remaining : null,
+            total: _PatientConsultationRequestScreenState
+                ._patientCancellationDelay,
+          ),
+          if (canCancel) ...[
+            const SizedBox(height: 13),
+            TextButton(
+              onPressed: cancelling ? null : onCancel,
+              style: TextButton.styleFrom(
+                foregroundColor: const Color(0xFFA75048),
+                minimumSize: const Size(44, 42),
+              ),
+              child: Text(
+                strings[cancelling ? 'cancelling' : 'cancelRequest'],
+                style: v2Type(14, 19, weight: FontWeight.w500),
               ),
             ),
-            if (widget.canCancel) ...[
-              const SizedBox(height: 13),
-              TextButton(
-                onPressed: widget.cancelling ? null : widget.onCancel,
-                style: TextButton.styleFrom(
-                  foregroundColor: const Color(0xFFA75048),
-                  disabledForegroundColor: AppColors.textSecondary,
-                  minimumSize: const Size(44, 42),
-                  padding: const EdgeInsets.symmetric(horizontal: 14),
-                ),
-                child: Text(
-                  widget.cancelling ? 'Cancelling…' : 'Cancel request',
-                  style: GoogleFonts.outfit(
-                    fontSize: 12.5,
-                    fontWeight: FontWeight.w500,
-                  ),
-                ),
-              ),
-            ],
           ],
-        ),
+        ],
       ),
     );
   }

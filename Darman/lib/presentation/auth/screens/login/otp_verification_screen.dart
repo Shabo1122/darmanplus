@@ -1,8 +1,12 @@
 import 'dart:async';
 import 'dart:ui' as ui;
 
+import 'package:darmaan/core/models/user_model.dart';
 import 'package:darmaan/core/utils/auth_navigator.dart';
 import 'package:darmaan/core/utils/phone_number_formatter.dart';
+import 'package:darmaan/design_v2/auth.dart';
+import 'package:darmaan/design_v2/foundation.dart';
+import 'package:darmaan/design_v2/localization.dart';
 import 'package:darmaan/presentation/auth/repository/login/phone_auth_repository.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
@@ -12,7 +16,15 @@ import 'package:darmaan/widgets/auth_customer_care_button.dart';
 class OtpVerificationScreen extends StatefulWidget {
   final String phoneNumber;
 
-  const OtpVerificationScreen({super.key, required this.phoneNumber});
+  const OtpVerificationScreen({
+    super.key,
+    required this.phoneNumber,
+    this.preferredRole,
+    this.onEditNumber,
+  });
+  final UserRole? preferredRole;
+  final VoidCallback? onEditNumber;
+  bool get useV2 => onEditNumber != null;
 
   @override
   State<OtpVerificationScreen> createState() => _OtpVerificationScreenState();
@@ -23,10 +35,14 @@ class _OtpVerificationScreenState extends State<OtpVerificationScreen> {
 
   static const int _otpLength = 6;
 
-  final List<TextEditingController> _controllers =
-      List.generate(_otpLength, (_) => TextEditingController());
-  final List<FocusNode> _focusNodes =
-      List.generate(_otpLength, (_) => FocusNode());
+  final List<TextEditingController> _controllers = List.generate(
+    _otpLength,
+    (_) => TextEditingController(),
+  );
+  final List<FocusNode> _focusNodes = List.generate(
+    _otpLength,
+    (_) => FocusNode(),
+  );
 
   bool _verifying = false;
   bool _resending = false;
@@ -50,8 +66,9 @@ class _OtpVerificationScreenState extends State<OtpVerificationScreen> {
     super.initState();
     _tickCooldown();
     _initClipboardListener();
-    WidgetsBinding.instance
-        .addPostFrameCallback((_) => _focusNodes.first.requestFocus());
+    WidgetsBinding.instance.addPostFrameCallback(
+      (_) => _focusNodes.first.requestFocus(),
+    );
   }
 
   // ── Clipboard handling ────────────────────────────────────────────────
@@ -188,13 +205,13 @@ class _OtpVerificationScreenState extends State<OtpVerificationScreen> {
     FocusScope.of(context).unfocus();
 
     try {
-      await _repo.verifyOtp(
-        phoneNumber: widget.phoneNumber,
-        otp: _currentOtp,
-      );
+      await _repo.verifyOtp(phoneNumber: widget.phoneNumber, otp: _currentOtp);
 
       if (!mounted) return;
-      await AuthNavigator.goToCorrectScreen(context);
+      await AuthNavigator.goToCorrectScreen(
+        context,
+        preferredRole: widget.preferredRole,
+      );
     } catch (error) {
       if (!mounted) return;
 
@@ -306,6 +323,9 @@ class _OtpVerificationScreenState extends State<OtpVerificationScreen> {
 
   @override
   Widget build(BuildContext context) {
+    if (widget.useV2) {
+      return _v2Content(context);
+    }
     return Scaffold(
       backgroundColor: Colors.white,
       floatingActionButton: const AuthCustomerCareButton(),
@@ -346,12 +366,8 @@ class _OtpVerificationScreenState extends State<OtpVerificationScreen> {
             // ── OTP boxes with shake ────────────────────────────────────
             AnimatedContainer(
               duration: const Duration(milliseconds: 80),
-              transform: Matrix4.translationValues(
-                _shaking ? 8.0 : 0.0,
-                0,
-                0,
-              ),
-                child: Padding(
+              transform: Matrix4.translationValues(_shaking ? 8.0 : 0.0, 0, 0),
+              child: Padding(
                 padding: EdgeInsets.symmetric(horizontal: 24.w),
                 child: Directionality(
                   textDirection: ui.TextDirection.ltr,
@@ -374,8 +390,11 @@ class _OtpVerificationScreenState extends State<OtpVerificationScreen> {
                       padding: const EdgeInsets.symmetric(horizontal: 24),
                       child: Row(
                         children: [
-                          Icon(Icons.error_outline,
-                              size: 14, color: Colors.red.shade600),
+                          Icon(
+                            Icons.error_outline,
+                            size: 14,
+                            color: Colors.red.shade600,
+                          ),
                           const SizedBox(width: 6),
                           Flexible(
                             child: Text(
@@ -414,16 +433,154 @@ class _OtpVerificationScreenState extends State<OtpVerificationScreen> {
     );
   }
 
+  Widget _v2Content(BuildContext context) {
+    final strings = V2Strings.of(context);
+    final complete = _controllers.every(
+      (controller) => controller.text.length == 1,
+    );
+    final busy = _verifying || _resending;
+    return V2SheetSurface(
+      child: SingleChildScrollView(
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            V2AuthSheetHeading(
+              title: strings['enterCode'],
+              closeLabel: strings['dismiss'],
+              onClose: () => Navigator.of(context).pop(),
+            ),
+            Padding(
+              padding: const EdgeInsets.symmetric(horizontal: 24),
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.stretch,
+                children: [
+                  Row(
+                    spacing: 8,
+                    children: [
+                      Expanded(
+                        child: Text(
+                          strings['codeSentTo'].replaceFirst(
+                            '{phone}',
+                            '\u2066${formatLocalPhoneNumber(widget.phoneNumber)}\u2069',
+                          ),
+                          style: v2Type(
+                            15,
+                            21,
+                            tracking: -1,
+                            percent: true,
+                            color: V2Colors.ink.withValues(alpha: .69),
+                          ),
+                        ),
+                      ),
+                      V2Tap(
+                        label: strings['editNumber'],
+                        onTap: busy ? null : widget.onEditNumber,
+                        child: ConstrainedBox(
+                          constraints: const BoxConstraints(minHeight: 44),
+                          child: Center(
+                            child: Text(
+                              strings['editNumber'],
+                              style: v2Type(
+                                15,
+                                21,
+                                weight: FontWeight.w500,
+                                tracking: -2.5999999046325684,
+                                percent: true,
+                              ),
+                            ),
+                          ),
+                        ),
+                      ),
+                    ],
+                  ),
+                  const SizedBox(height: 4),
+                  Directionality(
+                    textDirection: ui.TextDirection.ltr,
+                    child: AnimatedContainer(
+                      duration: const Duration(milliseconds: 80),
+                      transform: Matrix4.translationValues(
+                        _shaking ? 8 : 0,
+                        0,
+                        0,
+                      ),
+                      child: Row(
+                        spacing: 9,
+                        children: [
+                          for (var i = 0; i < _otpLength; i++)
+                            Expanded(child: _buildOtpBox(i)),
+                        ],
+                      ),
+                    ),
+                  ),
+                  if (_inlineError case final message?)
+                    Semantics(
+                      liveRegion: true,
+                      child: Text(
+                        message,
+                        style: v2Type(
+                          13,
+                          18,
+                          color: Theme.of(context).colorScheme.error,
+                        ),
+                      ),
+                    ),
+                  const SizedBox(height: 32),
+                  if (busy)
+                    const SizedBox(
+                      height: 50,
+                      child: Center(child: CircularProgressIndicator()),
+                    )
+                  else
+                    V2PrimaryButton(
+                      label: strings['continue'],
+                      onPressed: complete ? _verifyOtp : null,
+                    ),
+                  const SizedBox(height: 16),
+                  V2Tap(
+                    label: strings['resendCode'],
+                    onTap: busy || _resendCooldown > 0 ? null : _resendOtp,
+                    child: ConstrainedBox(
+                      constraints: const BoxConstraints(minHeight: 44),
+                      child: Center(
+                        child: Text(
+                          _resendCooldown > 0
+                              ? strings['resendIn'].replaceFirst(
+                                  '{seconds}',
+                                  '$_resendCooldown',
+                                )
+                              : strings['resendCode'],
+                          style: v2Type(
+                            15,
+                            21,
+                            weight: FontWeight.w500,
+                            tracking: -2.5999999046325684,
+                            percent: true,
+                          ),
+                        ),
+                      ),
+                    ),
+                  ),
+                  const SizedBox(height: 33),
+                ],
+              ),
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+
   Widget _buildOtpBox(int index) {
     final isFilled = _controllers[index].text.isNotEmpty;
     final hasError = _inlineError != null;
 
     return Container(
-      width: 50.w,
-      height: 50.w,
+      width: widget.useV2 ? null : 50.w,
+      height: widget.useV2 ? 51 : 50.w,
       decoration: BoxDecoration(
-        shape: BoxShape.circle,
-        gradient: isFilled && !hasError
+        shape: widget.useV2 ? BoxShape.rectangle : BoxShape.circle,
+        borderRadius: widget.useV2 ? BorderRadius.circular(14) : null,
+        gradient: !widget.useV2 && isFilled && !hasError
             ? const LinearGradient(
                 colors: [_primary, _primaryDark],
                 begin: Alignment.topLeft,
@@ -432,9 +589,11 @@ class _OtpVerificationScreenState extends State<OtpVerificationScreen> {
             : null,
         color: hasError
             ? Colors.red.shade50
+            : widget.useV2
+            ? V2Colors.neutral
             : isFilled
-                ? null
-                : Colors.grey.shade100,
+            ? null
+            : Colors.grey.shade100,
         border: hasError
             ? Border.all(color: Colors.red.shade300, width: 1.5)
             : null,
@@ -448,11 +607,13 @@ class _OtpVerificationScreenState extends State<OtpVerificationScreen> {
           textDirection: ui.TextDirection.ltr,
           maxLength: _otpLength,
           textAlign: TextAlign.center,
-          style: TextStyle(
-            fontSize: 20.sp,
-            fontWeight: FontWeight.w500,
-            color: hasError ? Colors.red.shade700 : Colors.white,
-          ),
+          style: widget.useV2
+              ? v2Type(20, 28, weight: FontWeight.w500)
+              : TextStyle(
+                  fontSize: 20.sp,
+                  fontWeight: FontWeight.w500,
+                  color: hasError ? Colors.red.shade700 : Colors.white,
+                ),
           inputFormatters: [
             FilteringTextInputFormatter.digitsOnly,
             LengthLimitingTextInputFormatter(_otpLength),

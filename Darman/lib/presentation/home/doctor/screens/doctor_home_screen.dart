@@ -9,6 +9,9 @@ import 'package:darmaan/widgets/app_bottom_nav_bar.dart';
 import 'package:darmaan/widgets/complete_doctor_profile_dialog.dart';
 import 'package:darmaan/presentation/home/doctor/repository/doctor_profile_repository.dart';
 import 'package:flutter/material.dart';
+import 'package:darmaan/design_v2/discovery.dart';
+import 'package:darmaan/design_v2/foundation.dart';
+import 'package:darmaan/design_v2/localization.dart';
 
 class DoctorHomeScreen extends StatefulWidget {
   const DoctorHomeScreen({super.key});
@@ -183,52 +186,89 @@ class _DoctorHomeScreenState extends State<DoctorHomeScreen> {
     ),
   ];
 
-  @override
-  Widget build(BuildContext context) {
-    return Scaffold(
-      backgroundColor: Colors.white,
-      body: SafeArea(
-        child: IndexedStack(
-          index: _currentIndex,
-          children: [
-            DoctorAppointmentsScreen(
-              homeOnly: true,
-              refreshToken: _homeRefreshToken,
-              isOnline: _isOnline,
-              isUpdatingAvailability: _isUpdatingAvailability,
-              onAvailabilityChanged: _toggleAvailability,
-            ),
-            DoctorFollowUpsScreen(
-              refreshToken: _followUpsRefreshToken,
-            ),
-            WalletTransactionsScreen(
-              isDoctor: true,
-              embedded: true,
-              refreshToken: _walletRefreshToken,
-            ),
-            DoctorProfileScreen(
-              onCompletionChanged: _onProfileCompletionChanged,
-            ),
-          ],
-        ),
-      ),
-      bottomNavigationBar: AppBottomNavBar(
-        items: _navItems,
-        currentIndex: _currentIndex,
-        onTap: (index) {
-          if (!_checkingProfile && !_profileComplete && index != 3) {
-            setState(() => _currentIndex = 3);
-            _showCompletionDialog();
-            return;
-          }
-          setState(() {
-            _currentIndex = index;
-            if (index == 0) _homeRefreshToken++;
-            if (index == 1) _followUpsRefreshToken++;
-            if (index == 2) _walletRefreshToken++;
-          });
-        },
-      ),
-    );
+  void _selectTab(int index) {
+    if (!_checkingProfile && !_profileComplete && index != 3) {
+      setState(() => _currentIndex = 3);
+      _showCompletionDialog();
+      return;
+    }
+    setState(() {
+      _currentIndex = index;
+      if (index == 0) _homeRefreshToken++;
+      if (index == 1) _followUpsRefreshToken++;
+      if (index == 2) _walletRefreshToken++;
+    });
   }
+
+  @override
+  Widget build(BuildContext context) => Scaffold(
+    backgroundColor: Colors.white,
+    body: SafeArea(
+      child: IndexedStack(
+        index: _currentIndex,
+        children: [
+          V2Localized(
+            child: V2Surface(
+              child: DoctorAppointmentsScreen(
+                homeOnly: true,
+                refreshToken: _homeRefreshToken,
+                isOnline: _isOnline,
+                isUpdatingAvailability: _isUpdatingAvailability,
+                onAvailabilityChanged: _toggleAvailability,
+              ),
+            ),
+          ),
+          V2Localized(
+            child: V2Surface(
+              child: DoctorFollowUpsScreen(
+                refreshToken: _followUpsRefreshToken,
+              ),
+            ),
+          ),
+          WalletTransactionsScreen(
+            isDoctor: true,
+            embedded: true,
+            refreshToken: _walletRefreshToken,
+          ),
+          V2Localized(
+            child: V2Surface(
+              child: DoctorProfileScreen(
+                onCompletionChanged: _onProfileCompletionChanged,
+              ),
+            ),
+          ),
+        ],
+      ),
+    ),
+    bottomNavigationBar: _currentIndex == 2
+        ? AppBottomNavBar(
+            items: _navItems,
+            currentIndex: _currentIndex,
+            onTap: _selectTab,
+          )
+        : V2Localized(
+            child: Builder(
+              builder: (context) {
+                final strings = V2Strings.of(context);
+                return SafeArea(
+                  top: false,
+                  child: V2NavigationBar(
+                    destinations: [
+                      V2NavDestination(
+                        strings['appointments'],
+                        'pending_schedule',
+                      ),
+                      V2NavDestination(strings['followUps'], 'profile_history'),
+                      V2NavDestination(strings['wallet'], 'wallet'),
+                      V2NavDestination(strings['profile'], 'profile'),
+                    ],
+                    preserveSourceColors: false,
+                    selected: _currentIndex,
+                    onSelected: _selectTab,
+                  ),
+                );
+              },
+            ),
+          ),
+  );
 }

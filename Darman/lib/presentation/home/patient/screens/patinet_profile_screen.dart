@@ -1,32 +1,36 @@
 import 'dart:io';
 import 'package:darmaan/core/models/user_model.dart';
 import 'package:darmaan/core/theme/app_colors.dart';
+import 'package:darmaan/design_v2/auth.dart';
+import 'package:darmaan/design_v2/foundation.dart';
+import 'package:darmaan/design_v2/localization.dart';
+import 'package:darmaan/design_v2/profile.dart';
 import 'package:darmaan/presentation/home/account/account_screen.dart';
 import 'package:darmaan/presentation/home/patient/repository/patient_repository.dart';
 import 'package:darmaan/presentation/home/patient/screens/patient_appointment_history_screen.dart';
 import 'package:flutter/material.dart';
 import 'package:darmaan/widgets/app_icon.dart';
 import 'package:darmaan/core/utils/app_error_message.dart';
-import 'package:darmaan/core/utils/phone_number_formatter.dart';
 import 'package:google_fonts/google_fonts.dart';
-import 'package:intl/intl.dart';
+import 'package:intl/intl.dart' show DateFormat;
 import 'package:image_cropper/image_cropper.dart';
 import 'package:image_picker/image_picker.dart';
 import 'package:darmaan/widgets/app_shimmer.dart';
 import 'package:cached_network_image/cached_network_image.dart';
 import 'package:url_launcher/url_launcher.dart';
 
-
 class PatientProfileScreen extends StatefulWidget {
   const PatientProfileScreen({
     super.key,
     required this.onLogout,
     required this.isLoggingOut,
+    required this.onBack,
     this.refreshToken = 0,
   });
 
   final Future<void> Function() onLogout;
   final bool isLoggingOut;
+  final VoidCallback onBack;
   final int refreshToken;
 
   @override
@@ -91,7 +95,9 @@ class _PatientProfileScreenState extends State<PatientProfileScreen> {
   void _openHistory() {
     Navigator.push(
       context,
-      MaterialPageRoute(builder: (_) => const PatientAppointmentHistoryScreen()),
+      MaterialPageRoute(
+        builder: (_) => const PatientAppointmentHistoryScreen(),
+      ),
     );
   }
 
@@ -128,180 +134,184 @@ class _PatientProfileScreenState extends State<PatientProfileScreen> {
   }
 
   @override
-  Widget build(BuildContext context) {
+  Widget build(BuildContext context) => V2Localized(
+    child: V2Surface(child: Builder(builder: _profile)),
+  );
+
+  Widget _profile(BuildContext context) {
+    final strings = V2Strings.of(context);
     return Scaffold(
-      backgroundColor:Colors.white,
-      appBar: AppBar(
-        automaticallyImplyLeading: false,
-        backgroundColor:  Colors.white,
-        surfaceTintColor: Colors.transparent,
-        elevation: 0,
-        scrolledUnderElevation: 0,
-        centerTitle: false,
-        title: Text(
-          'My profile',
-          style: GoogleFonts.outfit(
-            fontSize: 20,
-            fontWeight: FontWeight.w500,
-            letterSpacing: -0.4,
-            color: AppColors.textPrimary,
+      backgroundColor: V2Colors.surface,
+      body: Column(
+        children: [
+          V2AccountBar(
+            title: strings['profile'],
+            backLabel: strings['back'],
+            onBack: widget.onBack,
           ),
-        ),
-      ),
-      body: _loading
-          ? const _ProfileLoading()
-          : _error != null
-          ? _ProfileError(message: _error!, onRetry: _load)
-          : RefreshIndicator(
-              onRefresh: _load,
-              color: AppColors.brand,
-              child: ListView(
-                physics: const AlwaysScrollableScrollPhysics(),
-                padding: const EdgeInsets.fromLTRB(16, 4, 16, 32),
-                children: [
-                  _header(_patient!),
-                  const SizedBox(height: 20),
-                  _section(
-                    title: 'Account',
-                    children: [
-                      _ActionTile(
-                        icon: Icons.history_rounded,
-                        title: 'Consultation history',
-                        subtitle: 'Completed and cancelled appointments',
-                        onTap: _openHistory,
-                      ),
-                      _ActionTile(
-                        icon: Icons.support_agent_rounded,
-                        title: 'Customer support',
-                        subtitle: 'Chat with Darman on WhatsApp',
-                        onTap: _openWhatsAppSupport,
-                      ),
-                      _ActionTile(
-                        icon: Icons.manage_accounts_outlined,
-                        title: 'Account settings',
-                        subtitle: 'Manage or delete your account',
-                        onTap: _openAccount,
-                        isLast: true,
-                      ),
-                    ],
-                  ),
-                  const SizedBox(height: 24),
-                  Center(
-                    child: Text(
-                      'Darman · Patient account',
-                      style: GoogleFonts.outfit(
-                        fontSize: 11,
-                        color: AppColors.textSecondary.withValues(alpha: 0.6),
-                      ),
+          Expanded(
+            child: _loading
+                ? const _ProfileLoading()
+                : _error != null
+                ? _ProfileError(message: _error!, onRetry: _load)
+                : RefreshIndicator(
+                    onRefresh: _load,
+                    color: V2Colors.brand,
+                    child: ListView(
+                      physics: const AlwaysScrollableScrollPhysics(),
+                      padding: const EdgeInsets.fromLTRB(24, 24, 24, 24),
+                      children: [
+                        _header(_patient!, strings),
+                        const SizedBox(height: 30),
+                        V2ProfileDestination(
+                          title: strings['consultationHistory'],
+                          description: strings['historyDescription'],
+                          icon: const V2Artwork('profile_history', width: 21),
+                          onTap: _openHistory,
+                        ),
+                        V2ProfileDestination(
+                          title: strings['accountSettings'],
+                          description: strings['accountDescription'],
+                          icon: const V2Artwork('profile_settings', width: 21),
+                          onTap: _openAccount,
+                        ),
+                        V2ProfileDestination(
+                          title: strings['customerSupport'],
+                          description: strings['supportDescription'],
+                          icon: const V2Artwork('profile_support', width: 21),
+                          onTap: _openWhatsAppSupport,
+                          divider: V2LocaleHost.of(context) != null,
+                        ),
+                        if (V2LocaleHost.of(context) case final preference?)
+                          V2ProfileDestination(
+                            title: strings['appLanguage'],
+                            description:
+                                v2DisplayLanguageNames[preference
+                                    .value
+                                    .languageCode]!,
+                            icon: const V2Artwork(
+                              'profile_settings',
+                              width: 21,
+                            ),
+                            onTap: () => showV2AppLanguagePicker(context),
+                            divider: false,
+                          ),
+                      ],
                     ),
                   ),
-                ],
-              ),
-            ),
+          ),
+        ],
+      ),
     );
   }
 
-  Widget _header(UserModel patient) {
-    final hasImage = patient.profileImage?.trim().isNotEmpty == true;
-    final hasPhone = patient.phone?.trim().isNotEmpty == true;
-    final phone = formatLocalPhoneNumber(patient.phone);
-
-    return Container(
-      decoration: BoxDecoration(
-        color: Colors.white,
-        borderRadius: BorderRadius.circular(20),
-        boxShadow: [
-          BoxShadow(
-            color: Colors.black.withValues(alpha: 0.04),
-            blurRadius: 20,
-            offset: const Offset(0, 6),
-          ),
-        ],
-      ),
-      clipBehavior: Clip.antiAlias,
-      child: Column(
-        children: [
-          Align(
-            alignment: Alignment.topRight,
-            child: Padding(
-              padding: const EdgeInsets.only(top: 12, right: 12),
-              child: IconButton(
-                tooltip: 'Edit profile',
-                onPressed: _edit,
-                style: IconButton.styleFrom(
-                  backgroundColor: const Color(0xFFF1F3F5),
-                  foregroundColor: AppColors.textPrimary,
+  Widget _header(UserModel patient, V2Strings strings) {
+    final photo = patient.profileImage?.trim();
+    final phone = patient.phone?.replaceAll(RegExp(r'[^0-9]'), '') ?? '';
+    final maskedPhone = phone.length > 4
+        ? '••••••• ${phone.substring(phone.length - 4)}'
+        : phone;
+    final initial =
+        patient.name.trim().characters.firstOrNull?.toUpperCase() ?? '—';
+    return V2Tap(
+      label: strings['editPersonalDetails'],
+      onTap: _edit,
+      radius: 22,
+      child: Container(
+        constraints: const BoxConstraints(minHeight: 110),
+        padding: const EdgeInsetsDirectional.fromSTEB(16, 14, 15, 14),
+        decoration: BoxDecoration(
+          color: V2Colors.neutral,
+          borderRadius: BorderRadius.circular(22),
+        ),
+        child: Row(
+          children: [
+            if (photo != null && photo.isNotEmpty)
+              V2Tap(
+                label: strings['profilePhoto'],
+                onTap: () => _showProfilePhoto(photo),
+                child: V2Avatar(
+                  diameter: 62,
+                  image: CachedNetworkImageProvider(photo),
                 ),
-                icon: const AppIcon(Icons.edit_rounded, size: 18),
-              ),
-            ),
-          ),
-          const SizedBox(height: 2),
-          GestureDetector(
-            onTap: hasImage ? () => _showProfilePhoto(patient.profileImage!) : null,
-            child: Container(
-              padding: const EdgeInsets.all(4),
-              decoration: BoxDecoration(
-                color: Colors.white,
-                shape: BoxShape.circle,
-                border: Border.all(color: const Color(0xFFE7E9EC)),
-              ),
-              child: CircleAvatar(
-                radius: 50,
-                backgroundColor: const Color(0xFFF1F3F5),
-                backgroundImage: hasImage
-                    ? CachedNetworkImageProvider(patient.profileImage!)
-                    : null,
-                child: hasImage
-                    ? null
-                    : Text(
-                        patient.name.trim().isEmpty
-                            ? 'P'
-                            : patient.name.trim()[0].toUpperCase(),
-                        style: GoogleFonts.outfit(
-                          fontSize: 26,
-                          fontWeight: FontWeight.w500,
-                          color: AppColors.textSecondary,
-                        ),
-                      ),
-              ),
-            ),
-          ),
-          const SizedBox(height: 14),
-          Padding(
-            padding: const EdgeInsets.fromLTRB(20, 0, 20, 22),
-            child: Column(
-              children: [
-                Text(
-                  patient.name,
-                  maxLines: 1,
-                  overflow: TextOverflow.ellipsis,
-                  textAlign: TextAlign.center,
-                  style: GoogleFonts.outfit(
-                    fontSize: 18.5,
-                    fontWeight: FontWeight.w500,
-                    letterSpacing: -0.3,
-                    color: AppColors.textPrimary,
+              )
+            else
+              Container(
+                width: 62,
+                height: 62,
+                alignment: Alignment.center,
+                decoration: const BoxDecoration(
+                  color: V2Colors.paleBlue,
+                  shape: BoxShape.circle,
+                ),
+                child: Text(
+                  initial,
+                  style: v2Type(
+                    28,
+                    35,
+                    weight: FontWeight.w500,
+                    tracking: -4,
+                    percent: true,
+                    color: V2Colors.brand,
                   ),
                 ),
-                if (hasPhone) const SizedBox(height: 14),
-                Wrap(
-                  alignment: WrapAlignment.center,
-                  spacing: 8,
-                  runSpacing: 8,
-                  children: [
-                    if (hasPhone)
-                      _HeaderDetailChip(
-                        icon: Icons.phone_outlined,
-                        value: phone,
-                        verified: true,
-                      ),
+              ),
+            const SizedBox(width: 15),
+            Expanded(
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                mainAxisSize: MainAxisSize.min,
+                children: [
+                  Text(
+                    patient.name,
+                    style: v2Type(
+                      24,
+                      30,
+                      weight: FontWeight.w500,
+                      tracking: -4,
+                      percent: true,
+                    ),
+                  ),
+                  if (maskedPhone.isNotEmpty) ...[
+                    const SizedBox(height: 4),
+                    Row(
+                      children: [
+                        Flexible(
+                          child: Text(
+                            maskedPhone,
+                            textDirection: TextDirection.ltr,
+                            style: v2Type(
+                              14,
+                              20,
+                              tracking: -.6499999761581421,
+                              percent: true,
+                              color: V2Colors.ink.withValues(alpha: .69),
+                            ),
+                          ),
+                        ),
+                        if (patient.isPhoneVerified) ...[
+                          const SizedBox(width: 6),
+                          const V2Artwork('profile_verified', width: 15),
+                        ],
+                      ],
+                    ),
                   ],
-                ),
-              ],
+                ],
+              ),
             ),
-          ),
-        ],
+            const SizedBox(width: 8),
+            Container(
+              width: 44,
+              height: 44,
+              alignment: Alignment.center,
+              decoration: const BoxDecoration(
+                color: V2Colors.surface,
+                shape: BoxShape.circle,
+              ),
+              child: const V2Artwork('profile_edit', width: 21),
+            ),
+          ],
+        ),
       ),
     );
   }
@@ -327,12 +337,12 @@ class _PatientProfileScreenState extends State<PatientProfileScreen> {
                     imageUrl: imageUrl,
                     fit: BoxFit.contain,
                     progressIndicatorBuilder: (_, __, ___) => const SizedBox(
-                            width: 220,
-                            height: 220,
-                            child: Center(
-                              child: CircularProgressIndicator(color: Colors.white),
-                            ),
-                          ),
+                      width: 220,
+                      height: 220,
+                      child: Center(
+                        child: CircularProgressIndicator(color: Colors.white),
+                      ),
+                    ),
                     errorWidget: (_, _, _) => const SizedBox(
                       width: 240,
                       height: 240,
@@ -364,190 +374,9 @@ class _PatientProfileScreenState extends State<PatientProfileScreen> {
       ),
     );
   }
-
-  Widget _section({String? title, required List<Widget> children}) {
-    return Column(
-      crossAxisAlignment: CrossAxisAlignment.start,
-      children: [
-        if (title != null)
-          Padding(
-            padding: const EdgeInsets.fromLTRB(6, 0, 6, 10),
-            child: Text(
-              title.toUpperCase(),
-              style: GoogleFonts.outfit(
-                fontSize: 11.5,
-                fontWeight: FontWeight.w500,
-                letterSpacing: 0.4,
-                color: AppColors.textSecondary.withValues(alpha: 0.75),
-              ),
-            ),
-          ),
-        Container(
-          decoration: BoxDecoration(
-            color: Colors.white,
-            borderRadius: BorderRadius.circular(18),
-            boxShadow: [
-              BoxShadow(
-                color: Colors.black.withValues(alpha: 0.025),
-                blurRadius: 12,
-                offset: const Offset(0, 3),
-              ),
-            ],
-          ),
-          clipBehavior: Clip.antiAlias,
-          child: Column(children: children),
-        ),
-      ],
-    );
-  }
 }
 
 /// A compact verified-phone chip shown in the profile header.
-class _HeaderDetailChip extends StatelessWidget {
-  const _HeaderDetailChip({
-    required this.icon,
-    required this.value,
-    this.verified = false,
-  });
-
-  final IconData icon;
-  final String value;
-  final bool verified;
-
-  @override
-  Widget build(BuildContext context) {
-    return Container(
-      padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 7),
-      decoration: BoxDecoration(
-        color: const Color(0xFFF6F7F9),
-        borderRadius: BorderRadius.circular(20),
-      ),
-      child: Row(
-        mainAxisSize: MainAxisSize.min,
-        children: [
-          AppIcon(icon, size: 13, color: AppColors.textSecondary),
-          const SizedBox(width: 6),
-          Flexible(
-            child: Text(
-              value,
-              maxLines: 1,
-              overflow: TextOverflow.ellipsis,
-              style: GoogleFonts.outfit(
-                fontSize: 12,
-                fontWeight: FontWeight.w500,
-                color: AppColors.textPrimary,
-              ),
-            ),
-          ),
-          if (verified) ...[
-            const SizedBox(width: 5),
-            const AppIcon(
-              Icons.verified_rounded,
-              size: 13,
-              color: Color(0xFF18A957),
-            ),
-          ],
-        ],
-      ),
-    );
-  }
-}
-
-class _ActionTile extends StatelessWidget {
-  const _ActionTile({
-    required this.icon,
-    required this.title,
-    required this.subtitle,
-    required this.onTap,
-    this.destructive = false,
-    this.isLast = false,
-    this.trailing,
-  });
-  final IconData icon;
-  final String title;
-  final String subtitle;
-  final VoidCallback? onTap;
-  final bool destructive;
-  final bool isLast;
-  final Widget? trailing;
-
-  @override
-  Widget build(BuildContext context) => Column(
-    children: [
-      Material(
-        color: Colors.transparent,
-        child: InkWell(
-          onTap: onTap,
-          child: Padding(
-            padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 13),
-            child: Row(
-              children: [
-                Container(
-                  width: 34,
-                  height: 34,
-                  decoration: BoxDecoration(
-                    color: destructive
-                        ? const Color(0xFFFFF0EE)
-                        : const Color(0xFFF1F4F7),
-                    borderRadius: BorderRadius.circular(10),
-                  ),
-                  child: AppIcon(
-                    icon,
-                    size: 17,
-                    color: destructive
-                        ? const Color(0xFFB42318)
-                        : AppColors.textSecondary,
-                  ),
-                ),
-                const SizedBox(width: 12),
-                Expanded(
-                  child: Column(
-                    crossAxisAlignment: CrossAxisAlignment.start,
-                    children: [
-                      Text(
-                        title,
-                        style: GoogleFonts.outfit(
-                          fontSize: 13.5,
-                          fontWeight: FontWeight.w500,
-                          color: destructive
-                              ? const Color(0xFFB42318)
-                              : AppColors.textPrimary,
-                        ),
-                      ),
-                      const SizedBox(height: 2),
-                      Text(
-                        subtitle,
-                        maxLines: 1,
-                        overflow: TextOverflow.ellipsis,
-                        style: GoogleFonts.outfit(
-                          fontSize: 10.5,
-                          color: AppColors.textSecondary,
-                        ),
-                      ),
-                    ],
-                  ),
-                ),
-                const SizedBox(width: 8),
-                trailing ??
-                    AppIcon(
-                      Icons.chevron_right_rounded,
-                      size: 20,
-                      color: AppColors.textSecondary.withValues(alpha: 0.55),
-                    ),
-              ],
-            ),
-          ),
-        ),
-      ),
-      if (!isLast)
-        const Padding(
-          padding: EdgeInsets.only(left: 62),
-          child: Divider(height: 1, color: Color(0xFFF0F1F3)),
-        ),
-    ],
-  );
-}
-
 class _ProfileLoading extends StatelessWidget {
   const _ProfileLoading();
 
@@ -569,40 +398,40 @@ class _ProfileLoading extends StatelessWidget {
         physics: const NeverScrollableScrollPhysics(),
         padding: const EdgeInsets.fromLTRB(16, 4, 16, 32),
         children: [
-        Container(
-          padding: const EdgeInsets.all(20),
-          decoration: BoxDecoration(
-            color: Colors.white,
-            borderRadius: BorderRadius.circular(20),
-          ),
-          child: Row(
-            children: [
-              const CircleAvatar(
-                radius: 32,
-                backgroundColor: Color(0xFFEDEFF2),
-              ),
-              const SizedBox(width: 16),
-              Expanded(
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [
-                    block(height: 15, width: 140),
-                    const SizedBox(height: 8),
-                    block(height: 12, width: 100),
-                  ],
+          Container(
+            padding: const EdgeInsets.all(20),
+            decoration: BoxDecoration(
+              color: Colors.white,
+              borderRadius: BorderRadius.circular(20),
+            ),
+            child: Row(
+              children: [
+                const CircleAvatar(
+                  radius: 32,
+                  backgroundColor: Color(0xFFEDEFF2),
                 ),
-              ),
-            ],
+                const SizedBox(width: 16),
+                Expanded(
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      block(height: 15, width: 140),
+                      const SizedBox(height: 8),
+                      block(height: 12, width: 100),
+                    ],
+                  ),
+                ),
+              ],
+            ),
           ),
-        ),
-        const SizedBox(height: 20),
-        Container(
-          height: 200,
-          decoration: BoxDecoration(
-            color: Colors.white,
-            borderRadius: BorderRadius.circular(18),
+          const SizedBox(height: 20),
+          Container(
+            height: 200,
+            decoration: BoxDecoration(
+              color: Colors.white,
+              borderRadius: BorderRadius.circular(18),
+            ),
           ),
-        ),
         ],
       ),
     );
@@ -626,7 +455,7 @@ class _EditPatientSheetState extends State<_EditPatientSheet> {
   bool _saving = false;
   bool _cropping = false;
 
-  static const _genders= ['Male', 'Female'];
+  static const _genders = ['Male', 'Female'];
 
   @override
   void initState() {
@@ -732,9 +561,7 @@ class _EditPatientSheetState extends State<_EditPatientSheet> {
   @override
   Widget build(BuildContext context) {
     return Padding(
-      padding: EdgeInsets.only(
-        bottom: MediaQuery.viewInsetsOf(context).bottom,
-      ),
+      padding: EdgeInsets.only(bottom: MediaQuery.viewInsetsOf(context).bottom),
       child: Container(
         padding: const EdgeInsets.fromLTRB(20, 10, 20, 20),
         decoration: const BoxDecoration(
@@ -792,18 +619,27 @@ class _EditPatientSheetState extends State<_EditPatientSheet> {
                           backgroundColor: const Color(0xFFF1F3F5),
                           backgroundImage: _croppedPhoto != null
                               ? FileImage(_croppedPhoto!)
-                              : widget.patient.profileImage?.trim().isNotEmpty == true
-                                  ? CachedNetworkImageProvider(
-                                      widget.patient.profileImage!,
-                                    )
-                                  : null,
+                              : widget.patient.profileImage
+                                        ?.trim()
+                                        .isNotEmpty ==
+                                    true
+                              ? CachedNetworkImageProvider(
+                                  widget.patient.profileImage!,
+                                )
+                              : null,
                           child: _cropping
                               ? const CircularProgressIndicator(strokeWidth: 2)
                               : (_croppedPhoto == null &&
-                                      widget.patient.profileImage?.trim().isNotEmpty != true)
-                                  ? AppIcon(Icons.person_rounded,
-                                      size: 34, color: AppColors.textSecondary)
-                                  : null,
+                                    widget.patient.profileImage
+                                            ?.trim()
+                                            .isNotEmpty !=
+                                        true)
+                              ? AppIcon(
+                                  Icons.person_rounded,
+                                  size: 34,
+                                  color: AppColors.textSecondary,
+                                )
+                              : null,
                         ),
                       ),
                       Positioned(
@@ -817,8 +653,11 @@ class _EditPatientSheetState extends State<_EditPatientSheet> {
                             shape: BoxShape.circle,
                             border: Border.all(color: Colors.white, width: 2),
                           ),
-                          child: const AppIcon(Icons.photo_camera_rounded,
-                            size: 15, color: Colors.white),
+                          child: const AppIcon(
+                            Icons.photo_camera_rounded,
+                            size: 15,
+                            color: Colors.white,
+                          ),
                         ),
                       ),
                     ],
@@ -826,7 +665,7 @@ class _EditPatientSheetState extends State<_EditPatientSheet> {
                 ),
               ),
               const SizedBox(height: 8),
-             
+
               const SizedBox(height: 14),
               TextField(
                 controller: _name,
@@ -866,7 +705,6 @@ class _EditPatientSheetState extends State<_EditPatientSheet> {
                                 ? AppColors.brand.withValues(alpha: 0.1)
                                 : const Color(0xFFF6F7F9),
                             borderRadius: BorderRadius.circular(12),
-                           
                           ),
                           child: Text(
                             value,
@@ -956,7 +794,7 @@ class _EditPatientSheetState extends State<_EditPatientSheet> {
                   onPressed: _saving ? null : _save,
                   style: FilledButton.styleFrom(
                     elevation: 0,
-                 backgroundColor: const Color(0xFFF2F4F6),
+                    backgroundColor: const Color(0xFFF2F4F6),
                     disabledBackgroundColor: AppColors.brand.withValues(
                       alpha: 0.5,
                     ),
@@ -978,7 +816,7 @@ class _EditPatientSheetState extends State<_EditPatientSheet> {
                           style: GoogleFonts.outfit(
                             fontSize: 14.5,
                             fontWeight: FontWeight.w500,
-                            color: Colors.black
+                            color: Colors.black,
                           ),
                         ),
                 ),
