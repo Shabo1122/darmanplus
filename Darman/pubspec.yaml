@@ -80,4 +80,15 @@ flutter:
     - assets/images/branding/
     - assets/icons/solar/linear/
     - assets/icons/solar/bold_duotone/
-   
+    - assets/v2/icons/
+    - assets/v2/wallpaper/
+    - assets/v2/l10n/
+    - assets/v2/licenses/
+
+  fonts:
+    - family: V2 Outfit
+      fonts:
+        - asset: assets/v2/fonts/Outfit.ttf
+    - family: V2 Vazirmatn
+      fonts:
+        - asset: assets/v2/fonts/Vazirmatn.ttf

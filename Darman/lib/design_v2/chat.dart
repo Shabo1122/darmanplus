@@ -1,0 +1,550 @@
+import 'dart:math' as math;
+
+import 'package:flutter/material.dart';
+import 'package:flutter_svg/flutter_svg.dart';
+
+import 'foundation.dart';
+
+enum V2WallpaperState {
+  draft('draft'),
+  conversation('conversation'),
+  attachments('attachments'),
+  request('request'),
+  waitingFull('waiting_full'),
+  waitingPartial('waiting_partial'),
+  connected('connected');
+
+  const V2WallpaperState(this.asset);
+  final String asset;
+  int get designHeight => switch (this) {
+    request || waitingFull || waitingPartial => 690,
+    _ => 722,
+  };
+}
+
+/// Keeps the native artwork size on smaller widths. Wider viewports scale
+/// uniformly. A taller viewport repeats the whole authored field vertically.
+class V2ChatWallpaper extends StatelessWidget {
+  const V2ChatWallpaper({
+    super.key,
+    this.state = V2WallpaperState.conversation,
+    required this.child,
+  });
+
+  final V2WallpaperState state;
+  final Widget child;
+
+  @override
+  Widget build(BuildContext context) => ColoredBox(
+    color: V2Colors.chatBacking,
+    child: Stack(
+      fit: StackFit.expand,
+      children: [
+        Positioned.fill(
+          child: IgnorePointer(
+            child: ClipRect(
+              child: LayoutBuilder(
+                builder: (context, box) {
+                  final width = math.max(box.maxWidth, 393.0);
+                  final height = state.designHeight * width / 393;
+                  final count = (box.maxHeight / height).ceil();
+                  return OverflowBox(
+                    alignment: Alignment.topCenter,
+                    minWidth: width,
+                    maxWidth: width,
+                    minHeight: count * height,
+                    maxHeight: count * height,
+                    child: Column(
+                      children: [
+                        for (var i = 0; i < count; i++)
+                          SvgPicture.asset(
+                            'assets/v2/wallpaper/${state.asset}.svg',
+                            width: width,
+                            height: height,
+                            excludeFromSemantics: true,
+                          ),
+                      ],
+                    ),
+                  );
+                },
+              ),
+            ),
+          ),
+        ),
+        child,
+      ],
+    ),
+  );
+}
+
+class V2ChatHeader extends StatelessWidget {
+  const V2ChatHeader({
+    super.key,
+    required this.name,
+    required this.specialty,
+    required this.backLabel,
+    required this.videoLabel,
+    required this.verifiedLabel,
+    required this.onBack,
+    required this.onVideo,
+    this.verified = true,
+    this.avatar,
+  });
+
+  final String name;
+  final String specialty;
+  final String backLabel;
+  final String videoLabel;
+  final String verifiedLabel;
+  final VoidCallback onBack;
+  final VoidCallback? onVideo;
+  final bool verified;
+  final ImageProvider? avatar;
+
+  @override
+  Widget build(BuildContext context) => ConstrainedBox(
+    constraints: const BoxConstraints(minHeight: 52),
+    child: Padding(
+      padding: const EdgeInsets.symmetric(horizontal: 16),
+      child: Row(
+        children: [
+          V2IconAction(
+            label: backLabel,
+            onPressed: onBack,
+            art: const V2Artwork('chat_back', width: 21, directional: true),
+          ),
+          const SizedBox(width: 2),
+          V2Avatar(diameter: 44, image: avatar),
+          const SizedBox(width: 10),
+          Expanded(
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                Row(
+                  children: [
+                    Flexible(
+                      child: Text(
+                        name,
+                        maxLines: 1,
+                        overflow: TextOverflow.ellipsis,
+                        style: v2Type(
+                          16,
+                          20,
+                          weight: FontWeight.w500,
+                          tracking: -3,
+                          percent: true,
+                          color: V2Colors.strongInk,
+                        ),
+                      ),
+                    ),
+                    if (verified) ...[
+                      const SizedBox(width: 4),
+                      V2VerificationBadge(label: verifiedLabel),
+                    ],
+                  ],
+                ),
+                Text(
+                  specialty,
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
+                  style: v2Type(
+                    13,
+                    17,
+                    tracking: .25,
+                    color: V2Colors.secondaryInk,
+                  ),
+                ),
+              ],
+            ),
+          ),
+          V2IconAction(
+            label: videoLabel,
+            onPressed: onVideo,
+            fill: V2Colors.paleBlue,
+            art: const V2Artwork('video', width: 23),
+          ),
+        ],
+      ),
+    ),
+  );
+}
+
+class V2DateMarker extends StatelessWidget {
+  const V2DateMarker(this.label, {super.key});
+  final String label;
+
+  @override
+  Widget build(BuildContext context) => Center(
+    child: Container(
+      width: math.max(58, 58 * MediaQuery.textScalerOf(context).scale(12) / 12),
+      constraints: const BoxConstraints(minHeight: 27),
+      padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 4),
+      alignment: Alignment.center,
+      decoration: BoxDecoration(
+        color: V2Colors.surface,
+        borderRadius: BorderRadius.circular(10),
+      ),
+      child: Text(label, style: v2Type(12, 17, color: V2Colors.strongInk)),
+    ),
+  );
+}
+
+/// Sender ownership is supplied by the caller. The same layout supports both
+/// patient and doctor views and preserves LTR timestamps inside RTL messages.
+class V2MessageBubble extends StatelessWidget {
+  const V2MessageBubble({
+    super.key,
+    required this.mine,
+    required this.content,
+    this.avatar,
+    this.avatarBackground = V2Colors.neutral,
+    this.width = 255,
+    this.padding = const EdgeInsetsDirectional.fromSTEB(11, 9, 11, 8),
+  });
+
+  final bool mine;
+  final Widget content;
+  final ImageProvider? avatar;
+  final Color avatarBackground;
+  final double width;
+  final EdgeInsetsGeometry padding;
+
+  @override
+  Widget build(BuildContext context) {
+    final sender = DecoratedBox(
+      position: DecorationPosition.foreground,
+      decoration: BoxDecoration(
+        shape: BoxShape.circle,
+        border: Border.all(color: V2Colors.surface),
+      ),
+      child: V2Avatar(
+        diameter: 30,
+        image: avatar,
+        background: avatarBackground,
+      ),
+    );
+    const normal = Radius.circular(17);
+    const tail = Radius.circular(6);
+    final bubble = Flexible(
+      child: Container(
+        width: width,
+        padding: padding,
+        decoration: BoxDecoration(
+          color: mine ? V2Colors.brand : V2Colors.surface,
+          borderRadius: BorderRadiusDirectional.only(
+            topStart: normal,
+            topEnd: normal,
+            bottomStart: mine ? normal : tail,
+            bottomEnd: mine ? tail : normal,
+          ),
+        ),
+        child: content,
+      ),
+    );
+    return Row(
+      mainAxisAlignment: mine ? MainAxisAlignment.end : MainAxisAlignment.start,
+      crossAxisAlignment: CrossAxisAlignment.end,
+      children: mine
+          ? [bubble, const SizedBox(width: 8), sender]
+          : [sender, const SizedBox(width: 8), bubble],
+    );
+  }
+}
+
+class V2MessageText extends StatelessWidget {
+  const V2MessageText(this.text, this.time, {super.key, required this.mine});
+  final String text;
+  final String time;
+  final bool mine;
+
+  @override
+  Widget build(BuildContext context) => Column(
+    crossAxisAlignment: CrossAxisAlignment.end,
+    mainAxisSize: MainAxisSize.min,
+    children: [
+      Align(
+        alignment: AlignmentDirectional.centerStart,
+        child: Text(
+          text,
+          style: v2Type(
+            14,
+            20,
+            tracking: .10000000149011612,
+            color: mine ? V2Colors.surface : V2Colors.strongInk,
+          ),
+        ),
+      ),
+      const SizedBox(height: 5),
+      V2MessageTime(time, mine: mine),
+    ],
+  );
+}
+
+class V2MessageTime extends StatelessWidget {
+  const V2MessageTime(
+    this.time, {
+    super.key,
+    required this.mine,
+    this.line = 14,
+  });
+  final String time;
+  final bool mine;
+  final double line;
+
+  @override
+  Widget build(BuildContext context) => Text(
+    time,
+    textDirection: TextDirection.ltr,
+    style: v2Type(
+      11,
+      line,
+      tracking: .10000000149011612,
+      color: mine
+          ? V2Colors.surface.withValues(alpha: .9098039269447327)
+          : V2Colors.secondaryInk,
+    ),
+  );
+}
+
+class V2VoiceMessage extends StatelessWidget {
+  const V2VoiceMessage({
+    super.key,
+    required this.mine,
+    required this.duration,
+    required this.time,
+    required this.waveform,
+    required this.playLabel,
+    required this.onPlay,
+  });
+
+  final bool mine;
+  final String duration;
+  final String time;
+  final Widget waveform;
+  final String playLabel;
+  final VoidCallback? onPlay;
+
+  @override
+  Widget build(BuildContext context) => Row(
+    crossAxisAlignment: CrossAxisAlignment.start,
+    children: [
+      V2IconAction(
+        label: playLabel,
+        onPressed: onPlay,
+        extent: 34,
+        visualSize: 34,
+        fill: mine ? V2Colors.surface : V2Colors.paleBlue,
+        art: V2Artwork(mine ? 'play_outgoing' : 'play_incoming', width: 19),
+      ),
+      const SizedBox(width: 10),
+      Expanded(
+        child: Column(
+          children: [
+            const SizedBox(height: 4),
+            Align(alignment: AlignmentDirectional.centerStart, child: waveform),
+            const SizedBox(height: 7),
+            Row(
+              mainAxisAlignment: MainAxisAlignment.spaceBetween,
+              children: [
+                Text(
+                  duration,
+                  textDirection: TextDirection.ltr,
+                  style: v2Type(
+                    12,
+                    16,
+                    weight: FontWeight.w500,
+                    tracking: -3,
+                    percent: true,
+                    color: mine ? V2Colors.surface : V2Colors.detail,
+                  ),
+                ),
+                Flexible(child: V2MessageTime(time, mine: mine, line: 15)),
+              ],
+            ),
+          ],
+        ),
+      ),
+    ],
+  );
+}
+
+class V2MessageComposer extends StatelessWidget {
+  const V2MessageComposer({
+    super.key,
+    required this.hint,
+    required this.attachLabel,
+    required this.voiceLabel,
+    required this.onAttach,
+    required this.onVoice,
+    this.controller,
+  });
+
+  final String hint;
+  final String attachLabel;
+  final String voiceLabel;
+  final VoidCallback? onAttach;
+  final VoidCallback? onVoice;
+  final TextEditingController? controller;
+
+  @override
+  Widget build(BuildContext context) => Row(
+    spacing: 8,
+    children: [
+      Expanded(
+        child: Container(
+          constraints: const BoxConstraints(minHeight: 48),
+          decoration: BoxDecoration(
+            color: V2Colors.surface,
+            borderRadius: BorderRadius.circular(V2Metrics.pill),
+            boxShadow: [
+              BoxShadow(
+                color: Colors.black.withValues(alpha: .07999999821186066),
+                blurRadius: 15,
+              ),
+            ],
+          ),
+          child: Row(
+            children: [
+              Expanded(
+                child: V2Field(
+                  controller: controller,
+                  hint: hint,
+                  semanticLabel: hint,
+                  style: v2Type(14, 19, tracking: .10000000149011612),
+                  placeholderStyle: v2Type(
+                    14,
+                    19,
+                    tracking: .10000000149011612,
+                    color: V2Colors.secondaryInk,
+                  ),
+                  padding: const EdgeInsetsDirectional.fromSTEB(15, 10, 4, 10),
+                ),
+              ),
+              V2IconAction(
+                label: attachLabel,
+                onPressed: onAttach,
+                extent: 44,
+                art: const V2Artwork('attach', width: 20),
+              ),
+            ],
+          ),
+        ),
+      ),
+      V2IconAction(
+        label: voiceLabel,
+        onPressed: onVoice,
+        fill: V2Colors.brand,
+        visualSize: 48,
+        art: const V2Artwork('voice', width: 21),
+      ),
+    ],
+  );
+}
+
+/// Presentation only. Remaining time and the label come from the existing
+/// consultation state machine when this is adopted by the application.
+class V2ConsultationCountdown extends StatelessWidget {
+  const V2ConsultationCountdown({
+    super.key,
+    required this.label,
+    required this.remaining,
+    required this.total,
+  });
+
+  final String label;
+  final Duration remaining;
+  final Duration total;
+
+  @override
+  Widget build(BuildContext context) {
+    final seconds = math.max(0, remaining.inSeconds);
+    final stamp =
+        '${(seconds ~/ 60).toString().padLeft(2, '0')}:${(seconds % 60).toString().padLeft(2, '0')}';
+    final fraction =
+        (remaining.inMilliseconds / math.max(1, total.inMilliseconds)).clamp(
+          0.0,
+          1.0,
+        );
+    return Column(
+      mainAxisSize: MainAxisSize.min,
+      children: [
+        SizedBox.square(
+          dimension: 156,
+          child: Stack(
+            alignment: Alignment.center,
+            children: [
+              if (fraction == 1)
+                const V2Artwork('waiting_track', width: 156)
+              else
+                Positioned.fill(
+                  child: CustomPaint(painter: _CountdownRing(fraction)),
+                ),
+              Padding(
+                padding: const EdgeInsets.symmetric(horizontal: 12),
+                child: FittedBox(
+                  fit: BoxFit.scaleDown,
+                  child: Text(
+                    stamp,
+                    textDirection: TextDirection.ltr,
+                    style: v2Type(
+                      38,
+                      46,
+                      weight: FontWeight.w500,
+                      tracking: -4,
+                      percent: true,
+                      color: V2Colors.strongInk,
+                    ),
+                  ),
+                ),
+              ),
+            ],
+          ),
+        ),
+        const SizedBox(height: 15),
+        Text(
+          label,
+          textAlign: TextAlign.center,
+          style: v2Type(
+            20,
+            27,
+            weight: FontWeight.w500,
+            tracking: -4,
+            percent: true,
+          ),
+        ),
+      ],
+    );
+  }
+}
+
+class _CountdownRing extends CustomPainter {
+  const _CountdownRing(this.fraction);
+  final double fraction;
+
+  @override
+  void paint(Canvas canvas, Size size) {
+    final circle = Rect.fromCircle(
+      center: size.center(Offset.zero),
+      radius: 71,
+    );
+    final stroke = Paint()
+      ..style = PaintingStyle.stroke
+      ..strokeWidth = 5
+      ..strokeCap = StrokeCap.round;
+    canvas.drawOval(circle, stroke..color = const Color(0xffb2d1ef));
+    if (fraction > 0) {
+      canvas.drawArc(
+        circle,
+        -math.pi / 2,
+        math.pi * 2 * fraction,
+        false,
+        stroke..color = V2Colors.brand,
+      );
+    }
+  }
+
+  @override
+  bool shouldRepaint(_CountdownRing oldDelegate) =>
+      fraction != oldDelegate.fraction;
+}

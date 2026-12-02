@@ -1,0 +1,24 @@
+# Darman V2 Flutter instructions
+
+## Workspace and approvals
+
+- Work in `C:\Users\HP\Documents\Codex\DarmanPlus-V2` on `codex/darman-v2-implementation`. Stage A and the initial Stage B check use baseline `157de4a3f1d44bd39dabb717fbc33c163f05d174`. Verify the worktree before editing.
+- Keep implementation and checkpoints local. Remote pushes, merges, deployments, production data access, migrations and storage operations require explicit approval. Preserve the separate uncommitted work in the original checkout.
+- Stage B covers the design foundation and isolated representative validation. Full screen and workflow integration is Stage C and requires review of Stage B. Record results and open gaps under `C:\Users\HP\Documents\Codex\Darman-V2-Audit\Stage-B`.
+
+## Design source
+
+- Use the current **Darman** Figma file `Bf02FsLD6lQdHIzhCCEZw2`, page `1688:177`, and its visible approved layers. The Stage A comparison baseline is SHA-256 `81dab3de07fff45202d58263913a2cc5f4625d3c7532128196d7087f13cb6fdc`. The user explicitly confirmed the audited local snapshot on 2 December 2026 after its matching desktop export. Use its measured properties and report gaps individually. Reverify any later source revision before using it. Keep Figma read-only.
+- Use `01-Design-System.md`, `02-Design-Tokens.json`, `03-Component-Inventory.md`, `04-Screen-Mapping.csv`, `06-Asset-Inventory.md`, `09-Open-Decisions.md` and `Evidence/` in the external audit directory. Retain raw Figma values for color, opacity, effects, geometry and type. Check paths and visible layers. Use exact authorized font and icon variants and original custom vectors.
+- Match approved patient views and preserve real behavior and meaningful states. Adapt authenticated doctor routes using the same verified components, preserving workflows, approval, availability, appointments, follow-ups and communications. Keep original assets and data for legacy doctor intros while retiring only the old intro UI and requirements at the appropriate stage.
+- Preserve baseline route and data boundaries. Wallet screens, theme, typography, icons, dialogs, sheets, entry guards, authentication, return paths and payment logic remain legacy. Scope V2 styling and directional settings to participating routes. Consultation price and wallet summaries display existing values. The receipt assertion discrepancy belongs to baseline.
+- Medicines consists of the approved tab and visual announcement. The announcement must have no waitlist or notification promise, actionable interest control, backend or commerce. In portrait frame `1698:1536`, prefer later visible shared pill `1709:743` at its authored position, dimensions and clipping. Keep separate avatar and row actions with existing consultation guards.
+- Search uses independently resettable specialty and language single selections combined with the normalized query. Use verified specialty aliases. Store supported doctor spoken languages independently of app locale and accept multiple choices. Use English, Urdu and Balochi as the initial administrative backfill for applicable legacy doctor accounts lacking explicit choices. Preserve explicit choices and verification. Doctor languages do not change booking/message schemas. Language implementation and its compatible local migration follow their approved batch; production execution requires separate approval.
+- Use the existing 30-minute pending cancellation rule and avoid introducing acceptance expiry. Where needed, use neutral waiting copy such as “Wait for the doctor to accept your request.”
+
+## Implementation and verification
+
+- Preserve existing ScreenUtil and legacy route behavior. Use responsive Flutter constraints and direction-aware layout. Verify exact rendering at 393 × 852 and layouts at 320, 360, 412, 480 dp and a larger or split-screen width, with font scaling, insets, keyboard, clipping, scrolling and usable hit targets.
+- Scope the locale foundation to English, Persian and Urdu. Check Vazirmatn and mixed-direction shaping, with narrow LTR handling for phone numbers, OTP and appropriate numeric data. Keep Balochi in spoken-language capabilities.
+- Build isolated synthetic renders for discovery, search, portrait, auth sheet, chat and splash. Compare each against the matching Figma frame with captures and overlays, and record exact discrepancies. Use original doodle and splash vectors. Splash preparation preserves auth and role routing. Exercise protected wallet behavior and existing functional tests. Report actual Android rendering separately from widget or desktop rendering.
+- Keep test environments isolated from production. Document baseline findings separately, including the known 20% versus 25% receipt test. Save visual QA evidence outside application assets. Create a local checkpoint after verification.

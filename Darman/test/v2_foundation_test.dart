@@ -1,0 +1,337 @@
+import 'dart:io';
+import 'dart:ui' as ui;
+
+import 'package:darmaan/design_v2/auth.dart';
+import 'package:darmaan/design_v2/chat.dart';
+import 'package:darmaan/design_v2/discovery.dart';
+import 'package:darmaan/design_v2/foundation.dart';
+import 'package:darmaan/design_v2/localization.dart';
+import 'package:darmaan/design_v2/splash.dart';
+import 'package:flutter/material.dart';
+import 'package:flutter/rendering.dart';
+import 'package:flutter/services.dart';
+import 'package:flutter_test/flutter_test.dart';
+import 'package:shared_preferences/shared_preferences.dart';
+
+import '../tool/v2/preview_main.dart';
+
+final _monitor = MemoryImage(
+  File('tool/v2/fixtures/monitor.png').readAsBytesSync(),
+);
+const _capturePath = String.fromEnvironment('STAGE_B_QA_DIR');
+const _screens = [
+  StageBSurface.discovery,
+  StageBSurface.search,
+  StageBSurface.portrait,
+  StageBSurface.auth,
+  StageBSurface.chat,
+  StageBSurface.splashStart,
+  StageBSurface.splashMid,
+  StageBSurface.splashEnd,
+];
+
+void _viewport(
+  WidgetTester tester,
+  Size size, {
+  double dpr = 1,
+  double textScale = 1,
+  double keyboard = 0,
+}) {
+  tester.view.devicePixelRatio = dpr;
+  tester.view.physicalSize = size * dpr;
+  tester.view.padding = FakeViewPadding(
+    top: 53 * dpr,
+    bottom: keyboard == 0 ? 32 * dpr : 0,
+  );
+  tester.view.viewPadding = FakeViewPadding(top: 53 * dpr, bottom: 32 * dpr);
+  tester.view.viewInsets = FakeViewPadding(bottom: keyboard * dpr);
+  tester.platformDispatcher.textScaleFactorTestValue = textScale;
+}
+
+void main() {
+  TestWidgetsFlutterBinding.ensureInitialized();
+  setUpAll(() async {
+    for (final (family, filename) in [
+      ('V2 Outfit', 'Outfit'),
+      ('V2 Vazirmatn', 'Vazirmatn'),
+    ]) {
+      final loader = FontLoader(family)
+        ..addFont(rootBundle.load('assets/v2/fonts/$filename.ttf'));
+      await loader.load();
+    }
+  });
+
+  testWidgets('reference viewport paints all approved preview surfaces', (
+    tester,
+  ) async {
+    _viewport(tester, const Size(393, 852));
+    addTearDown(tester.view.reset);
+    addTearDown(tester.platformDispatcher.clearTextScaleFactorTestValue);
+    for (final surface in _screens) {
+      final key = GlobalKey();
+      await tester.pumpWidget(
+        RepaintBoundary(
+          key: key,
+          child: StageBPreviewApp(
+            key: ValueKey(surface),
+            initialSurface: surface,
+            monitorFixture: _monitor,
+          ),
+        ),
+      );
+      await tester.pumpAndSettle();
+      expect(tester.takeException(), isNull, reason: surface.name);
+      if (surface == StageBSurface.discovery) {
+        expect(
+          tester.getTopLeft(find.byType(V2DiscoveryHeader)),
+          const Offset(24, 68),
+        );
+        expect(find.byType(V2DoctorTile), findsNWidgets(2));
+      }
+      if (surface == StageBSurface.portrait) {
+        expect(
+          tester.getSize(find.byType(V2PortraitPreview)),
+          const Size(258, 322),
+        );
+        expect(tester.getTopLeft(find.byType(V2PortraitPreview)).dy, 200);
+      }
+      if (surface == StageBSurface.auth) {
+        expect(tester.getTopLeft(find.byType(V2AuthSheet)).dy, closeTo(464, 1));
+      }
+      if (surface == StageBSurface.chat) {
+        expect(tester.getTopLeft(find.byType(V2ChatWallpaper)).dy, 130);
+        expect(find.byType(V2MessageBubble), findsNWidgets(6));
+      }
+      if (_capturePath.isNotEmpty) {
+        if (surface == StageBSurface.chat) {
+          await tester.runAsync(
+            () => precacheImage(
+              _monitor,
+              tester.element(find.byType(V2ChatWallpaper)),
+            ),
+          );
+        }
+        await tester.pumpAndSettle();
+        await tester.runAsync(() async {
+          final boundary =
+              key.currentContext!.findRenderObject()! as RenderRepaintBoundary;
+          final image = await boundary.toImage(pixelRatio: 2);
+          try {
+            final png = (await image.toByteData(
+              format: ui.ImageByteFormat.png,
+            ))!;
+            await Directory(_capturePath).create(recursive: true);
+            await File(
+              '$_capturePath/${surface.name}.png',
+            ).writeAsBytes(png.buffer.asUint8List());
+          } finally {
+            image.dispose();
+          }
+        });
+      }
+    }
+  });
+
+  testWidgets('six widths with density, scaling, RTL and keyboard insets', (
+    tester,
+  ) async {
+    addTearDown(tester.view.reset);
+    addTearDown(tester.platformDispatcher.clearTextScaleFactorTestValue);
+    for (final (width, height, dpr) in [
+      (320.0, 640.0, 1.0),
+      (360.0, 802.0, 2.0),
+      (393.0, 852.0, 2.75),
+      (412.0, 915.0, 3.0),
+      (480.0, 914.0, 2.0),
+      (640.0, 520.0, 1.5),
+    ]) {
+      for (final locale in v2Locales) {
+        for (final surface in [
+          StageBSurface.discovery,
+          StageBSurface.search,
+          StageBSurface.portrait,
+          StageBSurface.auth,
+          StageBSurface.chat,
+        ]) {
+          final key = ValueKey((width, locale, surface));
+          _viewport(
+            tester,
+            Size(width, height),
+            dpr: dpr,
+            textScale: locale.languageCode == 'en' ? 1 : 1.5,
+            keyboard:
+                surface == StageBSurface.auth || surface == StageBSurface.search
+                ? 230
+                : 0,
+          );
+          await tester.pumpWidget(
+            StageBPreviewApp(
+              key: key,
+              initialSurface: surface,
+              monitorFixture: _monitor,
+              locale: locale,
+            ),
+          );
+          await tester.pumpAndSettle();
+          expect(tester.takeException(), isNull, reason: '$key');
+          final scaffold = tester.element(find.byType(Scaffold));
+          expect(
+            Directionality.of(scaffold),
+            locale.languageCode == 'en' ? TextDirection.ltr : TextDirection.rtl,
+          );
+          if (surface == StageBSurface.auth) {
+            final field = tester.widget<TextField>(find.byType(TextField));
+            expect(field.textDirection, TextDirection.ltr);
+            await tester.ensureVisible(find.byType(V2PrimaryButton));
+            expect(tester.takeException(), isNull, reason: '$key sheet scroll');
+          }
+        }
+      }
+    }
+  });
+
+  testWidgets('confirmation sheet scrolls and dispatches its own actions', (
+    tester,
+  ) async {
+    _viewport(
+      tester,
+      const Size(320, 480),
+      dpr: 2,
+      textScale: 1.5,
+      keyboard: 180,
+    );
+    addTearDown(tester.view.reset);
+    addTearDown(tester.platformDispatcher.clearTextScaleFactorTestValue);
+    var canceled = 0;
+    var confirmed = 0;
+    await tester.pumpWidget(
+      MaterialApp(
+        home: Scaffold(
+          body: V2Surface(
+            child: Directionality(
+              textDirection: TextDirection.rtl,
+              child: V2ConfirmationSheet(
+                title: 'تأیید عملیات',
+                description: 'آیا مطمئن هستید که می‌خواهید ادامه دهید؟',
+                cancelLabel: 'انصراف',
+                confirmLabel: 'تأیید عملیات',
+                onCancel: () => canceled++,
+                onConfirm: () => confirmed++,
+                icon: const V2Artwork('auth_close', width: 20),
+              ),
+            ),
+          ),
+        ),
+      ),
+    );
+    await tester.pumpAndSettle();
+    final buttons = find.byType(V2PrimaryButton);
+    await tester.ensureVisible(buttons.first);
+    await tester.tap(buttons.first);
+    await tester.tap(buttons.last);
+    expect(canceled, 1);
+    expect(confirmed, 1);
+    expect(tester.takeException(), isNull);
+  });
+
+  testWidgets('search combines and independently clears synthetic filters', (
+    tester,
+  ) async {
+    _viewport(tester, const Size(393, 852));
+    addTearDown(tester.view.reset);
+    await tester.pumpWidget(
+      const StageBPreviewApp(initialSurface: StageBSurface.search),
+    );
+    await tester.pumpAndSettle();
+    await tester.enterText(find.byType(TextField), 'Cardio');
+    await tester.pumpAndSettle();
+    expect(find.byType(V2DoctorTile), findsOneWidget);
+    await tester.tap(find.byKey(const ValueKey('fa')));
+    await tester.pumpAndSettle();
+    expect(find.byType(V2DoctorTile), findsOneWidget);
+    await tester.tap(find.byKey(const ValueKey('skin')));
+    await tester.pumpAndSettle();
+    expect(find.byType(V2DoctorTile), findsNothing);
+    await tester.tap(find.byKey(const ValueKey('skin')));
+    await tester.pumpAndSettle();
+    expect(find.byType(V2DoctorTile), findsOneWidget);
+    await tester.tap(find.byKey(const ValueKey('all')));
+    await tester.pumpAndSettle();
+    expect(find.byType(V2DoctorTile), findsOneWidget);
+  });
+
+  testWidgets('V2 styling stays inside the participating subtree', (
+    tester,
+  ) async {
+    const legacy = Color(0xff663399);
+    const legacyKey = ValueKey('legacy-wallet-theme');
+    const v2Key = ValueKey('v2-theme');
+    await tester.pumpWidget(
+      MaterialApp(
+        theme: ThemeData(colorScheme: const ColorScheme.light(primary: legacy)),
+        home: const Column(
+          children: [
+            Text('Legacy wallet', key: legacyKey),
+            V2Surface(child: Text('V2', key: v2Key)),
+          ],
+        ),
+      ),
+    );
+    expect(
+      Theme.of(tester.element(find.byKey(legacyKey))).colorScheme.primary,
+      legacy,
+    );
+    expect(
+      Theme.of(tester.element(find.byKey(v2Key))).colorScheme.primary,
+      V2Colors.brand,
+    );
+    expect(
+      V2Colors.portraitPaintOpacity * V2Colors.portraitLayerOpacity,
+      closeTo(.32, .000001),
+    );
+  });
+
+  testWidgets('splash observes timing and reveals caller content', (
+    tester,
+  ) async {
+    _viewport(tester, const Size(393, 852));
+    addTearDown(tester.view.reset);
+    await tester.pumpWidget(
+      const StageBPreviewApp(initialSurface: StageBSurface.splash),
+    );
+    final frame = find.byType(V2SplashFrame);
+    await tester.pump(const Duration(milliseconds: 209));
+    expect(tester.widget<V2SplashFrame>(frame).progress, 0);
+    await tester.pump(const Duration(milliseconds: 1));
+    expect(tester.widget<V2SplashFrame>(frame).progress, 0);
+    await tester.pump(const Duration(milliseconds: 445));
+    expect(
+      tester.widget<V2SplashFrame>(frame).progress,
+      V2SplashReveal.easing.transform(.5),
+    );
+    await tester.pump(const Duration(milliseconds: 445));
+    expect(tester.widget<V2SplashFrame>(frame).progress, 1);
+    expect(find.byType(V2DiscoveryHeader), findsOneWidget);
+    expect(find.byType(CustomPaint), findsWidgets);
+    expect(tester.takeException(), isNull);
+    expect(V2SplashReveal.delay.inMilliseconds, 210);
+    expect(V2SplashReveal.reveal.inMilliseconds, 890);
+  });
+
+  test(
+    'application locale preference defaults, persists and limits supported codes',
+    () async {
+      SharedPreferences.setMockInitialValues({});
+      final storage = await SharedPreferences.getInstance();
+      final pref = V2LocalePreference(storage);
+      expect(pref.value, const Locale('en'));
+      expect(await pref.select(const Locale('fa')), isTrue);
+      expect(V2LocalePreference(storage).value, const Locale('fa'));
+      expect(await pref.select(const Locale('ur')), isTrue);
+      expect(V2LocalePreference(storage).value, const Locale('ur'));
+      expect(await pref.select(const Locale('bal')), isTrue);
+      expect(pref.value, const Locale('en'));
+      pref.dispose();
+    },
+  );
+}
