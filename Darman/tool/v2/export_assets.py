@@ -23,6 +23,8 @@ GLYPHS = {
     'country_expand': '1845:10920', 'guest_profile': '1845:10897',
     'chat_back': '1716:1125', 'video': '1716:1135',
     'attach': '1793:7976', 'voice': '1793:7979', 'file': '1736:2611',
+    'attachment_camera': '1750:6852',
+    'attachment_gallery': '1750:6857', 'attachment_document': '1750:6862',
     'play_outgoing': '1730:2180', 'play_incoming': '1730:2222',
     'waiting_track': '1793:7453',
     'store_mark': '1867:3772',

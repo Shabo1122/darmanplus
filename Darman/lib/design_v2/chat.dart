@@ -4,6 +4,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter_svg/flutter_svg.dart';
 
 import 'foundation.dart';
+import 'localization.dart';
 
 enum V2WallpaperState {
   draft('draft'),
@@ -21,6 +22,87 @@ enum V2WallpaperState {
     request || waitingFull || waitingPartial => 690,
     _ => 722,
   };
+}
+
+class V2AttachmentSheet extends StatelessWidget {
+  const V2AttachmentSheet({
+    super.key,
+    required this.onCamera,
+    required this.onGallery,
+    required this.onDocument,
+  });
+
+  final VoidCallback onCamera;
+  final VoidCallback onGallery;
+  final VoidCallback onDocument;
+
+  @override
+  Widget build(BuildContext context) {
+    final strings = V2Strings.of(context);
+    return Material(
+      color: V2Colors.surface,
+      borderRadius: const BorderRadius.vertical(top: Radius.circular(28)),
+      child: SafeArea(
+        top: false,
+        child: Padding(
+          padding: const EdgeInsets.all(24),
+          child: Row(
+            spacing: 9,
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              for (final (label, action) in [
+                ('camera', onCamera),
+                ('gallery', onGallery),
+                ('document', onDocument),
+              ])
+                Expanded(
+                  child: V2Tap(
+                    label: strings[label],
+                    onTap: action,
+                    child: Padding(
+                      padding: const EdgeInsets.fromLTRB(4, 4, 4, 3),
+                      child: Column(
+                        mainAxisSize: MainAxisSize.min,
+                        children: [
+                          DecoratedBox(
+                            decoration: const BoxDecoration(
+                              color: V2Colors.neutral,
+                              shape: BoxShape.circle,
+                            ),
+                            child: SizedBox.square(
+                              dimension: 44,
+                              child: Center(
+                                child: V2Artwork(
+                                  'attachment_$label',
+                                  width: 23,
+                                ),
+                              ),
+                            ),
+                          ),
+                          const SizedBox(height: 6),
+                          Text(
+                            strings[label],
+                            textAlign: TextAlign.center,
+                            style: v2Type(
+                              14,
+                              19,
+                              weight: FontWeight.w500,
+                              tracking: -3,
+                              percent: true,
+                              color: V2Colors.strongInk,
+                            ),
+                          ),
+                        ],
+                      ),
+                    ),
+                  ),
+                ),
+            ],
+          ),
+        ),
+      ),
+    );
+  }
 }
 
 /// Keeps the native artwork size on smaller widths. Wider viewports scale
@@ -90,6 +172,7 @@ class V2ChatHeader extends StatelessWidget {
     required this.onVideo,
     this.verified = true,
     this.avatar,
+    this.avatarFallback,
     this.onPeerTap,
     this.showVideo = true,
     this.online = false,
@@ -106,6 +189,7 @@ class V2ChatHeader extends StatelessWidget {
   final VoidCallback? onVideo;
   final bool verified;
   final ImageProvider? avatar;
+  final Widget? avatarFallback;
   final VoidCallback? onPeerTap;
   final bool showVideo;
   final bool online;
@@ -127,7 +211,12 @@ class V2ChatHeader extends StatelessWidget {
           const SizedBox(width: 2),
           V2Tap(
             onTap: onPeerTap,
-            child: V2Avatar(diameter: 44, image: avatar, available: online),
+            child: V2Avatar(
+              diameter: 44,
+              image: avatar,
+              available: online,
+              fallback: avatarFallback,
+            ),
           ),
           const SizedBox(width: 10),
           Expanded(
@@ -222,6 +311,7 @@ class V2MessageBubble extends StatelessWidget {
     required this.mine,
     required this.content,
     this.avatar,
+    this.avatarFallback,
     this.avatarBackground = V2Colors.neutral,
     this.width = 255,
     this.padding = const EdgeInsetsDirectional.fromSTEB(11, 9, 11, 8),
@@ -230,6 +320,7 @@ class V2MessageBubble extends StatelessWidget {
   final bool mine;
   final Widget content;
   final ImageProvider? avatar;
+  final Widget? avatarFallback;
   final Color avatarBackground;
   final double width;
   final EdgeInsetsGeometry padding;
@@ -246,6 +337,7 @@ class V2MessageBubble extends StatelessWidget {
         diameter: 30,
         image: avatar,
         background: avatarBackground,
+        fallback: avatarFallback,
       ),
     );
     const normal = Radius.circular(17);

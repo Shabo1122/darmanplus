@@ -95,6 +95,7 @@ class _ChatRoomScreenState extends State<ChatRoomScreen>
   bool _peerRecording = false;
   bool _peerOnline = false;
   String? _currentAvatarUrl;
+  bool _attachmentsOpen = false;
 
   final List<ChatMessageModel> _messages = [];
   final Map<String, GlobalKey> _messageKeys = {};
@@ -1105,30 +1106,33 @@ class _ChatRoomScreenState extends State<ChatRoomScreen>
   // ATTACHMENTS
   // ===========================================================================
 
-  void _showAttachments() {
-    if (!_canComposeMessages ||
+  Future<void> _showAttachments() async {
+    if (_attachmentsOpen ||
+        !_canComposeMessages ||
         _preSessionLimitReached ||
         _upcomingFollowUpLimitReached ||
         _postConsultationLimitReached) {
       return;
     }
 
-    showModalBottomSheet<void>(
-      context: context,
-      backgroundColor: Colors.transparent,
-      useSafeArea: true,
-      builder: (_) {
-        return _AttachmentSheet(
-          onCamera: () {
-            _pickImage(ImageSource.camera);
-          },
-          onGallery: () {
-            _pickImage(ImageSource.gallery);
-          },
-          onDocument: _pickDocument,
-        );
-      },
-    );
+    setState(() => _attachmentsOpen = true);
+    try {
+      await showModalBottomSheet<void>(
+        context: context,
+        backgroundColor: Colors.transparent,
+        barrierColor: Colors.transparent,
+        useSafeArea: true,
+        builder: (_) => V2Localized(
+          child: V2AttachmentSheet(
+            onCamera: () => _pickImage(ImageSource.camera),
+            onGallery: () => _pickImage(ImageSource.gallery),
+            onDocument: _pickDocument,
+          ),
+        ),
+      );
+    } finally {
+      if (mounted) setState(() => _attachmentsOpen = false);
+    }
   }
 
   // ===========================================================================
@@ -2468,7 +2472,7 @@ class _ChatRoomScreenState extends State<ChatRoomScreen>
       final url = await _repository.getCurrentUserAvatar();
       if (mounted) setState(() => _currentAvatarUrl = url);
     } catch (_) {
-      // The shared neutral avatar remains available offline.
+      // The existing profile icon remains available offline.
     }
   }
 
@@ -2480,6 +2484,7 @@ class _ChatRoomScreenState extends State<ChatRoomScreen>
   }
 
   V2WallpaperState get _wallpaper {
+    if (_attachmentsOpen) return V2WallpaperState.attachments;
     if (_session?.bookingStatus == 'pending')
       return V2WallpaperState.waitingFull;
     if (_messages.isNotEmpty) return V2WallpaperState.conversation;
@@ -2781,6 +2786,7 @@ class _ChatRoomScreenState extends State<ChatRoomScreen>
               verified: widget.peerVerified,
               online: _isDoctor ? _peerOnline : inProgress,
               avatar: _avatar(widget.peerAvatarUrl),
+              avatarFallback: _chatAvatarFallback,
               onPeerTap: widget.onPeerTap,
               onBack: () => Navigator.of(context).pop(),
               showVideo: canCall,
@@ -2952,6 +2958,12 @@ class _SystemMessage extends StatelessWidget {
 // =============================================================================
 // WHATSAPP-LIKE MESSAGE BUBBLE
 // =============================================================================
+const _chatAvatarFallback = AppIcon(
+  Icons.person_rounded,
+  size: 23,
+  color: AppColors.brand,
+);
+
 class _MessageBubble extends StatelessWidget {
   const _MessageBubble({
     required this.message,
@@ -3012,6 +3024,7 @@ class _MessageBubble extends StatelessWidget {
           child: V2MessageBubble(
             mine: mine,
             avatar: avatar,
+            avatarFallback: _chatAvatarFallback,
             width: _isImage
                 ? 232
                 : _isVoice
@@ -4865,152 +4878,6 @@ class _VoiceRecordingPanelState extends State<_VoiceRecordingPanel> {
 
           const SizedBox(height: 4),
         ],
-      ),
-    );
-  }
-}
-
-class _AttachmentSheet extends StatelessWidget {
-  const _AttachmentSheet({
-    required this.onCamera,
-    required this.onGallery,
-    required this.onDocument,
-  });
-
-  final VoidCallback onCamera;
-  final VoidCallback onGallery;
-  final VoidCallback onDocument;
-
-  @override
-  Widget build(BuildContext context) {
-    return Container(
-      decoration: const BoxDecoration(
-        color: Colors.white,
-        borderRadius: BorderRadius.vertical(top: Radius.circular(24)),
-      ),
-      padding: const EdgeInsets.fromLTRB(18, 10, 18, 24),
-      child: Column(
-        mainAxisSize: MainAxisSize.min,
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: [
-          Center(
-            child: Container(
-              width: 36,
-              height: 4,
-              decoration: BoxDecoration(
-                color: const Color(0xFFD7DADF),
-                borderRadius: BorderRadius.circular(20),
-              ),
-            ),
-          ),
-
-          const SizedBox(height: 18),
-
-          Text(
-            'Share in chat',
-            style: GoogleFonts.outfit(
-              fontSize: 16,
-              fontWeight: FontWeight.w500,
-              color: AppColors.textPrimary,
-            ),
-          ),
-
-          const SizedBox(height: 4),
-
-          Text(
-            'Choose what you would like to send',
-            style: GoogleFonts.outfit(
-              fontSize: 11.5,
-              color: AppColors.textSecondary,
-            ),
-          ),
-
-          const SizedBox(height: 18),
-
-          Row(
-            children: [
-              Expanded(
-                child: _AttachmentChoice(
-                  icon: Icons.photo_camera_outlined,
-                  label: 'Camera',
-                  onTap: onCamera,
-                ),
-              ),
-
-              const SizedBox(width: 10),
-
-              Expanded(
-                child: _AttachmentChoice(
-                  icon: Icons.photo_library_outlined,
-                  label: 'Gallery',
-                  onTap: onGallery,
-                ),
-              ),
-
-              const SizedBox(width: 10),
-
-              Expanded(
-                child: _AttachmentChoice(
-                  icon: Icons.description_outlined,
-                  label: 'Document',
-                  onTap: onDocument,
-                ),
-              ),
-            ],
-          ),
-        ],
-      ),
-    );
-  }
-}
-
-class _AttachmentChoice extends StatelessWidget {
-  const _AttachmentChoice({
-    required this.icon,
-    required this.label,
-    required this.onTap,
-  });
-
-  final IconData icon;
-  final String label;
-  final VoidCallback onTap;
-
-  @override
-  Widget build(BuildContext context) {
-    return Material(
-      color: const Color(0xFFF6F7F9),
-      borderRadius: BorderRadius.circular(16),
-      child: InkWell(
-        onTap: onTap,
-        borderRadius: BorderRadius.circular(16),
-        child: Padding(
-          padding: const EdgeInsets.symmetric(vertical: 16, horizontal: 8),
-          child: Column(
-            mainAxisSize: MainAxisSize.min,
-            children: [
-              Container(
-                width: 42,
-                height: 42,
-                decoration: BoxDecoration(
-                  color: AppColors.brand.withValues(alpha: 0.08),
-                  shape: BoxShape.circle,
-                ),
-                child: AppIcon(icon, size: 20, color: AppColors.brand),
-              ),
-
-              const SizedBox(height: 9),
-
-              Text(
-                label,
-                style: GoogleFonts.outfit(
-                  fontSize: 11.5,
-                  fontWeight: FontWeight.w500,
-                  color: AppColors.textPrimary,
-                ),
-              ),
-            ],
-          ),
-        ),
       ),
     );
   }

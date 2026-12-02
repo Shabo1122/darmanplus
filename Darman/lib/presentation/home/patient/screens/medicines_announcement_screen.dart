@@ -15,47 +15,61 @@ class MedicinesAnnouncementScreen extends StatelessWidget {
     return Column(
       children: [
         Padding(
-          padding: const EdgeInsetsDirectional.fromSTEB(16, 10, 16, 24),
-          child: Row(
-            spacing: 6,
-            children: [
-              V2IconAction(
-                label: strings['back'],
-                onPressed: onBack,
-                extent: 44,
-                art: const V2Artwork('chat_back', width: 21, directional: true),
-              ),
-              const V2Artwork('store_mark', width: 44),
-              Expanded(
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [
-                    Text(
-                      strings['store'],
-                      style: v2Type(
-                        16,
-                        21,
-                        weight: FontWeight.w500,
-                        tracking: -3,
-                        percent: true,
-                        color: V2Colors.strongInk,
-                      ),
-                    ),
-                    const SizedBox(height: 1),
-                    Text(
-                      strings['delivery'],
-                      style: v2Type(
-                        13,
-                        17,
-                        tracking: -1,
-                        percent: true,
-                        color: V2Colors.ink.withValues(alpha: .69),
-                      ),
-                    ),
-                  ],
+          padding: const EdgeInsetsDirectional.fromSTEB(16, 10, 16, 15),
+          child: ConstrainedBox(
+            constraints: const BoxConstraints(minHeight: 52),
+            child: Row(
+              spacing: 6,
+              children: [
+                V2IconAction(
+                  label: strings['back'],
+                  onPressed: onBack,
+                  extent: 44,
+                  art: const V2Artwork(
+                    'chat_back',
+                    width: 21,
+                    directional: true,
+                  ),
                 ),
-              ),
-            ],
+                const V2Artwork('store_mark', width: 44),
+                Expanded(
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      Wrap(
+                        spacing: 6,
+                        crossAxisAlignment: WrapCrossAlignment.center,
+                        children: [
+                          Text(
+                            strings['store'],
+                            style: v2Type(
+                              16,
+                              21,
+                              weight: FontWeight.w500,
+                              tracking: -3,
+                              percent: true,
+                              color: V2Colors.strongInk,
+                            ),
+                          ),
+                            V2VerificationBadge(label: strings['verifiedBy']),
+                        ],
+                      ),
+                      const SizedBox(height: 1),
+                      Text(
+                        strings['delivery'],
+                        style: v2Type(
+                          13,
+                          17,
+                          tracking: -1,
+                          percent: true,
+                          color: V2Colors.ink.withValues(alpha: .69),
+                        ),
+                      ),
+                    ],
+                  ),
+                ),
+              ],
+            ),
           ),
         ),
         Expanded(
@@ -95,40 +109,7 @@ class MedicinesAnnouncementScreen extends StatelessWidget {
                               ),
                             ),
                             const SizedBox(height: 8),
-                            ClipRRect(
-                              borderRadius: BorderRadius.circular(15),
-                              child: Row(
-                                crossAxisAlignment: CrossAxisAlignment.start,
-                                children: [
-                                  for (final category in [
-                                    'medicines',
-                                    'cosmetics',
-                                  ])
-                                    Expanded(
-                                      child: Column(
-                                        children: [
-                                          Image.asset(
-                                            'assets/v2/store/$category.png',
-                                            excludeFromSemantics: true,
-                                            fit: BoxFit.contain,
-                                          ),
-                                          const SizedBox(height: 6),
-                                          Text(
-                                            strings[category],
-                                            textAlign: TextAlign.center,
-                                            style: v2Type(
-                                              15,
-                                              20,
-                                              weight: FontWeight.w500,
-                                              color: V2Colors.strongInk,
-                                            ),
-                                          ),
-                                        ],
-                                      ),
-                                    ),
-                                ],
-                              ),
-                            ),
+                            _productShelf(strings),
                           ],
                         ),
                       ),
@@ -142,4 +123,60 @@ class MedicinesAnnouncementScreen extends StatelessWidget {
       ],
     );
   }
+
+  Widget _productShelf(V2Strings strings) => DecoratedBox(
+    position: DecorationPosition.foreground,
+    decoration: BoxDecoration(
+      borderRadius: BorderRadius.circular(15),
+      border: Border.all(color: V2Colors.ink.withValues(alpha: .09)),
+    ),
+    child: Stack(
+      children: [
+        Padding(
+          padding: const EdgeInsets.only(top: 2, bottom: 12),
+          child: Row(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              for (final category in const ['medicines', 'cosmetics'])
+                Expanded(
+                  child: Column(
+                    children: [
+                      Image.asset(
+                        'assets/v2/store/$category.png',
+                        excludeFromSemantics: true,
+                        fit: BoxFit.contain,
+                      ),
+                      const SizedBox(height: 6),
+                      Text(
+                        strings[category],
+                        textAlign: TextAlign.center,
+                        style: v2Type(
+                          15,
+                          20,
+                          weight: FontWeight.w500,
+                          tracking: -3,
+                          percent: true,
+                          color: V2Colors.strongInk,
+                        ),
+                      ),
+                    ],
+                  ),
+                ),
+            ],
+          ),
+        ),
+        Positioned.fill(
+          top: 24,
+          bottom: 18,
+          child: Center(
+            child: SizedBox(
+              width: 1,
+              height: double.infinity,
+              child: ColoredBox(color: V2Colors.ink.withValues(alpha: .075)),
+            ),
+          ),
+        ),
+      ],
+    ),
+  );
 }

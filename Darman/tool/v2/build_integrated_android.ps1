@@ -19,6 +19,17 @@ if (!(Test-Path -LiteralPath $build) -or
 if (Test-Path -LiteralPath (Join-Path $stage 'android/app/google-services.json')) {
     throw 'The development host must have no Firebase project configuration.'
 }
+$gradle = [IO.File]::ReadAllText($build)
+if (!$gradle.Contains('isCoreLibraryDesugaringEnabled = true')) {
+    $gradle = $gradle.Replace('    compileOptions {', "    compileOptions {`n        isCoreLibraryDesugaringEnabled = true")
+    $gradle += @'
+
+dependencies {
+    coreLibraryDesugaring("com.android.tools:desugar_jdk_libs:2.1.4")
+}
+'@
+    [IO.File]::WriteAllText($build, $gradle)
+}
 
 $files = @('assets','lib')
 foreach ($directory in $files) {
@@ -60,15 +71,30 @@ $manifest = $manifest.Replace('xmlns:android="http://schemas.android.com/apk/res
 if (!$manifest.Contains('android:allowBackup="false"')) {
     $manifest = $manifest.Replace('<application', '<application android:allowBackup="false" android:usesCleartextTraffic="false"')
 }
-$removed = @(
+$platformPermissions = @(
     'INTERNET','CAMERA','RECORD_AUDIO','READ_EXTERNAL_STORAGE','WRITE_EXTERNAL_STORAGE',
     'READ_MEDIA_IMAGES','READ_MEDIA_VIDEO','READ_MEDIA_AUDIO','READ_MEDIA_VISUAL_USER_SELECTED',
     'POST_NOTIFICATIONS','READ_CONTACTS','READ_PHONE_STATE','BLUETOOTH_CONNECT',
-    'ACCESS_FINE_LOCATION','ACCESS_COARSE_LOCATION','USE_FULL_SCREEN_INTENT'
+    'ACCESS_FINE_LOCATION','ACCESS_COARSE_LOCATION','USE_FULL_SCREEN_INTENT',
+    'WAKE_LOCK','DISABLE_KEYGUARD','ACCESS_NOTIFICATION_POLICY','FOREGROUND_SERVICE',
+    'MANAGE_OWN_CALLS','FOREGROUND_SERVICE_PHONE_CALL','FOREGROUND_SERVICE_CAMERA',
+    'FOREGROUND_SERVICE_MICROPHONE','TURN_SCREEN_ON','MODIFY_AUDIO_SETTINGS',
+    'ACCESS_WIFI_STATE','BLUETOOTH','ACCESS_ADSERVICES_ATTRIBUTION',
+    'ACCESS_ADSERVICES_AD_ID','FOREGROUND_SERVICE_MEDIA_PROJECTION'
 )
-$permissionMarkup = ($removed | ForEach-Object { "    <uses-permission android:name=`"android.permission.$_`" tools:node=`"remove`" />" }) -join "`n"
-if (!$manifest.Contains('tools:node="remove"')) {
+$removed = ($platformPermissions | ForEach-Object { "android.permission.$_" }) + @(
+    'com.google.android.c2dm.permission.RECEIVE','com.google.android.gms.permission.AD_ID',
+    'com.google.android.finsky.permission.BIND_GET_INSTALL_REFERRER_SERVICE',
+    "$identity.PERMISSION_CALL"
+)
+$permissionMarkup = ($removed | ForEach-Object {
+    $removal = "    <uses-permission android:name=`"$_`" tools:node=`"remove`" />"
+    if (!$manifest.Contains($removal)) { $removal }
+}) -join "`n"
+if ($permissionMarkup) {
     $manifest = $manifest.Replace('    <application', "$permissionMarkup`n    <application")
+}
+if (!$manifest.Contains('com.google.firebase.provider.FirebaseInitProvider')) {
     $manifest = $manifest.Replace('</application>', @'
         <provider android:name="com.google.firebase.provider.FirebaseInitProvider" tools:node="remove" />
         <meta-data android:name="firebase_messaging_auto_init_enabled" android:value="false" tools:replace="android:value" />
@@ -116,12 +142,26 @@ $aapt = Get-ChildItem -Path (Join-Path $sdk 'build-tools/*/aapt.exe') -File |
     Sort-Object -Property FullName -Descending | Select-Object -First 1
 if (!$aapt) { throw 'Android SDK aapt is required.' }
 $permissions = & $aapt.FullName dump permissions $apk
+$allowed = @('android.permission.ACCESS_NETWORK_STATE','android.permission.VIBRATE',
+    "$identity.DYNAMIC_RECEIVER_NOT_EXPORTED_PERMISSION")
+$requested = [regex]::Matches(($permissions -join "`n"), "uses-permission(?:-sdk-\d+)?: name='([^']+)'") |
+    ForEach-Object { $_.Groups[1].Value }
 if ($LASTEXITCODE -ne 0 -or !$($permissions -contains "package: $identity") -or
-    $permissions -match ("android\.permission\.(" + ($removed -join '|') + ")\b")) {
+    @($permissions -match '^\s*uses-permission').Count -ne @($requested).Count -or
+    ($requested | Where-Object { $_ -notin $allowed })) {
     throw 'The development APK contains the wrong identity or a prohibited permission.'
 }
 $badging = & $aapt.FullName dump badging $apk
 if (!($badging -contains 'application-debuggable')) { throw 'Expected a debug APK.' }
+$manifestTree = & $aapt.FullName dump xmltree $apk AndroidManifest.xml
+if ($LASTEXITCODE -ne 0 -or $manifestTree -match 'FirebaseInitProvider') {
+    throw 'The development manifest permits Firebase auto-initialization.'
+}
+$signer = Join-Path $aapt.DirectoryName 'apksigner.bat'
+$signing = & $signer verify --print-certs $apk
+if ($LASTEXITCODE -ne 0 -or !($signing -match 'Signer #1 certificate DN:.*CN=Android Debug')) {
+    throw 'Expected the standard Android debug signing certificate.'
+}
 @'
 import re, sys
 from pathlib import Path
@@ -141,4 +181,6 @@ with ZipFile(package) as apk:
 '@ | python - $source $apk
 if ($LASTEXITCODE -ne 0) { throw 'Development APK configuration check failed.' }
 $permissions
+$signing
+Get-FileHash -LiteralPath $apk -Algorithm SHA256
 Write-Output "Verified isolated development APK: $apk"

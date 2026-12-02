@@ -1,7 +1,9 @@
+import 'dart:async';
 import 'dart:io';
 import 'dart:ui' as ui;
 
 import 'package:darmaan/core/models/user_model.dart';
+import 'package:darmaan/design_v2/chat.dart';
 import 'package:darmaan/design_v2/discovery.dart';
 import 'package:darmaan/design_v2/localization.dart';
 import 'package:darmaan/design_v2/profile.dart';
@@ -96,6 +98,7 @@ void main() {
       RepaintBoundary(
         key: key,
         child: MaterialApp(
+          debugShowCheckedModeBanner: false,
           home: PatientHomeScreen(loadGuestCatalogue: () async => _doctors),
         ),
       ),
@@ -162,7 +165,44 @@ void main() {
   });
 
   testWidgets(
-    'integrated discovery and search fit six widths and three locales',
+    'startup waits for readiness and respects reduced motion on resume',
+    (tester) async {
+      final destination = Completer<Widget>();
+      var resolutions = 0;
+      await tester.pumpWidget(
+        MaterialApp(
+          builder: (context, child) => MediaQuery(
+            data: MediaQuery.of(context).copyWith(disableAnimations: true),
+            child: child!,
+          ),
+          home: SplashScreen(
+            loadDestination: (_) {
+              resolutions++;
+              return destination.future;
+            },
+          ),
+        ),
+      );
+      final frame = find.byType(V2SplashFrame);
+      await tester.pump(const Duration(seconds: 2));
+      expect(tester.widget<V2SplashFrame>(frame).progress, 0);
+      expect(find.byType(V2DiscoveryHeader), findsNothing);
+      destination.complete(const Scaffold(body: Text('Resolved onboarding')));
+      await tester.idle();
+      await tester.pump();
+      expect(tester.widget<V2SplashFrame>(frame).progress, 1);
+      expect(find.text('Resolved onboarding'), findsOneWidget);
+      tester.binding.handleAppLifecycleStateChanged(AppLifecycleState.inactive);
+      tester.binding.handleAppLifecycleStateChanged(AppLifecycleState.paused);
+      tester.binding.handleAppLifecycleStateChanged(AppLifecycleState.resumed);
+      await tester.pump();
+      expect(tester.widget<V2SplashFrame>(frame).progress, 1);
+      expect(resolutions, 1);
+    },
+  );
+
+  testWidgets(
+    'integrated discovery, search and Medicines fit six widths and three locales',
     (tester) async {
       addTearDown(tester.view.reset);
       addTearDown(tester.platformDispatcher.clearTextScaleFactorTestValue);
@@ -216,6 +256,21 @@ void main() {
             isNull,
             reason: '${width}dp/$code search',
           );
+          final strings = V2Strings.of(
+            tester.element(find.byType(V2SearchField)),
+          );
+          await tester.tap(find.bySemanticsLabel(strings['back']));
+          tester.view.padding = tester.view.viewPadding;
+          tester.view.viewInsets = const FakeViewPadding();
+          await tester.pumpAndSettle();
+          await tester.tap(find.bySemanticsLabel(strings['medicines']));
+          await tester.pumpAndSettle();
+          expect(find.text(strings['comingSoon']), findsOneWidget);
+          expect(
+            tester.takeException(),
+            isNull,
+            reason: '${width}dp/$code Medicines',
+          );
         }
       }
     },
@@ -254,6 +309,34 @@ void main() {
       expect(Directionality.of(scaffold), TextDirection.ltr);
     },
   );
+
+  testWidgets('attachment choices preserve each picker callback', (
+    tester,
+  ) async {
+    tester.view.physicalSize = const Size(320, 640);
+    tester.view.devicePixelRatio = 1;
+    addTearDown(tester.view.reset);
+    final picked = <String>[];
+    await tester.pumpWidget(
+      MaterialApp(
+        home: Scaffold(
+          bottomSheet: V2Localized(
+            child: V2AttachmentSheet(
+              onCamera: () => picked.add('camera'),
+              onGallery: () => picked.add('gallery'),
+              onDocument: () => picked.add('document'),
+            ),
+          ),
+        ),
+      ),
+    );
+    await tester.pumpAndSettle();
+    for (final label in ['Camera', 'Gallery', 'Document']) {
+      await tester.tap(find.bySemanticsLabel(label));
+    }
+    expect(picked, ['camera', 'gallery', 'document']);
+    expect(tester.takeException(), isNull);
+  });
 }
 
 Future<void> _capture(WidgetTester tester, GlobalKey key, String name) async {
