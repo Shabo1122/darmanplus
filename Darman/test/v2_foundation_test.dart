@@ -300,22 +300,51 @@ void main() {
       const StageBPreviewApp(initialSurface: StageBSurface.splash),
     );
     final frame = find.byType(V2SplashFrame);
-    await tester.pump(const Duration(milliseconds: 209));
+    await tester.pump();
+    Future<void> play(int milliseconds) async {
+      for (var remaining = milliseconds; remaining > 0;) {
+        final step = remaining < 16 ? remaining : 16;
+        await tester.pump(Duration(milliseconds: step));
+        remaining -= step;
+      }
+    }
+
+    await play(209);
     expect(tester.widget<V2SplashFrame>(frame).progress, 0);
-    await tester.pump(const Duration(milliseconds: 1));
+    await play(1);
     expect(tester.widget<V2SplashFrame>(frame).progress, 0);
-    await tester.pump(const Duration(milliseconds: 445));
+    await play(445);
     expect(
       tester.widget<V2SplashFrame>(frame).progress,
       V2SplashReveal.easing.transform(.5),
     );
-    await tester.pump(const Duration(milliseconds: 445));
+    await play(445);
     expect(tester.widget<V2SplashFrame>(frame).progress, 1);
     expect(find.byType(V2DiscoveryHeader), findsOneWidget);
     expect(find.byType(CustomPaint), findsWidgets);
     expect(tester.takeException(), isNull);
     expect(V2SplashReveal.delay.inMilliseconds, 210);
     expect(V2SplashReveal.reveal.inMilliseconds, 890);
+  });
+
+  testWidgets('splash keeps its reveal after a stalled startup frame', (
+    tester,
+  ) async {
+    await tester.pumpWidget(
+      const StageBPreviewApp(initialSurface: StageBSurface.splash),
+    );
+    await tester.pump();
+    await tester.pump(const Duration(seconds: 2));
+    final frame = find.byType(V2SplashFrame);
+    expect(tester.widget<V2SplashFrame>(frame).progress, 0);
+    for (var i = 0; i < 16; i++) {
+      await tester.pump(const Duration(milliseconds: 16));
+    }
+    expect(tester.widget<V2SplashFrame>(frame).progress, greaterThan(0));
+    expect(tester.widget<V2SplashFrame>(frame).progress, lessThan(1));
+    await tester.pumpAndSettle(const Duration(milliseconds: 16));
+    expect(frame, findsNothing);
+    expect(find.byType(V2DiscoveryHeader), findsOneWidget);
   });
 
   test(

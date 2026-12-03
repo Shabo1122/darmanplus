@@ -2,6 +2,7 @@ import 'dart:math' as math;
 import 'dart:ui' as ui;
 
 import 'package:flutter/material.dart';
+import 'package:flutter/scheduler.dart';
 import 'package:flutter/services.dart';
 
 import 'foundation.dart';
@@ -25,23 +26,16 @@ class V2SplashReveal extends StatefulWidget {
 
 class _V2SplashRevealState extends State<V2SplashReveal>
     with SingleTickerProviderStateMixin {
-  late final AnimationController _controller;
+  late final Ticker _ticker;
+  Duration _previousTick = Duration.zero;
+  Duration _playbackTime = Duration.zero;
+  double _progress = 0;
   bool _started = false;
 
   @override
   void initState() {
     super.initState();
-    _controller =
-        AnimationController(
-          vsync: this,
-          duration: V2SplashReveal.delay + V2SplashReveal.reveal,
-        )..addStatusListener((status) {
-          if (status == AnimationStatus.completed) {
-            WidgetsBinding.instance.addPostFrameCallback((_) {
-              if (mounted) widget.onFinished?.call();
-            });
-          }
-        });
+    _ticker = createTicker(_advance);
   }
 
   @override
@@ -50,34 +44,49 @@ class _V2SplashRevealState extends State<V2SplashReveal>
     if (_started) return;
     _started = true;
     if (MediaQuery.disableAnimationsOf(context)) {
-      _controller.value = 1;
+      _progress = 1;
+      _notifyFinished();
     } else {
-      _controller.forward();
+      // Keep the destination's initial layout out of the reveal clock.
+      WidgetsBinding.instance.addPostFrameCallback((_) {
+        if (mounted) _ticker.start();
+      });
     }
   }
 
+  void _advance(Duration elapsed) {
+    final step = elapsed - _previousTick;
+    _previousTick = elapsed;
+    // A stalled startup frame should delay the reveal instead of skipping it.
+    const maxStep = Duration(milliseconds: 48);
+    _playbackTime += step > maxStep ? maxStep : step;
+    final linear =
+        ((_playbackTime - V2SplashReveal.delay).inMicroseconds /
+                V2SplashReveal.reveal.inMicroseconds)
+            .clamp(0.0, 1.0);
+    final progress = V2SplashReveal.easing.transform(linear);
+    if (progress != _progress) setState(() => _progress = progress);
+    if (linear == 1) {
+      _ticker.stop();
+      _notifyFinished();
+    }
+  }
+
+  void _notifyFinished() {
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (mounted) widget.onFinished?.call();
+    });
+  }
+
   @override
-  Widget build(BuildContext context) => AnimatedBuilder(
-    animation: _controller,
+  Widget build(BuildContext context) => V2SplashFrame(
+    progress: _progress,
     child: RepaintBoundary(child: widget.child),
-    builder: (context, child) {
-      final elapsed =
-          _controller.value *
-          (V2SplashReveal.delay + V2SplashReveal.reveal).inMilliseconds;
-      final linear =
-          ((elapsed - V2SplashReveal.delay.inMilliseconds) /
-                  V2SplashReveal.reveal.inMilliseconds)
-              .clamp(0.0, 1.0);
-      return V2SplashFrame(
-        progress: V2SplashReveal.easing.transform(linear),
-        child: child!,
-      );
-    },
   );
 
   @override
   void dispose() {
-    _controller.dispose();
+    _ticker.dispose();
     super.dispose();
   }
 }
@@ -153,20 +162,30 @@ class _Aperture extends CustomPainter {
     final scale = math.max(size.width / 393, size.height / 852);
     canvas.save();
     canvas.clipRect(Offset.zero & size);
-    canvas.translate(
-      (size.width - 393 * scale) / 2,
-      (size.height - 852 * scale) / 2,
-    );
+    final dx = (size.width - 393 * scale) / 2;
+    final dy = (size.height - 852 * scale) / 2;
+    canvas.translate(dx, dy);
     canvas.scale(scale);
-    final line = Path()..fillType = PathFillType.evenOdd;
-    for (var i = 0; i < from.length; i++) {
+    // The source's outer contour covers the frame. Limit it to the
+    // visible viewport and interpolate only the authored D opening.
+    final line = Path()
+      ..fillType = PathFillType.evenOdd
+      ..addRect(
+        Rect.fromLTWH(
+          -dx / scale,
+          -dy / scale,
+          size.width / scale,
+          size.height / scale,
+        ),
+      );
+    for (var i = 6; i < from.length; i++) {
       final values = from[i];
       double p(int j) => ui.lerpDouble(values[j], to[i][j], progress)!;
       if (values.isEmpty) {
         line.close();
       } else if (values.length == 6) {
         line.cubicTo(p(0), p(1), p(2), p(3), p(4), p(5));
-      } else if (i == 0 || from[i - 1].isEmpty) {
+      } else if (from[i - 1].isEmpty) {
         line.moveTo(p(0), p(1));
       } else {
         line.lineTo(p(0), p(1));
