@@ -38,7 +38,7 @@ class PatientHomeScreen extends StatefulWidget {
 }
 
 class _PatientHomeScreenState extends State<PatientHomeScreen>
-    with WidgetsBindingObserver {
+    with WidgetsBindingObserver, SingleTickerProviderStateMixin {
   late final AuthRepository _loginRepository = AuthRepository();
   late final PatientRepository _patientRepository = PatientRepository();
   static const _doctorsTab = 0;
@@ -49,6 +49,16 @@ class _PatientHomeScreenState extends State<PatientHomeScreen>
   bool isLoggingOut = false;
 
   final TextEditingController _searchController = TextEditingController();
+  late final AnimationController _searchMotion = AnimationController(
+    vsync: this,
+    duration: const Duration(milliseconds: 320),
+  );
+  late final Animation<double> _searchProgress = _searchMotion.drive(
+    CurveTween(curve: Curves.easeInOutCubic),
+  );
+  late final Animation<double> _discoveryProgress = ReverseAnimation(
+    _searchProgress,
+  );
   late Future<List<UserModel>> _doctorsFuture;
   StreamSubscription<List<BookingModel>>? _activeBookingsSubscription;
   StreamSubscription<List<ConnectivityResult>>? _connectivitySubscription;
@@ -120,6 +130,7 @@ class _PatientHomeScreenState extends State<PatientHomeScreen>
     _connectivitySubscription?.cancel();
     _doctorChangesChannel?.unsubscribe();
     _doctorRefreshDebounce?.cancel();
+    _searchMotion.dispose();
     _searchController.dispose();
     super.dispose();
   }
@@ -348,14 +359,27 @@ class _PatientHomeScreenState extends State<PatientHomeScreen>
     if (returningHome) unawaited(_refreshDoctors());
   }
 
-  void _closeSearch() {
-    FocusManager.instance.primaryFocus?.unfocus();
-    _searchController.clear();
+  void _closeSearch() => _setSearchExpanded(false);
+
+  void _setSearchExpanded(bool expanded) {
+    if (!expanded) {
+      FocusManager.instance.primaryFocus?.unfocus();
+      _searchController.clear();
+    }
     setState(() {
-      _showSearch = false;
-      _specialty = null;
-      _language = null;
+      _showSearch = expanded;
+      if (!expanded) {
+        _specialty = null;
+        _language = null;
+      }
     });
+    if (MediaQuery.disableAnimationsOf(context)) {
+      _searchMotion.value = expanded ? 1 : 0;
+    } else if (expanded) {
+      _searchMotion.forward();
+    } else {
+      _searchMotion.reverse();
+    }
   }
 
   @override
@@ -367,7 +391,7 @@ class _PatientHomeScreenState extends State<PatientHomeScreen>
     child: Scaffold(
       backgroundColor: Colors.white,
       body: SafeArea(
-        bottom: _showSearch,
+        bottom: false,
         child: IndexedStack(
           index: _currentTabIndex,
           children: [
@@ -404,15 +428,20 @@ class _PatientHomeScreenState extends State<PatientHomeScreen>
           ],
         ),
       ),
-      bottomNavigationBar: _showSearch
-          ? null
-          : V2Localized(
-              child: Builder(
-                builder: (context) {
-                  final strings = V2Strings.of(context);
-                  return SafeArea(
-                    top: false,
-                    child: V2NavigationBar(
+      bottomNavigationBar: SafeArea(
+        top: false,
+        child: SizeTransition(
+          sizeFactor: _discoveryProgress,
+          axisAlignment: 1,
+          child: FadeTransition(
+            opacity: _discoveryProgress,
+            child: IgnorePointer(
+              ignoring: _showSearch,
+              child: V2Localized(
+                child: Builder(
+                  builder: (context) {
+                    final strings = V2Strings.of(context);
+                    return V2NavigationBar(
                       destinations: [
                         V2NavDestination(strings['doctors'], 'doctors'),
                         V2NavDestination(strings['medicines'], 'medicines'),
@@ -427,11 +456,14 @@ class _PatientHomeScreenState extends State<PatientHomeScreen>
                       onSelected: (index) => _selectTab(
                         const [_doctorsTab, _medicinesTab, _walletTab][index],
                       ),
-                    ),
-                  );
-                },
+                    );
+                  },
+                ),
               ),
             ),
+          ),
+        ),
+      ),
     ),
   );
 
@@ -487,11 +519,13 @@ class _PatientHomeScreenState extends State<PatientHomeScreen>
       children: [
         V2ExpandingSearchHeader(
           expanded: _showSearch,
+          progress: _searchProgress,
           header: V2DiscoveryHeader(
             searchLabel: strings['search'],
             profileLabel: strings['profile'],
-            onSearch: () => setState(() => _showSearch = true),
+            onSearch: () => _setSearchExpanded(true),
             onProfile: () => _selectTab(_profileTab),
+            showBackground: false,
           ),
           searchField: V2SearchField(
             controller: _searchController,
@@ -500,6 +534,7 @@ class _PatientHomeScreenState extends State<PatientHomeScreen>
             onBack: _closeSearch,
             filtered: filter.isActive,
             onChanged: (_) => setState(() {}),
+            showBackground: false,
           ),
         ),
         Expanded(
@@ -519,15 +554,13 @@ class _PatientHomeScreenState extends State<PatientHomeScreen>
               final loading =
                   snapshot.connectionState == ConnectionState.waiting &&
                   !snapshot.hasData;
-              final pending = _showSearch
-                  ? null
-                  : doctors
-                        .where(
-                          (doctor) =>
-                              _activeBookingByDoctor[doctor.uid]?.status ==
-                              BookingStatus.pending,
-                        )
-                        .firstOrNull;
+              final pending = doctors
+                  .where(
+                    (doctor) =>
+                        _activeBookingByDoctor[doctor.uid]?.status ==
+                        BookingStatus.pending,
+                  )
+                  .firstOrNull;
               return RefreshIndicator(
                 color: V2Colors.brand,
                 onRefresh: _refreshDoctors,
@@ -536,58 +569,94 @@ class _PatientHomeScreenState extends State<PatientHomeScreen>
                   keyboardDismissBehavior:
                       ScrollViewKeyboardDismissBehavior.onDrag,
                   slivers: [
-                    if (_showSearch)
-                      SliverPadding(
-                        padding: const EdgeInsetsDirectional.only(
-                          start: 24,
-                          top: 21,
-                        ),
-                        sliver: SliverToBoxAdapter(
-                          child: V2DoctorFilterControls(
-                            specialty: _specialty,
-                            language: _language,
-                            onSpecialtyChanged: (value) =>
-                                setState(() => _specialty = value),
-                            onLanguageChanged: (value) =>
-                                setState(() => _language = value),
+                    SliverToBoxAdapter(
+                      child: SizeTransition(
+                        sizeFactor: _searchProgress,
+                        axisAlignment: -1,
+                        child: FadeTransition(
+                          opacity: _searchProgress,
+                          child: IgnorePointer(
+                            ignoring: !_showSearch,
+                            child: ExcludeFocus(
+                              excluding: !_showSearch,
+                              child: Column(
+                                crossAxisAlignment: CrossAxisAlignment.stretch,
+                                children: [
+                                  Padding(
+                                    padding: const EdgeInsetsDirectional.only(
+                                      start: 24,
+                                      top: 21,
+                                    ),
+                                    child: V2DoctorFilterControls(
+                                      specialty: _specialty,
+                                      language: _language,
+                                      onSpecialtyChanged: (value) =>
+                                          setState(() => _specialty = value),
+                                      onLanguageChanged: (value) =>
+                                          setState(() => _language = value),
+                                    ),
+                                  ),
+                                  Padding(
+                                    padding: const EdgeInsets.fromLTRB(
+                                      24,
+                                      17,
+                                      24,
+                                      10,
+                                    ),
+                                    child: Text(
+                                      title,
+                                      style: v2Type(
+                                        14,
+                                        18,
+                                        weight: FontWeight.w500,
+                                        color: V2Colors.searchInk,
+                                      ),
+                                    ),
+                                  ),
+                                ],
+                              ),
+                            ),
                           ),
                         ),
                       ),
+                    ),
                     SliverPadding(
-                      padding: EdgeInsetsDirectional.fromSTEB(
-                        24,
-                        _showSearch ? 17 : (pending == null ? 27 : 19),
-                        24,
-                        24,
-                      ),
+                      padding: const EdgeInsets.fromLTRB(24, 0, 24, 24),
                       sliver: SliverMainAxisGroup(
                         slivers: [
-                          if (_showSearch)
-                            SliverToBoxAdapter(
-                              child: Padding(
-                                padding: const EdgeInsets.only(bottom: 10),
-                                child: Text(
-                                  title,
-                                  style: v2Type(
-                                    14,
-                                    18,
-                                    weight: FontWeight.w500,
-                                    color: V2Colors.searchInk,
-                                  ),
-                                ),
+                          SliverToBoxAdapter(
+                            child: SizeTransition(
+                              sizeFactor: _discoveryProgress,
+                              axisAlignment: -1,
+                              child: SizedBox(
+                                height: pending == null ? 27 : 19,
                               ),
                             ),
+                          ),
                           if (pending != null)
                             SliverToBoxAdapter(
-                              child: Padding(
-                                padding: const EdgeInsets.only(bottom: 23),
-                                child: V2PendingDiscoveryCard(
-                                  label: strings['requestPending'],
-                                  doctorName: pending.name,
-                                  onTap: () => _openConsultation(
-                                    pending,
-                                    booking:
-                                        _activeBookingByDoctor[pending.uid],
+                              child: SizeTransition(
+                                sizeFactor: _discoveryProgress,
+                                axisAlignment: -1,
+                                child: FadeTransition(
+                                  opacity: _discoveryProgress,
+                                  child: IgnorePointer(
+                                    ignoring: _showSearch,
+                                    child: Padding(
+                                      padding: const EdgeInsets.only(
+                                        bottom: 23,
+                                      ),
+                                      child: V2PendingDiscoveryCard(
+                                        label: strings['requestPending'],
+                                        doctorName: pending.name,
+                                        onTap: () => _openConsultation(
+                                          pending,
+                                          booking:
+                                              _activeBookingByDoctor[pending
+                                                  .uid],
+                                        ),
+                                      ),
+                                    ),
                                   ),
                                 ),
                               ),

@@ -1,4 +1,5 @@
 import 'dart:math' as math;
+import 'dart:ui' show lerpDouble;
 
 import 'package:flutter/material.dart';
 
@@ -12,12 +13,18 @@ class V2DiscoveryHeader extends StatelessWidget {
     required this.profileLabel,
     required this.onSearch,
     required this.onProfile,
+    this.showBackground = true,
   });
 
   final String searchLabel;
   final String profileLabel;
   final VoidCallback onSearch;
   final VoidCallback onProfile;
+  final bool showBackground;
+
+  static const _actionExtent = 44.0;
+  static const _actionEndInset = 2.0;
+  static const controlsWidth = 2 * _actionExtent + _actionEndInset;
 
   @override
   Widget build(BuildContext context) => SizedBox(
@@ -28,11 +35,11 @@ class V2DiscoveryHeader extends StatelessWidget {
         const V2Artwork('wordmark', width: 100, height: 19.452241897583008),
         DecoratedBox(
           decoration: BoxDecoration(
-            color: V2Colors.field,
+            color: showBackground ? V2Colors.field : Colors.transparent,
             borderRadius: BorderRadius.circular(V2Metrics.pill),
           ),
           child: Padding(
-            padding: const EdgeInsetsDirectional.only(end: 2),
+            padding: const EdgeInsetsDirectional.only(end: _actionEndInset),
             child: SizedBox(
               height: 48,
               child: Row(
@@ -47,14 +54,14 @@ class V2DiscoveryHeader extends StatelessWidget {
                       // The source artwork already carries 90% opacity.
                       tint: V2Colors.ink,
                     ),
-                    extent: 44,
+                    extent: _actionExtent,
                   ),
                   V2IconAction(
                     label: profileLabel,
                     onPressed: onProfile,
                     fill: V2Colors.surface,
                     art: const V2Artwork('profile', width: 22),
-                    extent: 44,
+                    extent: _actionExtent,
                     visualSize: 38,
                   ),
                 ],
@@ -71,70 +78,106 @@ class V2ExpandingSearchHeader extends StatelessWidget {
   const V2ExpandingSearchHeader({
     super.key,
     required this.expanded,
+    required this.progress,
     required this.header,
     required this.searchField,
   });
 
   final bool expanded;
+  final Animation<double> progress;
   final Widget header;
   final Widget searchField;
 
   @override
   Widget build(BuildContext context) => LayoutBuilder(
-    builder: (context, bounds) => TweenAnimationBuilder<double>(
-      tween: Tween(begin: 0, end: expanded ? 1 : 0),
-      duration: MediaQuery.disableAnimationsOf(context)
-          ? Duration.zero
-          : const Duration(milliseconds: 260),
-      curve: Curves.easeInOutCubic,
-      builder: (context, progress, _) => SizedBox(
-        height: 63 + 4 * progress,
-        child: Stack(
-          fit: StackFit.expand,
-          children: [
-            if (progress < 1)
-              IgnorePointer(
-                ignoring: expanded,
-                child: ExcludeSemantics(
-                  excluding: expanded,
-                  child: Opacity(
-                    opacity: (1 - progress * 2).clamp(0.0, 1.0),
-                    child: Padding(
-                      padding: const EdgeInsets.fromLTRB(24, 15, 24, 0),
-                      child: header,
+    builder: (context, bounds) => AnimatedBuilder(
+      animation: progress,
+      builder: (context, _) {
+        const inset = 24.0;
+        final t = progress.value;
+        final travel = math.max(
+          0.0,
+          bounds.maxWidth - 2 * inset - V2DiscoveryHeader.controlsWidth,
+        );
+        final offset = travel * (1 - t);
+        final headerOpacity = 1 - const Interval(0, .55).transform(t);
+        final searchOpacity = const Interval(.24, .84).transform(t);
+        final canEditSearch = expanded && t == 1;
+        return SizedBox(
+          height: lerpDouble(63, 67, t),
+          child: Stack(
+            fit: StackFit.expand,
+            children: [
+              // The same surface grows out of the trailing controls and
+              // settles back under them when the animation reverses.
+              PositionedDirectional(
+                start: inset + offset,
+                end: inset,
+                top: lerpDouble(15, 16, t),
+                height: 48,
+                child: const DecoratedBox(
+                  key: ValueKey('v2-search-surface'),
+                  decoration: BoxDecoration(
+                    color: V2Colors.field,
+                    borderRadius: BorderRadius.all(
+                      Radius.circular(V2Metrics.pill),
                     ),
                   ),
                 ),
               ),
-            if (progress > 0 || expanded)
-              PositionedDirectional(
-                start:
-                    (bounds.maxWidth - 114).clamp(0.0, double.infinity) *
-                    (1 - progress),
-                end: 0,
-                top: 13,
-                height: 54,
-                child: IgnorePointer(
-                  ignoring: !expanded || progress < 1,
-                  child: ExcludeSemantics(
-                    excluding: !expanded || progress < 1,
-                    child: Opacity(
-                      opacity: (progress * 2).clamp(0.0, 1.0),
-                      child: ClipRect(
-                        child: OverflowBox(
-                          alignment: AlignmentDirectional.centerEnd,
-                          minWidth: bounds.maxWidth,
-                          maxWidth: bounds.maxWidth,
-                          child: searchField,
+              if (t < 1)
+                ExcludeFocus(
+                  excluding: expanded || t > 0,
+                  child: IgnorePointer(
+                    ignoring: expanded || t > 0,
+                    child: ExcludeSemantics(
+                      excluding: expanded || t > 0,
+                      child: Opacity(
+                        opacity: headerOpacity,
+                        child: Padding(
+                          padding: const EdgeInsets.fromLTRB(
+                            inset,
+                            15,
+                            inset,
+                            0,
+                          ),
+                          child: header,
                         ),
                       ),
                     ),
                   ),
                 ),
-              ),
-          ],
-        ),
-      ),
+              if (expanded || t > 0)
+                PositionedDirectional(
+                  start: offset,
+                  end: 0,
+                  top: 13,
+                  height: 54,
+                  child: ExcludeFocus(
+                    excluding: !canEditSearch,
+                    child: IgnorePointer(
+                      ignoring: !canEditSearch,
+                      child: ExcludeSemantics(
+                        excluding: !canEditSearch,
+                        child: Opacity(
+                          opacity: searchOpacity,
+                          child: ClipRect(
+                            child: OverflowBox(
+                              alignment: AlignmentDirectional.centerStart,
+                              minWidth: bounds.maxWidth,
+                              maxWidth: bounds.maxWidth,
+                              child: searchField,
+                            ),
+                          ),
+                        ),
+                      ),
+                    ),
+                  ),
+                ),
+            ],
+          ),
+        );
+      },
     ),
   );
 }
@@ -148,6 +191,7 @@ class V2SearchField extends StatelessWidget {
     required this.onBack,
     this.onChanged,
     this.filtered = false,
+    this.showBackground = true,
   });
 
   final TextEditingController controller;
@@ -156,6 +200,7 @@ class V2SearchField extends StatelessWidget {
   final VoidCallback onBack;
   final ValueChanged<String>? onChanged;
   final bool filtered;
+  final bool showBackground;
 
   @override
   Widget build(BuildContext context) => Stack(
@@ -165,7 +210,7 @@ class V2SearchField extends StatelessWidget {
         child: Container(
           constraints: const BoxConstraints(minHeight: 48),
           decoration: BoxDecoration(
-            color: V2Colors.field,
+            color: showBackground ? V2Colors.field : Colors.transparent,
             borderRadius: BorderRadius.circular(V2Metrics.pill),
           ),
           alignment: AlignmentDirectional.centerStart,
