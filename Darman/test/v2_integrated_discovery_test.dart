@@ -1,4 +1,5 @@
 import 'dart:async';
+import 'dart:convert';
 import 'dart:io';
 import 'dart:ui' as ui;
 
@@ -21,11 +22,28 @@ import 'package:flutter/rendering.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_secure_storage/flutter_secure_storage.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:http/http.dart' as http;
 import 'package:http/testing.dart';
+// ignore: depend_on_referenced_packages
+import 'package:image_cropper_platform_interface/image_cropper_platform_interface.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 import 'package:supabase_flutter/supabase_flutter.dart';
 
 const _evidence = String.fromEnvironment('STAGE_C_QA_DIR');
+
+class _VerificationPhotoCropper extends ImageCropperPlatform {
+  @override
+  Future<CroppedFile?> cropImage({
+    required String sourcePath,
+    int? maxWidth,
+    int? maxHeight,
+    CropAspectRatio? aspectRatio,
+    ImageCompressFormat compressFormat = ImageCompressFormat.jpg,
+    int compressQuality = 90,
+    List<PlatformUiSettings>? uiSettings,
+  }) async => CroppedFile(sourcePath);
+}
+
 final _doctors = [
   UserModel(
     uid: 'synthetic-a',
@@ -51,12 +69,28 @@ final _doctors = [
 
 void main() {
   TestWidgetsFlutterBinding.ensureInitialized();
+  List<String>? verificationRequests;
   setUpAll(() async {
     SharedPreferences.setMockInitialValues({});
     await Supabase.initialize(
       url: 'http://127.0.0.1:9',
       publishableKey: 'discovery-widget-fixture',
-      httpClient: MockClient((request) {
+      httpClient: MockClient((request) async {
+        final path = request.url.path;
+        if (verificationRequests != null) {
+          if (path == '/auth/v1/logout') {
+            return http.Response('', 204, request: request);
+          }
+          verificationRequests!.add('${request.method} $path');
+          if (path == '/rest/v1/doctor_spoken_language_preferences') {
+            return http.Response(
+              jsonEncode({'code': 'PGRST205', 'message': 'Missing table'}),
+              404,
+              headers: {'content-type': 'application/json'},
+              request: request,
+            );
+          }
+        }
         throw StateError('The signed-out discovery route must stay local.');
       }),
       authOptions: const FlutterAuthClientOptions(
@@ -166,10 +200,104 @@ void main() {
     await tester.tap(language);
     await tester.pumpAndSettle();
     expect(
-      tester.getSemantics(language).hasFlag(ui.SemanticsFlag.isSelected),
-      isTrue,
+      tester.getSemantics(language).flagsCollection.isSelected,
+      ui.Tristate.isTrue,
     );
     expect(tester.takeException(), isNull);
+  });
+
+  testWidgets('verification keeps the filled form after a backend failure', (
+    tester,
+  ) async {
+    const doctorId = 'verification-fixture';
+    final now = DateTime.now().toUtc();
+    final claims = base64Url
+        .encode(
+          utf8.encode(
+            jsonEncode({
+              'sub': doctorId,
+              'exp':
+                  now.add(const Duration(hours: 1)).millisecondsSinceEpoch ~/
+                  1000,
+            }),
+          ),
+        )
+        .replaceAll('=', '');
+    final auth = Supabase.instance.client.auth;
+    verificationRequests = [];
+    addTearDown(() async {
+      await auth.signOut(scope: SignOutScope.local);
+      verificationRequests = null;
+    });
+    await auth.setInitialSession(
+      jsonEncode({
+        'access_token': 'eyJhbGciOiJub25lIn0.$claims.Zml4dHVyZQ',
+        'refresh_token': 'fixture',
+        'token_type': 'bearer',
+        'user': {
+          'id': doctorId,
+          'aud': 'authenticated',
+          'created_at': now.toIso8601String(),
+        },
+      }),
+    );
+
+    final messenger = tester.binding.defaultBinaryMessenger;
+    final photo = File('tool/v2/fixtures/monitor.png').absolute.path;
+    final cropper = ImageCropperPlatform.instance;
+    ImageCropperPlatform.instance = _VerificationPhotoCropper();
+    addTearDown(() => ImageCropperPlatform.instance = cropper);
+    final pickerResults = {
+      'plugins.flutter.io/image_picker': photo,
+      'plugins.flutter.io/file_selector': ['fixture-licence.pdf'],
+    };
+    for (final entry in pickerResults.entries) {
+      final channel = MethodChannel(entry.key);
+      messenger.setMockMethodCallHandler(channel, (_) async => entry.value);
+      addTearDown(() => messenger.setMockMethodCallHandler(channel, null));
+    }
+
+    await tester.pumpWidget(const MaterialApp(home: DoctorDocumentScreen()));
+    await tester.pumpAndSettle();
+    await tester.enterText(find.byType(TextField), 'Dr. Verification Fixture');
+    final language = find.bySemanticsLabel('English');
+    for (final control in [
+      find.text('Add photo'),
+      language,
+      find.text('Upload medical licence'),
+    ]) {
+      await tester.ensureVisible(control);
+      await tester.tap(control);
+      await tester.pumpAndSettle();
+    }
+
+    final submit = find.widgetWithText(
+      V2PrimaryButton,
+      'Submit for verification',
+    );
+    for (var attempt = 0; attempt < 2; attempt++) {
+      expect(tester.widget<V2PrimaryButton>(submit).onPressed, isNotNull);
+      await tester.ensureVisible(submit);
+      await tester.tap(submit);
+      await tester.pumpAndSettle();
+      await tester.pump(const Duration(seconds: 5));
+      expect(
+        find.textContaining('Verification is temporarily unavailable.'),
+        findsOneWidget,
+      );
+      expect(find.text('Dr. Verification Fixture'), findsOneWidget);
+      expect(find.text('Change photo'), findsOneWidget);
+      expect(find.text('fixture-licence.pdf'), findsOneWidget);
+      expect(
+        tester.getSemantics(language).flagsCollection.isSelected,
+        ui.Tristate.isTrue,
+      );
+    }
+    expect(verificationRequests, [
+      'GET /rest/v1/doctor_spoken_language_preferences',
+      'POST /rest/v1/doctor_spoken_language_preferences',
+      'POST /rest/v1/doctor_spoken_language_preferences',
+    ]);
   });
 
   testWidgets(

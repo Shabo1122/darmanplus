@@ -108,6 +108,8 @@ const v2Translations = <String, Map<String, String>>{
     "chooseLanguageError": "Choose at least one language",
     "spokenLanguagesHint": "Select all the languages you speak.",
     "saveLanguageError": "Could not save languages. Try again.",
+    "verificationTemporarilyUnavailable":
+        "Verification is temporarily unavailable. Your details are still here. Try again later.",
     "accountLanguage": "Account language",
     "save": "Save",
     "retry": "Try again",
@@ -541,6 +543,8 @@ const v2Translations = <String, Map<String, String>>{
     "chooseLanguageError": "حداقل یک زبان انتخاب کنید",
     "spokenLanguagesHint": "همه زبان‌هایی را که صحبت می‌کنید انتخاب کنید.",
     "saveLanguageError": "ذخیرهٔ زبان‌ها انجام نشد. دوباره تلاش کنید.",
+    "verificationTemporarilyUnavailable":
+        "تأیید حساب موقتاً در دسترس نیست. اطلاعات شما همچنان در فرم است. بعداً دوباره تلاش کنید.",
     "accountLanguage": "زبان حساب",
     "save": "ذخیره",
     "retry": "تلاش دوباره",
@@ -972,6 +976,8 @@ const v2Translations = <String, Map<String, String>>{
     "chooseLanguageError": "کم از کم ایک زبان منتخب کریں",
     "spokenLanguagesHint": "وہ تمام زبانیں منتخب کریں جو آپ بولتے ہیں۔",
     "saveLanguageError": "زبانیں محفوظ نہیں ہو سکیں۔ دوبارہ کوشش کریں۔",
+    "verificationTemporarilyUnavailable":
+        "تصدیق عارضی طور پر دستیاب نہیں۔ آپ کی معلومات اب بھی فارم میں موجود ہیں۔ بعد میں دوبارہ کوشش کریں۔",
     "accountLanguage": "اکاؤنٹ کی زبان",
     "save": "محفوظ کریں",
     "retry": "دوبارہ کوشش کریں",

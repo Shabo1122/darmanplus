@@ -103,6 +103,7 @@
   "chooseLanguageError": "Choose at least one language",
   "spokenLanguagesHint": "Select all the languages you speak.",
   "saveLanguageError": "Could not save languages. Try again.",
+  "verificationTemporarilyUnavailable": "Verification is temporarily unavailable. Your details are still here. Try again later.",
   "accountLanguage": "Account language",
   "save": "Save",
   "retry": "Try again",

@@ -13,6 +13,7 @@ import 'package:flutter/material.dart';
 import 'package:darmaan/core/utils/app_error_message.dart';
 import 'package:image_cropper/image_cropper.dart';
 import 'package:image_picker/image_picker.dart';
+import 'package:supabase_flutter/supabase_flutter.dart';
 
 class DoctorDocumentScreen extends StatefulWidget {
   const DoctorDocumentScreen({super.key});
@@ -36,6 +37,7 @@ class _DoctorDocumentScreenState extends State<DoctorDocumentScreen> {
   File? _profilePhoto;
   String? _nameError;
   String? _photoError;
+  String? _submissionError;
 
   bool get hasDocument => doctorDocuments.isNotEmpty;
   bool get _hasPersonalDetails =>
@@ -156,7 +158,7 @@ class _DoctorDocumentScreenState extends State<DoctorDocumentScreen> {
     });
   }
 
-  Future<void> _submitDocuments() async {
+  Future<void> _submitDocuments(V2Strings strings) async {
     if (isSubmitting) return;
 
     final name = _nameController.text.trim();
@@ -177,16 +179,25 @@ class _DoctorDocumentScreenState extends State<DoctorDocumentScreen> {
 
     setState(() {
       isSubmitting = true;
+      _submissionError = null;
     });
 
     try {
       // Save the required preference before upload so preference errors
       // do not leave a partially submitted document batch.
       await _spokenLanguages.save(_languageSelection);
-    } catch (_) {
+    } catch (error) {
       if (!mounted) return;
-      setState(() => isSubmitting = false);
-      _showSnack(V2Strings.of(context)['saveLanguageError']);
+      final languageTableUnavailable =
+          error is PostgrestException &&
+          (error.code == 'PGRST205' || error.code == '42P01');
+      setState(() {
+        isSubmitting = false;
+        _submissionError =
+            strings[languageTableUnavailable
+                ? 'verificationTemporarilyUnavailable'
+                : 'saveLanguageError'];
+      });
       return;
     }
     try {
@@ -212,9 +223,8 @@ class _DoctorDocumentScreenState extends State<DoctorDocumentScreen> {
 
       setState(() {
         isSubmitting = false;
+        _submissionError = AppErrorMessage.from(e);
       });
-
-      _showSnack(AppErrorMessage.from(e));
     }
   }
 
@@ -350,6 +360,10 @@ class _DoctorDocumentScreenState extends State<DoctorDocumentScreen> {
                             ),
                           ),
                         const SizedBox(height: 28),
+                        if (_submissionError case final message?) ...[
+                          V2FormError(message),
+                          const SizedBox(height: 12),
+                        ],
                         if (isSubmitting)
                           const SizedBox(
                             height: 50,
@@ -358,7 +372,9 @@ class _DoctorDocumentScreenState extends State<DoctorDocumentScreen> {
                         else
                           V2PrimaryButton(
                             label: strings['submitVerification'],
-                            onPressed: _canSubmit ? _submitDocuments : null,
+                            onPressed: _canSubmit
+                                ? () => _submitDocuments(strings)
+                                : null,
                           ),
                       ],
                     ),

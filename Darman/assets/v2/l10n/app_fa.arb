@@ -103,6 +103,7 @@
   "chooseLanguageError": "حداقل یک زبان انتخاب کنید",
   "spokenLanguagesHint": "همه زبان‌هایی را که صحبت می‌کنید انتخاب کنید.",
   "saveLanguageError": "ذخیرهٔ زبان‌ها انجام نشد. دوباره تلاش کنید.",
+  "verificationTemporarilyUnavailable": "تأیید حساب موقتاً در دسترس نیست. اطلاعات شما همچنان در فرم است. بعداً دوباره تلاش کنید.",
   "accountLanguage": "زبان حساب",
   "save": "ذخیره",
   "retry": "تلاش دوباره",
