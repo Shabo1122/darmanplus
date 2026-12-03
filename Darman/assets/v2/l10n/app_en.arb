@@ -80,6 +80,7 @@
   "voice": "Voice message",
   "video": "Video call",
   "play": "Play voice message",
+  "pausePlayback": "Pause voice message",
   "today": "Today",
   "waiting": "Waiting for doctor",
   "comingSoon": "Delivery coming soon",

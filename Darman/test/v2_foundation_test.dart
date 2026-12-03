@@ -424,6 +424,7 @@ void main() {
     var handsFreeStarts = 0;
     final releases = <bool>[];
     var holding = false;
+    var cancelProgress = 0.0;
     await tester.pumpWidget(
       MaterialApp(
         home: V2Localized(
@@ -445,6 +446,7 @@ void main() {
                     holding = false;
                   }),
                   onTapRecord: () => handsFreeStarts++,
+                  onCancelProgress: (progress) => cancelProgress = progress,
                 ),
               ),
             ),
@@ -484,15 +486,34 @@ void main() {
     await tester.pumpAndSettle();
     expect(tester.getRect(circle).width, greaterThanOrEqualTo(68));
     expect(tester.getSize(button).width, restingWidth);
+    final lockGuide = find.byKey(const ValueKey('voice-lock-guide'));
+    expect(tester.getSize(lockGuide).height, greaterThan(70));
     await sending.up();
     expect(holding, isFalse);
     await tester.pumpAndSettle();
     expect(tester.getRect(circle).width, restingWidth);
     final cancelling = await hold();
+    await cancelling.moveBy(const Offset(-36, 0));
+    expect(cancelProgress, closeTo(.5, .01));
+    await cancelling.moveBy(const Offset(36, 0));
+    expect(cancelProgress, 0);
+    expect(releases, [true]);
     await cancelling.moveBy(const Offset(-100, 0));
     await cancelling.up();
     final locking = await hold();
-    await locking.moveBy(const Offset(0, -90));
+    await tester.pumpAndSettle();
+    final initialHeight = tester.getCenter(circle).dy;
+    await locking.moveBy(const Offset(0, -46));
+    await tester.pump();
+    expect(tester.getCenter(circle).dy, lessThan(initialHeight - 20));
+    expect(
+      find.byWidgetPredicate(
+        (widget) => widget is V2Artwork && widget.name == 'consult_lock',
+      ),
+      findsOneWidget,
+    );
+    expect(locked, 0);
+    await locking.moveBy(const Offset(0, -44));
     await locking.up();
     final interrupted = await hold();
     await interrupted.cancel();
@@ -577,6 +598,67 @@ void main() {
       await tester.pumpAndSettle();
       expect(sent, 1);
       expect(mic, findsOneWidget);
+      expect(tester.takeException(), isNull);
+    },
+  );
+
+  testWidgets(
+    'voice playback uses the V2 controls and retains message metadata',
+    (tester) async {
+      _viewport(tester, const Size(320, 480), dpr: 2, textScale: 1.5);
+      addTearDown(tester.view.reset);
+      addTearDown(tester.platformDispatcher.clearTextScaleFactorTestValue);
+      var playing = false;
+
+      await tester.pumpWidget(
+        MaterialApp(
+          home: Scaffold(
+            body: Center(
+              child: SizedBox(
+                width: 214,
+                child: StatefulBuilder(
+                  builder: (context, setState) => Column(
+                    mainAxisSize: MainAxisSize.min,
+                    children: [
+                      for (final mine in [false, true])
+                        V2VoiceMessage(
+                          mine: mine,
+                          duration: '0:10',
+                          metadata: Text(
+                            mine ? '3:14 PM · Delivered' : '3:13 PM',
+                          ),
+                          playLabel: playing
+                              ? 'Pause voice message'
+                              : 'Play voice message',
+                          playing: playing,
+                          playExtent: 44,
+                          onPlay: () => setState(() => playing = !playing),
+                          waveform: V2VoiceWaveform(
+                            mine: mine,
+                            progress: playing ? .4 : 0,
+                          ),
+                        ),
+                    ],
+                  ),
+                ),
+              ),
+            ),
+          ),
+        ),
+      );
+      Finder art(String name) => find.byWidgetPredicate(
+        (widget) => widget is V2Artwork && widget.name == name,
+      );
+      expect(art('play_incoming'), findsOneWidget);
+      expect(art('play_outgoing'), findsOneWidget);
+      await tester.tap(find.bySemanticsLabel('Play voice message').first);
+      await tester.pumpAndSettle();
+      expect(art('chat_pause'), findsNWidgets(2));
+      expect(art('wave_outgoing'), findsNWidgets(2));
+      expect(find.text('3:14 PM · Delivered'), findsOneWidget);
+      await tester.tap(find.bySemanticsLabel('Pause voice message').first);
+      await tester.pumpAndSettle();
+      expect(art('play_incoming'), findsOneWidget);
       expect(tester.takeException(), isNull);
     },
   );

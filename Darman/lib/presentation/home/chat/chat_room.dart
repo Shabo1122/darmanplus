@@ -88,6 +88,7 @@ class _ChatRoomScreenState extends State<ChatRoomScreen>
   final ScrollController _scrollController = ScrollController();
   final AudioRecorder _recorder = AudioRecorder();
   final ChatVoiceCues _voiceCues = ChatVoiceCues();
+  final _voiceCancelProgress = ValueNotifier<double>(0);
 
   ChatRoomModel? _room;
 
@@ -2681,6 +2682,7 @@ class _ChatRoomScreenState extends State<ChatRoomScreen>
                           attachmentOpen: _attachmentsOpen,
                           recording: _recording,
                           voiceHeld: _voiceMode == _VoiceMode.holding,
+                          voiceCancelProgress: _voiceCancelProgress,
                           recordingLocked: _voiceMode == _VoiceMode.locked,
                           recordingPaused: _recordingPaused,
                           recordingBusy: _recordingBusy,
@@ -2843,13 +2845,11 @@ class _ChatRoomScreenState extends State<ChatRoomScreen>
                             },
                       art: AnimatedSwitcher(
                         duration: const Duration(milliseconds: 160),
-                        child: Icon(
-                          _finishActionsOpen
-                              ? Icons.close_rounded
-                              : Icons.more_horiz_rounded,
+                        child: V2Artwork(
+                          _finishActionsOpen ? 'auth_close' : 'chat_more',
                           key: ValueKey(_finishActionsOpen),
-                          size: 23,
-                          color: V2Colors.ink,
+                          width: 21,
+                          tint: V2Colors.ink,
                         ),
                       ),
                     )
@@ -2905,6 +2905,7 @@ class _ChatRoomScreenState extends State<ChatRoomScreen>
     _recordingTimer?.cancel();
     _amplitudeSubscription?.cancel();
 
+    _voiceCancelProgress.dispose();
     unawaited(_voiceCues.dispose());
     _recorder.dispose();
     _textController.dispose();
@@ -3023,10 +3024,10 @@ class _SystemMessage extends StatelessWidget {
 // =============================================================================
 // WHATSAPP-LIKE MESSAGE BUBBLE
 // =============================================================================
-const _chatAvatarFallback = AppIcon(
-  Icons.person_rounded,
-  size: 23,
-  color: AppColors.brand,
+const _chatAvatarFallback = V2Artwork(
+  'guest_profile',
+  width: 23,
+  tint: V2Colors.brand,
 );
 
 class _MessageBubble extends StatelessWidget {
@@ -3152,6 +3153,11 @@ class _MessageBubble extends StatelessWidget {
                           repository: repository,
                           duration: message.voiceDurationSeconds,
                           mine: mine,
+                          metadata: _MessageMeta(
+                            message: message,
+                            mine: mine,
+                            onRetry: onRetry,
+                          ),
                           localFile:
                               message.status == MessageStatus.sending ||
                               message.status == MessageStatus.failed,
@@ -3167,9 +3173,9 @@ class _MessageBubble extends StatelessWidget {
                         ),
 
                       // -------------------------------------------------------
-                      // META FOR DOCUMENT / VOICE
+                      // META FOR DOCUMENT
                       // -------------------------------------------------------
-                      if (_isDocument || _isVoice) ...[
+                      if (_isDocument) ...[
                         const SizedBox(height: 5),
 
                         Align(
@@ -3301,10 +3307,11 @@ class _SwipeToReplyState extends State<_SwipeToReply> {
                   color: AppColors.brand.withValues(alpha: .12),
                   shape: BoxShape.circle,
                 ),
-                child: const AppIcon(
-                  Icons.reply_rounded,
-                  size: 19,
-                  color: AppColors.brand,
+                child: const V2Artwork(
+                  'chat_reply',
+                  width: 19,
+                  directional: true,
+                  tint: V2Colors.brand,
                 ),
               ),
             ),
@@ -3511,10 +3518,10 @@ class _ImageMessageState extends State<_ImageMessage> {
       color: const Color(0xFFE8EBEF),
       alignment: Alignment.center,
       child: error
-          ? AppIcon(
-              Icons.broken_image_outlined,
-              size: 30,
-              color: AppColors.textSecondary,
+          ? const V2Artwork(
+              'attachment_gallery',
+              width: 28,
+              tint: V2Colors.detail,
             )
           : SizedBox(
               width: 22,
@@ -3578,19 +3585,20 @@ class _VideoMessageState extends State<_VideoMessage> {
             borderRadius: BorderRadius.circular(14),
           ),
           child: snapshot.hasError
-              ? const AppIcon(
-                  Icons.broken_image_outlined,
-                  color: Colors.white54,
+              ? const V2Artwork(
+                  'attachment_gallery',
+                  width: 24,
+                  tint: Colors.white54,
                 )
               : snapshot.hasData
               ? const Center(
                   child: CircleAvatar(
                     radius: 27,
                     backgroundColor: Colors.white24,
-                    child: AppIcon(
-                      Icons.play_arrow_rounded,
-                      size: 35,
-                      color: Colors.white,
+                    child: V2Artwork(
+                      'play_incoming',
+                      width: 38,
+                      tint: Colors.white,
                     ),
                   ),
                 )
@@ -3711,7 +3719,7 @@ class _FullScreenImageViewer extends StatelessWidget {
           tooltip: 'Save to gallery',
           onPressed: () =>
               _saveMedia(context, url, video: false, fileName: fileName),
-          icon: const AppIcon(Icons.download_rounded),
+          icon: const V2Artwork('chat_download', width: 24, tint: Colors.white),
         ),
       ],
     ),
@@ -3724,8 +3732,11 @@ class _FullScreenImageViewer extends StatelessWidget {
           cacheKey: cacheKey,
           fit: BoxFit.contain,
           useOldImageOnUrlChange: true,
-          errorWidget: (_, _, _) =>
-              const AppIcon(Icons.broken_image_outlined, color: Colors.white),
+          errorWidget: (_, _, _) => const V2Artwork(
+            'attachment_gallery',
+            width: 24,
+            tint: Colors.white,
+          ),
         ),
       ),
     ),
@@ -3785,7 +3796,7 @@ class _FullScreenVideoViewerState extends State<_FullScreenVideoViewer> {
             video: true,
             fileName: widget.fileName,
           ),
-          icon: const AppIcon(Icons.download_rounded),
+          icon: const V2Artwork('chat_download', width: 24, tint: Colors.white),
         ),
       ],
     ),
@@ -3929,12 +3940,10 @@ class _DocumentMessage extends StatelessWidget {
                   borderRadius: BorderRadius.circular(11),
                 ),
                 alignment: Alignment.center,
-                child: AppIcon(
-                  _isPdf
-                      ? Icons.picture_as_pdf_outlined
-                      : Icons.description_outlined,
-                  size: 24,
-                  color: mine
+                child: V2Artwork(
+                  'file',
+                  width: 24,
+                  tint: mine
                       ? Colors.white
                       : _isPdf
                       ? const Color(0xFFD92D20)
@@ -3993,10 +4002,10 @@ class _DocumentMessage extends StatelessWidget {
                       shape: BoxShape.circle,
                     ),
                     alignment: Alignment.center,
-                    child: AppIcon(
-                      Icons.download_rounded,
-                      size: 18,
-                      color: mine ? Colors.white : AppColors.textSecondary,
+                    child: V2Artwork(
+                      'chat_download',
+                      width: 18,
+                      tint: mine ? Colors.white : V2Colors.detail,
                     ),
                   ),
                 ),
@@ -4019,6 +4028,7 @@ class _VoicePlayer extends StatefulWidget {
     required this.path,
     required this.repository,
     required this.mine,
+    required this.metadata,
     this.localFile = false,
     this.duration,
   });
@@ -4027,6 +4037,7 @@ class _VoicePlayer extends StatefulWidget {
   final ChatRepository repository;
   final int? duration;
   final bool mine;
+  final Widget metadata;
   final bool localFile;
 
   @override
@@ -4128,16 +4139,7 @@ class _VoicePlayerState extends State<_VoicePlayer> {
 
   @override
   Widget build(BuildContext context) {
-    final primaryColor = widget.mine ? Colors.white : AppColors.brand;
-
-    final secondaryColor = widget.mine
-        ? Colors.white70
-        : AppColors.textSecondary;
-
-    final inactiveColor = widget.mine
-        ? Colors.white.withValues(alpha: 0.28)
-        : const Color(0xFFD8DCE1);
-
+    final strings = V2Strings.of(context);
     return SizedBox(
       width: 225,
       child: StreamBuilder<PlayerState>(
@@ -4147,165 +4149,32 @@ class _VoicePlayerState extends State<_VoicePlayer> {
           final playing =
               state?.playing == true &&
               state?.processingState != ProcessingState.completed;
-
-          return Row(
-            crossAxisAlignment: CrossAxisAlignment.center,
-            children: [
-              // -------------------------------------------------------------
-              // PLAY BUTTON
-              // -------------------------------------------------------------
-              Material(
-                color: widget.mine
-                    ? Colors.white.withValues(alpha: 0.16)
-                    : AppColors.brand.withValues(alpha: 0.10),
-                shape: const CircleBorder(),
-                child: InkWell(
-                  onTap: _loading ? null : _toggle,
-                  customBorder: const CircleBorder(),
-                  child: SizedBox(
-                    width: 44,
-                    height: 44,
-                    child: _loading
-                        ? Padding(
-                            padding: const EdgeInsets.all(12),
-                            child: CircularProgressIndicator(
-                              strokeWidth: 2,
-                              color: primaryColor,
-                            ),
-                          )
-                        : AppIcon(
-                            playing
-                                ? Icons.pause_rounded
-                                : Icons.play_arrow_rounded,
-                            size: 25,
-                            color: primaryColor,
-                          ),
-                  ),
+          return StreamBuilder<Duration>(
+            stream: _player.positionStream,
+            builder: (context, positionSnapshot) {
+              final position = positionSnapshot.data ?? Duration.zero;
+              final total = _player.duration ?? _fallbackDuration;
+              final totalMs = total.inMilliseconds;
+              final progress = totalMs > 0
+                  ? position.inMilliseconds / totalMs
+                  : 0.0;
+              return V2VoiceMessage(
+                mine: widget.mine,
+                playExtent: 44,
+                playing: playing,
+                loading: _loading,
+                playLabel: strings[playing ? 'pausePlayback' : 'play'],
+                onPlay: _toggle,
+                duration: _formatDuration(
+                  position > Duration.zero ? position : total,
                 ),
-              ),
-
-              const SizedBox(width: 11),
-
-              // -------------------------------------------------------------
-              // AUDIO DETAILS
-              // -------------------------------------------------------------
-              Expanded(
-                child: StreamBuilder<Duration>(
-                  stream: _player.positionStream,
-                  builder: (context, positionSnapshot) {
-                    final position = positionSnapshot.data ?? Duration.zero;
-
-                    final playerDuration = _player.duration;
-
-                    final total = playerDuration ?? _fallbackDuration;
-
-                    final totalMs = total.inMilliseconds <= 0
-                        ? 1
-                        : total.inMilliseconds;
-
-                    final progress = (position.inMilliseconds / totalMs).clamp(
-                      0.0,
-                      1.0,
-                    );
-
-                    return Column(
-                      mainAxisSize: MainAxisSize.min,
-                      crossAxisAlignment: CrossAxisAlignment.start,
-                      children: [
-                        // ---------------------------------------------------
-                        // WAVEFORM
-                        // ---------------------------------------------------
-                        SizedBox(
-                          height: 25,
-                          child: LayoutBuilder(
-                            builder: (context, constraints) {
-                              const barWidth = 2.2;
-                              const spacing = 2.4;
-
-                              final count =
-                                  (constraints.maxWidth / (barWidth + spacing))
-                                      .floor();
-
-                              return Row(
-                                crossAxisAlignment: CrossAxisAlignment.center,
-                                children: List.generate(count, (index) {
-                                  final fraction = count <= 1
-                                      ? 0.0
-                                      : index / (count - 1);
-
-                                  final active = fraction <= progress;
-
-                                  final pattern = [
-                                    7.0,
-                                    12.0,
-                                    18.0,
-                                    10.0,
-                                    15.0,
-                                    21.0,
-                                    13.0,
-                                    8.0,
-                                    17.0,
-                                    11.0,
-                                    20.0,
-                                    14.0,
-                                  ];
-
-                                  final height =
-                                      pattern[index % pattern.length];
-
-                                  return Container(
-                                    width: barWidth,
-                                    height: height,
-                                    margin: const EdgeInsets.only(
-                                      right: spacing,
-                                    ),
-                                    decoration: BoxDecoration(
-                                      color: active
-                                          ? primaryColor
-                                          : inactiveColor,
-                                      borderRadius: BorderRadius.circular(20),
-                                    ),
-                                  );
-                                }),
-                              );
-                            },
-                          ),
-                        ),
-
-                        const SizedBox(height: 4),
-
-                        // ---------------------------------------------------
-                        // TIME
-                        // ---------------------------------------------------
-                        Row(
-                          children: [
-                            Text(
-                              position > Duration.zero
-                                  ? _formatDuration(position)
-                                  : _formatDuration(total),
-                              style: GoogleFonts.outfit(
-                                fontSize: 9.7,
-                                height: 1,
-                                fontWeight: FontWeight.w400,
-                                color: secondaryColor,
-                              ),
-                            ),
-
-                            const Spacer(),
-
-                            AppIcon(
-                              Icons.mic_rounded,
-                              size: 12,
-                              color: secondaryColor,
-                            ),
-                          ],
-                        ),
-                      ],
-                    );
-                  },
+                waveform: V2VoiceWaveform(
+                  mine: widget.mine,
+                  progress: progress,
                 ),
-              ),
-            ],
+                metadata: widget.metadata,
+              );
+            },
           );
         },
       ),
@@ -4347,21 +4216,12 @@ class _ReplyBubble extends StatelessWidget {
     return strings['document'];
   }
 
-  IconData get _icon {
-    if (message?.type == MessageType.image) {
-      return Icons.image_outlined;
-    }
-
-    if (message?.type == MessageType.voice) {
-      return Icons.mic_none_rounded;
-    }
-
-    if (message?.type == MessageType.file) {
-      return Icons.description_outlined;
-    }
-
-    return Icons.reply_rounded;
-  }
+  String get _icon => switch (message?.type) {
+    MessageType.image => 'attachment_gallery',
+    MessageType.voice => 'voice',
+    MessageType.file => 'file',
+    _ => 'chat_reply',
+  };
 
   @override
   Widget build(BuildContext context) {
@@ -4389,10 +4249,11 @@ class _ReplyBubble extends StatelessWidget {
         child: Row(
           crossAxisAlignment: CrossAxisAlignment.center,
           children: [
-            AppIcon(
+            V2Artwork(
               _icon,
-              size: 14,
-              color: mine ? Colors.white70 : AppColors.textSecondary,
+              width: 14,
+              directional: _icon == 'chat_reply',
+              tint: mine ? Colors.white70 : V2Colors.detail,
             ),
             const SizedBox(width: 7),
             Expanded(
@@ -4430,7 +4291,7 @@ class _DeletedMessage extends StatelessWidget {
     return Row(
       mainAxisSize: MainAxisSize.min,
       children: [
-        AppIcon(Icons.block_rounded, size: 14, color: color),
+        V2Artwork('auth_close', width: 14, tint: color),
 
         const SizedBox(width: 6),
 
@@ -4494,17 +4355,16 @@ class _MessageMeta extends StatelessWidget {
             onTap: message.status == MessageStatus.failed ? onRetry : null,
             child: Padding(
               padding: const EdgeInsets.all(2),
-              child: AppIcon(
-                message.status == MessageStatus.sending
-                    ? Icons.access_time_rounded
-                    : message.status == MessageStatus.failed
-                    ? Icons.error_outline_rounded
-                    : message.status == MessageStatus.read ||
-                          message.status == MessageStatus.delivered
-                    ? Icons.done_all_rounded
-                    : Icons.done_rounded,
-                size: message.status == MessageStatus.failed ? 15 : 13,
-                color: message.status == MessageStatus.failed
+              child: V2Artwork(
+                switch (message.status) {
+                  MessageStatus.sending => 'pending_schedule',
+                  MessageStatus.failed => 'chat_retry',
+                  MessageStatus.read ||
+                  MessageStatus.delivered => 'chat_delivered',
+                  _ => 'onboarding_gender_check',
+                },
+                width: message.status == MessageStatus.failed ? 15 : 13,
+                tint: message.status == MessageStatus.failed
                     ? const Color(0xFFFFD2CC)
                     : onMedia
                     ? Colors.white
@@ -4530,6 +4390,7 @@ class _Composer extends StatelessWidget {
     required this.maxLines,
     required this.attachmentOpen,
     required this.voiceHeld,
+    required this.voiceCancelProgress,
     required this.recordingLocked,
     required this.recordingBusy,
     required this.reply,
@@ -4558,6 +4419,7 @@ class _Composer extends StatelessWidget {
   final int maxLines;
   final bool attachmentOpen;
   final bool voiceHeld;
+  final ValueNotifier<double> voiceCancelProgress;
   final bool recordingLocked;
   final bool recordingBusy;
   final ChatMessageModel? reply;
@@ -4634,10 +4496,11 @@ class _Composer extends StatelessWidget {
                 ),
                 child: Row(
                   children: [
-                    AppIcon(
-                      Icons.reply_rounded,
-                      size: 15,
-                      color: AppColors.brand,
+                    const V2Artwork(
+                      'chat_reply',
+                      width: 15,
+                      directional: true,
+                      tint: V2Colors.brand,
                     ),
 
                     const SizedBox(width: 7),
@@ -4657,7 +4520,7 @@ class _Composer extends StatelessWidget {
                     IconButton(
                       visualDensity: VisualDensity.compact,
                       onPressed: onCancelReply,
-                      icon: const AppIcon(Icons.close_rounded, size: 17),
+                      icon: const V2Artwork('auth_close', width: 17),
                     ),
                   ],
                 ),
@@ -4705,6 +4568,7 @@ class _Composer extends StatelessWidget {
                                   elapsed: recordingElapsed,
                                   waveform: waveform,
                                   recording: recording && !recordingBusy,
+                                  cancelProgress: voiceCancelProgress,
                                 )
                               : null,
                           onVoice: sending ? null : onSend,
@@ -4713,6 +4577,8 @@ class _Composer extends StatelessWidget {
                               : ChatVoiceHoldButton(
                                   holding: voiceHeld && !recordingBusy,
                                   onPrepare: onVoicePrepare,
+                                  onCancelProgress: (progress) =>
+                                      voiceCancelProgress.value = progress,
                                   onStart: onVoiceHoldStart,
                                   onRelease: onVoiceHoldEnd,
                                   onLock: onVoiceLock,
@@ -4911,10 +4777,10 @@ class _PatientAppointmentStatusBar extends StatelessWidget {
                   shape: BoxShape.circle,
                 ),
                 alignment: Alignment.center,
-                child: const AppIcon(
-                  Icons.schedule_rounded,
-                  size: 18,
-                  color: AppColors.brand,
+                child: const V2Artwork(
+                  'pending_schedule',
+                  width: 18,
+                  tint: V2Colors.brand,
                 ),
               ),
               const SizedBox(width: 10),
@@ -5451,11 +5317,7 @@ class _ClosedNotice extends StatelessWidget {
         child: Row(
           mainAxisAlignment: MainAxisAlignment.center,
           children: [
-            AppIcon(
-              Icons.lock_outline_rounded,
-              size: 15,
-              color: AppColors.textSecondary,
-            ),
+            V2Artwork('consult_lock', width: 15, tint: AppColors.textSecondary),
 
             const SizedBox(width: 7),
 
@@ -5561,10 +5423,10 @@ class _ErrorView extends StatelessWidget {
                 shape: BoxShape.circle,
               ),
               alignment: Alignment.center,
-              child: AppIcon(
-                Icons.chat_bubble_outline_rounded,
-                size: 24,
-                color: AppColors.textSecondary,
+              child: V2Artwork(
+                'connected_chat',
+                width: 24,
+                tint: AppColors.textSecondary,
               ),
             ),
 

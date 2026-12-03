@@ -576,14 +576,10 @@ class _StageBPreviewState extends State<_StageBPreview> {
         content: V2VoiceMessage(
           mine: mine,
           duration: duration,
-          time: time,
+          metadata: V2MessageTime(time, mine: mine, line: 15),
           playLabel: strings['play'],
           onPlay: () {},
-          waveform: V2Artwork(
-            mine ? 'wave_outgoing' : 'wave_incoming',
-            width: 170,
-            height: 26,
-          ),
+          waveform: V2VoiceWaveform(mine: mine),
         ),
       ),
     ],

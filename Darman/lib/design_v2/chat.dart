@@ -574,18 +574,24 @@ class V2VoiceMessage extends StatelessWidget {
     super.key,
     required this.mine,
     required this.duration,
-    required this.time,
+    required this.metadata,
     required this.waveform,
     required this.playLabel,
     required this.onPlay,
+    this.playing = false,
+    this.loading = false,
+    this.playExtent = 34,
   });
 
   final bool mine;
   final String duration;
-  final String time;
+  final Widget metadata;
   final Widget waveform;
   final String playLabel;
   final VoidCallback? onPlay;
+  final bool playing;
+  final bool loading;
+  final double playExtent;
 
   @override
   Widget build(BuildContext context) => Row(
@@ -593,11 +599,25 @@ class V2VoiceMessage extends StatelessWidget {
     children: [
       V2IconAction(
         label: playLabel,
-        onPressed: onPlay,
-        extent: 34,
+        onPressed: loading ? null : onPlay,
+        extent: playExtent,
         visualSize: 34,
         fill: mine ? V2Colors.surface : V2Colors.paleBlue,
-        art: V2Artwork(mine ? 'play_outgoing' : 'play_incoming', width: 19),
+        art: loading
+            ? const SizedBox.square(
+                dimension: 16,
+                child: CircularProgressIndicator(
+                  strokeWidth: 2,
+                  color: V2Colors.brand,
+                ),
+              )
+            : V2Artwork(
+                playing
+                    ? 'chat_pause'
+                    : (mine ? 'play_outgoing' : 'play_incoming'),
+                width: 19,
+                tint: playing ? V2Colors.brand : null,
+              ),
       ),
       const SizedBox(width: 10),
       Expanded(
@@ -621,7 +641,7 @@ class V2VoiceMessage extends StatelessWidget {
                     color: mine ? V2Colors.surface : V2Colors.detail,
                   ),
                 ),
-                Flexible(child: V2MessageTime(time, mine: mine, line: 15)),
+                Flexible(child: metadata),
               ],
             ),
           ],
@@ -629,6 +649,57 @@ class V2VoiceMessage extends StatelessWidget {
       ),
     ],
   );
+}
+
+class V2VoiceWaveform extends StatelessWidget {
+  const V2VoiceWaveform({super.key, required this.mine, this.progress = 0});
+
+  final bool mine;
+  final double progress;
+
+  @override
+  Widget build(BuildContext context) {
+    final asset = mine ? 'wave_outgoing' : 'wave_incoming';
+    return LayoutBuilder(
+      builder: (context, bounds) {
+        final width = math.min(bounds.maxWidth, 170.0);
+        return SizedBox(
+          width: width,
+          height: 26,
+          child: Stack(
+            fit: StackFit.expand,
+            children: [
+              V2Artwork(asset, width: width, height: 26),
+              if (progress > 0)
+                ClipRect(
+                  clipper: _VoiceProgressClip(progress),
+                  child: V2Artwork(
+                    asset,
+                    width: width,
+                    height: 26,
+                    tint: mine ? V2Colors.surface : V2Colors.brand,
+                  ),
+                ),
+            ],
+          ),
+        );
+      },
+    );
+  }
+}
+
+class _VoiceProgressClip extends CustomClipper<Rect> {
+  const _VoiceProgressClip(this.progress);
+
+  final double progress;
+
+  @override
+  Rect getClip(Size size) =>
+      Rect.fromLTWH(0, 0, size.width * progress.clamp(0.0, 1.0), size.height);
+
+  @override
+  bool shouldReclip(_VoiceProgressClip oldClipper) =>
+      oldClipper.progress != progress;
 }
 
 class V2MessageComposer extends StatelessWidget {

@@ -1,5 +1,6 @@
 import 'package:darmaan/design_v2/foundation.dart';
 import 'package:darmaan/design_v2/localization.dart';
+import 'package:flutter/foundation.dart';
 import 'package:flutter/gestures.dart';
 import 'package:flutter/material.dart';
 
@@ -12,6 +13,7 @@ class ChatVoiceHoldButton extends StatefulWidget {
     required this.onLock,
     required this.onTapRecord,
     this.onPrepare,
+    this.onCancelProgress,
   });
 
   final bool holding;
@@ -20,6 +22,7 @@ class ChatVoiceHoldButton extends StatefulWidget {
   final VoidCallback onLock;
   final VoidCallback onTapRecord;
   final VoidCallback? onPrepare;
+  final ValueChanged<double>? onCancelProgress;
 
   @override
   State<ChatVoiceHoldButton> createState() => _ChatVoiceHoldButtonState();
@@ -40,7 +43,6 @@ class _ChatVoiceHoldButtonState extends State<ChatVoiceHoldButton> {
     if (oldWidget.holding && !widget.holding) {
       _tracking = false;
       _pointer = null;
-      _drag = Offset.zero;
     }
   }
 
@@ -49,30 +51,26 @@ class _ChatVoiceHoldButtonState extends State<ChatVoiceHoldButton> {
     setState(() {
       _tracking = false;
       _pointer = null;
-      _drag = Offset.zero;
     });
     widget.onRelease(send);
   }
 
   void _move(Offset offset, bool rtl) {
     if (!_tracking) return;
-    final cancel = rtl ? offset.dx : -offset.dx;
-    if (cancel >= _cancelDistance) {
+    final cancel = (rtl ? offset.dx : -offset.dx) / _cancelDistance;
+    final lock = -offset.dy / _lockDistance;
+    if (cancel >= 1 && cancel >= lock) {
       _release(false);
-    } else if (offset.dy <= -_lockDistance) {
+    } else if (lock >= 1) {
       setState(() {
         _tracking = false;
         _pointer = null;
-        _drag = Offset.zero;
       });
       widget.onLock();
     } else {
-      setState(() {
-        _drag = Offset(
-          cancel.clamp(0.0, _cancelDistance) / _cancelDistance,
-          (-offset.dy).clamp(0.0, _lockDistance) / _lockDistance,
-        );
-      });
+      final cancelProgress = cancel.clamp(0.0, 1.0);
+      setState(() => _drag = Offset(cancelProgress, lock.clamp(0.0, 1.0)));
+      widget.onCancelProgress?.call(cancelProgress);
     }
   }
 
@@ -102,7 +100,11 @@ class _ChatVoiceHoldButtonState extends State<ChatVoiceHoldButton> {
       child: Listener(
         onPointerDown: (event) {
           if (_pointer != null || event.buttons != kPrimaryButton) return;
-          setState(() => _pointer = event.pointer);
+          setState(() {
+            _pointer = event.pointer;
+            _drag = Offset.zero;
+          });
+          widget.onCancelProgress?.call(0);
           widget.onPrepare?.call();
         },
         onPointerUp: _endPointer,
@@ -136,40 +138,17 @@ class _ChatVoiceHoldButtonState extends State<ChatVoiceHoldButton> {
             clipBehavior: Clip.none,
             children: [
               PositionedDirectional(
-                bottom: 74,
-                end: 9,
+                bottom: 69,
+                end: 8,
                 child: IgnorePointer(
                   child: AnimatedSlide(
-                    offset: holding ? Offset.zero : const Offset(0, .2),
+                    offset: holding ? Offset.zero : const Offset(0, .15),
                     duration: reveal,
                     curve: Curves.easeOutCubic,
                     child: AnimatedOpacity(
                       opacity: holding ? 1 : 0,
                       duration: reveal,
-                      child: Transform.translate(
-                        offset: Offset(0, reduceMotion ? 0 : -8 * _drag.dy),
-                        child: Container(
-                          width: 38,
-                          padding: const EdgeInsets.symmetric(vertical: 7),
-                          decoration: BoxDecoration(
-                            color: Color.lerp(
-                              V2Colors.surface,
-                              V2Colors.brand.withValues(alpha: .16),
-                              _drag.dy,
-                            ),
-                            borderRadius: BorderRadius.circular(V2Metrics.pill),
-                          ),
-                          child: Icon(
-                            Icons.lock_outline_rounded,
-                            size: 20,
-                            color: Color.lerp(
-                              V2Colors.detail,
-                              V2Colors.brand,
-                              _drag.dy,
-                            ),
-                          ),
-                        ),
-                      ),
+                      child: _VoiceLockGuide(progress: _drag.dy),
                     ),
                   ),
                 ),
@@ -181,18 +160,18 @@ class _ChatVoiceHoldButtonState extends State<ChatVoiceHoldButton> {
                 child: const Center(child: V2Artwork('voice', width: 21)),
                 builder: (context, progress, icon) {
                   final lift = reduceMotion ? 0.0 : progress * 9;
-                  final drag = reduceMotion ? Offset.zero : _drag;
+                  final drag = reduceMotion ? Offset.zero : _drag * progress;
                   final inward = reduceMotion
                       ? 0.0
-                      : progress * 4 + drag.dx * 13;
+                      : progress * 4 + drag.dx * 24;
                   return Transform.translate(
                     offset: Offset(
                       rtl ? inward : -inward,
-                      -lift - drag.dy * 10,
+                      -lift - drag.dy * 35,
                     ),
                     transformHitTests: false,
                     child: Transform.scale(
-                      scale: 1 + progress * .44,
+                      scale: 1 + progress * .44 - drag.dy * .19,
                       transformHitTests: false,
                       child: SizedBox.square(
                         key: const ValueKey('voice-mic-circle'),
@@ -232,6 +211,63 @@ class _ChatVoiceHoldButtonState extends State<ChatVoiceHoldButton> {
   }
 }
 
+class _VoiceLockGuide extends StatelessWidget {
+  const _VoiceLockGuide({required this.progress});
+
+  final double progress;
+
+  @override
+  Widget build(BuildContext context) => Container(
+    key: const ValueKey('voice-lock-guide'),
+    width: 40,
+    height: 82,
+    padding: const EdgeInsets.symmetric(vertical: 7),
+    decoration: BoxDecoration(
+      color: V2Colors.surface,
+      borderRadius: BorderRadius.circular(V2Metrics.pill),
+      boxShadow: [
+        BoxShadow(
+          color: V2Colors.ink.withValues(alpha: .07),
+          blurRadius: 12,
+          offset: const Offset(0, 3),
+        ),
+      ],
+    ),
+    child: Column(
+      mainAxisAlignment: MainAxisAlignment.spaceBetween,
+      children: [
+        SizedBox.square(
+          dimension: 28,
+          child: DecoratedBox(
+            decoration: BoxDecoration(
+              shape: BoxShape.circle,
+              color: Color.lerp(V2Colors.field, V2Colors.paleBlue, progress),
+            ),
+            child: Center(
+              child: V2Artwork(
+                progress >= .72 ? 'consult_lock' : 'chat_unlocked',
+                width: 17,
+                tint: Color.lerp(V2Colors.detail, V2Colors.brand, progress),
+              ),
+            ),
+          ),
+        ),
+        Padding(
+          padding: const EdgeInsets.only(bottom: 8),
+          child: RotatedBox(
+            quarterTurns: -1,
+            child: V2Artwork(
+              'discovery_next',
+              width: 15,
+              tint: Color.lerp(V2Colors.muted, V2Colors.brand, progress),
+            ),
+          ),
+        ),
+      ],
+    ),
+  );
+}
+
 String _stamp(Duration elapsed) {
   final minutes = elapsed.inMinutes.toString().padLeft(2, '0');
   final seconds = elapsed.inSeconds.remainder(60).toString().padLeft(2, '0');
@@ -244,43 +280,40 @@ class ChatHeldVoiceInfo extends StatelessWidget {
     required this.elapsed,
     required this.waveform,
     required this.recording,
+    required this.cancelProgress,
   });
 
   final Duration elapsed;
   final List<double> waveform;
   final bool recording;
+  final ValueListenable<double> cancelProgress;
 
   @override
   Widget build(BuildContext context) {
-    final fade = MediaQuery.disableAnimationsOf(context)
-        ? Duration.zero
-        : const Duration(milliseconds: 150);
+    final rtl = Directionality.of(context) == TextDirection.rtl;
+    final reduceMotion = MediaQuery.disableAnimationsOf(context);
     return Padding(
-      padding: const EdgeInsets.symmetric(horizontal: 13, vertical: 9),
+      padding: const EdgeInsetsDirectional.fromSTEB(13, 9, 22, 9),
       child: LayoutBuilder(
         builder: (context, constraints) => Row(
-          spacing: 8,
+          spacing: 6,
           children: [
-            AnimatedContainer(
-              duration: fade,
-              width: 7,
-              height: 7,
-              decoration: BoxDecoration(
-                shape: BoxShape.circle,
-                color: recording
-                    ? Theme.of(context).colorScheme.error
-                    : V2Colors.muted,
-              ),
+            V2Artwork(
+              'voice',
+              width: 17,
+              tint: recording
+                  ? Theme.of(context).colorScheme.error
+                  : V2Colors.muted,
             ),
             Text(
               _stamp(elapsed),
               textDirection: TextDirection.ltr,
               style: v2Type(14, 19, weight: FontWeight.w500),
             ),
-            if (constraints.maxWidth >= 204 &&
+            if (constraints.maxWidth >= 214 &&
                 MediaQuery.textScalerOf(context).scale(13) <= 16)
               SizedBox(
-                width: 35,
+                width: 30,
                 height: 22,
                 child: CustomPaint(
                   painter: _RecordingWaveform(
@@ -291,12 +324,43 @@ class ChatHeldVoiceInfo extends StatelessWidget {
                 ),
               ),
             Expanded(
-              child: Text(
-                V2Strings.of(context)['slideToCancelVoice'],
-                maxLines: 2,
-                overflow: TextOverflow.ellipsis,
-                textAlign: TextAlign.end,
-                style: v2Type(13, 18, color: V2Colors.detail),
+              child: ValueListenableBuilder<double>(
+                valueListenable: cancelProgress,
+                child: Row(
+                  mainAxisAlignment: MainAxisAlignment.end,
+                  spacing: 3,
+                  children: [
+                    RotatedBox(
+                      quarterTurns: rtl ? 0 : 2,
+                      child: const V2Artwork(
+                        'discovery_next',
+                        width: 13,
+                        tint: V2Colors.detail,
+                      ),
+                    ),
+                    Flexible(
+                      child: Text(
+                        V2Strings.of(context)['slideToCancelVoice'],
+                        maxLines: 2,
+                        overflow: TextOverflow.ellipsis,
+                        textAlign: TextAlign.end,
+                        style: v2Type(13, 18, color: V2Colors.detail),
+                      ),
+                    ),
+                  ],
+                ),
+                builder: (context, progress, hint) => ClipRect(
+                  child: Transform.translate(
+                    offset: Offset(
+                      reduceMotion ? 0 : (rtl ? 1 : -1) * progress * 19,
+                      0,
+                    ),
+                    child: Opacity(
+                      opacity: reduceMotion ? 1 : 1 - progress * .35,
+                      child: hint,
+                    ),
+                  ),
+                ),
               ),
             ),
           ],
@@ -414,11 +478,11 @@ class ChatLockedVoiceControls extends StatelessWidget {
                     visualSize: 38,
                     art: AnimatedSwitcher(
                       duration: motion,
-                      child: Icon(
-                        paused ? Icons.play_arrow_rounded : Icons.pause_rounded,
+                      child: V2Artwork(
+                        paused ? 'play_incoming' : 'chat_pause',
                         key: ValueKey(paused),
-                        size: 22,
-                        color: V2Colors.ink,
+                        width: 21,
+                        tint: V2Colors.ink,
                       ),
                     ),
                   ),
