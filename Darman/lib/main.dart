@@ -67,7 +67,8 @@ Future<void> _initialize() async {
     FlutterError.dumpErrorToConsole(details);
   };
   FirebaseMessaging.onBackgroundMessage(firebaseMessagingBackgroundHandler);
-  const liveReview = kDebugMode && bool.fromEnvironment('DARMAN_LIVE_REVIEW');
+  const liveReview =
+      !kReleaseMode && bool.fromEnvironment('DARMAN_LIVE_REVIEW');
   await Future.wait([
     FirebaseAnalytics.instance.setAnalyticsCollectionEnabled(!liveReview),
     FirebaseInAppMessaging.instance.setAutomaticDataCollectionEnabled(

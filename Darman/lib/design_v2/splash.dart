@@ -58,7 +58,7 @@ class _V2SplashRevealState extends State<V2SplashReveal>
     final step = elapsed - _previousTick;
     _previousTick = elapsed;
     // A stalled startup frame should delay the reveal instead of skipping it.
-    const maxStep = Duration(milliseconds: 48);
+    const maxStep = Duration(milliseconds: 32);
     _playbackTime += step > maxStep ? maxStep : step;
     final linear =
         ((_playbackTime - V2SplashReveal.delay).inMicroseconds /
@@ -108,6 +108,24 @@ class V2SplashFrame extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final active = progress < 1 || authoredMidpoint;
+    // Finish fading the intact wordmark before the opening exposes the page.
+    const wordmarkFadeEnd = .075;
+    const openingFadeEnd = .24;
+    final opens = authoredMidpoint || progress > wordmarkFadeEnd;
+    final tint = authoredMidpoint || !opens
+        ? 0.0
+        : 1 -
+              Curves.easeInOut.transform(
+                ((progress - wordmarkFadeEnd) /
+                        (openingFadeEnd - wordmarkFadeEnd))
+                    .clamp(0.0, 1.0),
+              );
+    final wordmarkOpacity = authoredMidpoint
+        ? 0.5699999928474426
+        : 1 -
+              Curves.easeInOut.transform(
+                (progress / wordmarkFadeEnd).clamp(0.0, 1.0),
+              );
     return AnnotatedRegion<SystemUiOverlayStyle>(
       value: SystemUiOverlayStyle(
         statusBarColor: Colors.transparent,
@@ -121,27 +139,29 @@ class V2SplashFrame extends StatelessWidget {
             excluding: active,
             child: IgnorePointer(ignoring: active, child: child),
           ),
+          if (active && tint > 0)
+            ColoredBox(color: V2Colors.brand.withValues(alpha: tint)),
           if (active)
-            CustomPaint(
-              painter: _Aperture(
-                progress: progress,
-                authoredMidpoint: authoredMidpoint,
-              ),
-            ),
-          if (active)
-            Align(
-              // Figma center of the wordmark is at (196.4998245, 424.8686695).
-              alignment: const Alignment(-.0000008934, -.0027779174),
-              child: Padding(
-                padding: const EdgeInsets.symmetric(horizontal: 24),
-                child: Opacity(
-                  opacity: authoredMidpoint ? 0.5699999928474426 : 1 - progress,
-                  child: const V2Artwork(
-                    'splash_wordmark',
-                    width: 193.99832153320312,
-                    height: 37.73733901977539,
-                  ),
-                ),
+            ClipPath(
+              clipBehavior: opens ? Clip.antiAlias : Clip.none,
+              clipper: _SplashCover(progress, authoredMidpoint),
+              child: ColoredBox(
+                color: V2Colors.brand,
+                child: wordmarkOpacity == 0
+                    ? const SizedBox.expand()
+                    : Center(
+                        child: Padding(
+                          padding: const EdgeInsets.symmetric(horizontal: 24),
+                          child: Opacity(
+                            opacity: wordmarkOpacity,
+                            child: const V2Artwork(
+                              'splash_wordmark',
+                              width: 190,
+                              height: 36.96,
+                            ),
+                          ),
+                        ),
+                      ),
               ),
             ),
         ],
@@ -150,53 +170,43 @@ class V2SplashFrame extends StatelessWidget {
   }
 }
 
-class _Aperture extends CustomPainter {
-  const _Aperture({required this.progress, required this.authoredMidpoint});
+class _SplashCover extends CustomClipper<Path> {
+  const _SplashCover(this.progress, this.authoredMidpoint);
   final double progress;
   final bool authoredMidpoint;
 
   @override
-  void paint(Canvas canvas, Size size) {
+  Path getClip(Size size) {
     final from = splashAperture[authoredMidpoint ? 1 : 0];
     final to = splashAperture[authoredMidpoint ? 1 : 2];
     final scale = math.max(size.width / 393, size.height / 852);
-    canvas.save();
-    canvas.clipRect(Offset.zero & size);
     final dx = (size.width - 393 * scale) / 2;
     final dy = (size.height - 852 * scale) / 2;
-    canvas.translate(dx, dy);
-    canvas.scale(scale);
     // The source's outer contour covers the frame. Limit it to the
     // visible viewport and interpolate only the authored D opening.
     final line = Path()
       ..fillType = PathFillType.evenOdd
-      ..addRect(
-        Rect.fromLTWH(
-          -dx / scale,
-          -dy / scale,
-          size.width / scale,
-          size.height / scale,
-        ),
-      );
+      ..addRect(Offset.zero & size);
     for (var i = 6; i < from.length; i++) {
       final values = from[i];
       double p(int j) => ui.lerpDouble(values[j], to[i][j], progress)!;
+      double x(int j) => dx + p(j) * scale;
+      double y(int j) => dy + p(j) * scale;
       if (values.isEmpty) {
         line.close();
       } else if (values.length == 6) {
-        line.cubicTo(p(0), p(1), p(2), p(3), p(4), p(5));
+        line.cubicTo(x(0), y(1), x(2), y(3), x(4), y(5));
       } else if (from[i - 1].isEmpty) {
-        line.moveTo(p(0), p(1));
+        line.moveTo(x(0), y(1));
       } else {
-        line.lineTo(p(0), p(1));
+        line.lineTo(x(0), y(1));
       }
     }
-    canvas.drawPath(line, Paint()..color = V2Colors.brand);
-    canvas.restore();
+    return line;
   }
 
   @override
-  bool shouldRepaint(_Aperture oldDelegate) =>
+  bool shouldReclip(_SplashCover oldDelegate) =>
       progress != oldDelegate.progress ||
       authoredMidpoint != oldDelegate.authoredMidpoint;
 }

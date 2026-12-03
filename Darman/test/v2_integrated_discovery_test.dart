@@ -17,6 +17,7 @@ import 'package:darmaan/presentation/home/patient/screens/patient_home_screen.da
 import 'package:flutter/material.dart';
 import 'package:flutter/rendering.dart';
 import 'package:flutter/services.dart';
+import 'package:flutter_secure_storage/flutter_secure_storage.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:http/testing.dart';
 import 'package:shared_preferences/shared_preferences.dart';
@@ -307,6 +308,25 @@ void main() {
     expect(find.byType(V2DiscoveryHeader), findsNothing);
     expect(resolutions, 1);
     expect(tester.takeException(), isNull);
+  });
+
+  testWidgets('startup reveals Doctors once guest readiness completes', (
+    tester,
+  ) async {
+    FlutterSecureStorage.setMockInitialValues({});
+    final readiness = Completer<void>();
+    await tester.pumpWidget(
+      MaterialApp(home: SplashScreen(initialize: () => readiness.future)),
+    );
+    expect(find.byType(V2SplashReveal), findsNothing);
+    readiness.complete();
+    await tester.pump(const Duration(milliseconds: 100));
+    expect(find.byType(V2SplashReveal), findsOneWidget);
+    expect(find.byType(PatientHomeScreen), findsOneWidget);
+    await tester.pumpWidget(const SizedBox.shrink());
+    final disconnect = Supabase.instance.client.realtime.disconnect();
+    await tester.pump(const Duration(seconds: 10));
+    await disconnect;
   });
 
   testWidgets(

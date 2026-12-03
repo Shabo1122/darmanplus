@@ -74,16 +74,10 @@ class _SplashScreenState extends State<SplashScreen> {
         ? await OfflineCacheService.instance.readUser()
         : null;
 
-    // On a cold app start, persisted authentication can take a moment to be
-    // restored. Do not classify the user as a guest during that window.
-    if (session == null && cachedUser == null) {
-      try {
-        await auth.onAuthStateChange.first.timeout(const Duration(seconds: 3));
-      } catch (_) {
-        // A genuinely signed-out user may not produce another auth event.
-      }
-      session = auth.currentSession;
-    }
+    // Supabase.initialize has already read secure storage and set the initial
+    // session. Recheck after the cache read in case authentication completed
+    // during that read, without waiting for another event on guest launches.
+    session ??= auth.currentSession;
 
     // A verified phone session may reopen with an expired access token while
     // its refresh token is still valid. Refresh it before routing.

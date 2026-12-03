@@ -61,8 +61,8 @@ android {
     }
 
     buildTypes {
-        debug {
-            if (liveReview) {
+        configureEach {
+            if (liveReview && (name == "debug" || name == "profile")) {
                 applicationIdSuffix = ".v2live"
                 manifestPlaceholders["darmanAppLabel"] = "Darman V2 Live Review"
             }
@@ -75,9 +75,6 @@ android {
 
 androidComponents {
     beforeVariants(selector().withBuildType("release")) {
-        if (liveReview) it.enable = false
-    }
-    beforeVariants(selector().withBuildType("profile")) {
         if (liveReview) it.enable = false
     }
 }

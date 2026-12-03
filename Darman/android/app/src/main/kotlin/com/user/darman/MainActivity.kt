@@ -1,7 +1,10 @@
 package com.user.darman
 
+import android.animation.ValueAnimator
 import android.content.Intent
+import android.os.Build
 import android.os.Bundle
+import android.view.animation.DecelerateInterpolator
 import io.flutter.embedding.android.FlutterActivity
 import io.flutter.embedding.engine.FlutterEngine
 import io.flutter.plugin.common.MethodChannel
@@ -24,6 +27,27 @@ class MainActivity : FlutterActivity() {
         // otherwise fire while the Dart engine is still booting and be lost.
         captureAcceptedCall(intent)
         super.onCreate(savedInstanceState)
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S &&
+            !intent?.action.orEmpty().endsWith(ACCEPT_ACTION_SUFFIX)
+        ) {
+            splashScreen.setOnExitAnimationListener { splash ->
+                val icon = splash.iconView
+                if (icon == null || icon.width == 0 || !ValueAnimator.areAnimatorsEnabled()) {
+                    splash.remove()
+                    return@setOnExitAnimationListener
+                }
+                // Android sizes the logo in the starting window. Settle it into
+                // the Flutter wordmark's width before swapping the two surfaces.
+                val density = resources.displayMetrics.density
+                val width = minOf(190f * density, splash.width - 48f * density)
+                val scale = width / icon.width
+                icon.animate().scaleX(scale).scaleY(scale)
+                    .setInterpolator(DecelerateInterpolator())
+                    .setDuration(110)
+                    .withEndAction { splash.remove() }
+                    .start()
+            }
+        }
     }
 
     override fun onNewIntent(intent: Intent) {
