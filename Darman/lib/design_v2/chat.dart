@@ -178,6 +178,7 @@ class V2ChatHeader extends StatelessWidget {
     this.online = false,
     this.subtitleAccent = false,
     this.trailing,
+    this.actionsMenu,
   });
 
   final String name;
@@ -195,6 +196,7 @@ class V2ChatHeader extends StatelessWidget {
   final bool online;
   final bool subtitleAccent;
   final Widget? trailing;
+  final Widget? actionsMenu;
 
   @override
   Widget build(BuildContext context) => ConstrainedBox(
@@ -278,10 +280,87 @@ class V2ChatHeader extends StatelessWidget {
               fill: V2Colors.paleBlue,
               art: const V2Artwork('video', width: 23),
             ),
+          if (actionsMenu case final menu?) menu,
         ],
       ),
     ),
   );
+}
+
+class V2ChatFinishMenu extends StatelessWidget {
+  const V2ChatFinishMenu({
+    super.key,
+    this.onEndConsultation,
+    this.onEndFollowUp,
+    this.ending = false,
+  });
+
+  final VoidCallback? onEndConsultation;
+  final VoidCallback? onEndFollowUp;
+  final bool ending;
+
+  @override
+  Widget build(BuildContext context) {
+    final strings = V2Strings.of(context);
+    final errorColor = Theme.of(context).colorScheme.error;
+    final label = ending
+        ? strings[onEndConsultation != null
+              ? 'endingConsultation'
+              : 'endingFollowUp']
+        : strings['consultationActions'];
+    return MenuAnchor(
+      style: MenuStyle(
+        backgroundColor: const WidgetStatePropertyAll(V2Colors.surface),
+        shape: WidgetStatePropertyAll(
+          RoundedRectangleBorder(borderRadius: BorderRadius.circular(16)),
+        ),
+      ),
+      menuChildren: [
+        for (final (name, action) in [
+          (strings['endConsultation'], onEndConsultation),
+          (strings['endFollowUp'], onEndFollowUp),
+        ])
+          if (action != null)
+            MenuItemButton(
+              onPressed: ending ? null : action,
+              leadingIcon: Icon(
+                Icons.stop_circle_outlined,
+                color: errorColor,
+                size: 20,
+              ),
+              child: Text(name, style: v2Type(14, 19, color: errorColor)),
+            ),
+      ],
+      builder: (_, controller, _) => Tooltip(
+        message: label,
+        excludeFromSemantics: true,
+        child: V2IconAction(
+          label: label,
+          fill: V2Colors.field,
+          visualSize: 38,
+          onPressed: ending
+              ? null
+              : () {
+                  if (controller.isOpen) {
+                    controller.close();
+                  } else {
+                    controller.open();
+                  }
+                },
+          art: ending
+              ? const SizedBox.square(
+                  dimension: 16,
+                  child: CircularProgressIndicator(strokeWidth: 2),
+                )
+              : const Icon(
+                  Icons.more_horiz_rounded,
+                  size: 23,
+                  color: V2Colors.ink,
+                ),
+        ),
+      ),
+    );
+  }
 }
 
 class V2LockedVideoAction extends StatelessWidget {

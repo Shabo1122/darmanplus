@@ -15,6 +15,7 @@ import 'package:darmaan/design_v2/splash.dart';
 import 'package:darmaan/presentation/auth/screens/login/splash_screen.dart';
 import 'package:darmaan/presentation/auth/screens/register/doctor_document_screen.dart';
 import 'package:darmaan/presentation/auth/screens/register/doctor_verification_screen.dart';
+import 'package:darmaan/presentation/home/doctor/screens/doctor_appointments_screen.dart';
 import 'package:darmaan/presentation/home/doctor/screens/doctor_profile_screen.dart';
 import 'package:darmaan/presentation/home/patient/repository/doctor_discovery_filter.dart';
 import 'package:darmaan/presentation/home/patient/screens/patient_home_screen.dart';
@@ -69,6 +70,17 @@ final _doctors = [
     spokenLanguageCodes: ['en', 'bal'],
   ),
 ];
+
+Future<void> _waitForFixture(WidgetTester tester, Finder finder) async {
+  for (var attempt = 0; attempt < 100; attempt++) {
+    await tester.pump(const Duration(milliseconds: 20));
+    if (finder.evaluate().isNotEmpty) return;
+    await tester.runAsync(
+      () => Future<void>.delayed(const Duration(milliseconds: 10)),
+    );
+  }
+  expect(finder, findsOneWidget);
+}
 
 void main() {
   TestWidgetsFlutterBinding.ensureInitialized();
@@ -471,17 +483,6 @@ void main() {
       }
     };
 
-    Future<void> waitFor(Finder finder) async {
-      for (var attempt = 0; attempt < 100; attempt++) {
-        await tester.pump(const Duration(milliseconds: 20));
-        if (finder.evaluate().isNotEmpty) return;
-        await tester.runAsync(
-          () => Future<void>.delayed(const Duration(milliseconds: 10)),
-        );
-      }
-      expect(finder, findsOneWidget);
-    }
-
     for (final legacyIntro in [null, 'fixture-intro.m4a']) {
       profile['intro_video_url'] = legacyIntro;
       profile['consultation_fee'] = legacyIntro == null ? null : 1200;
@@ -494,7 +495,7 @@ void main() {
           builder: (_, _) => const MaterialApp(home: DoctorProfileScreen()),
         ),
       );
-      await waitFor(find.text('Dr. Profile Fixture'));
+      await _waitForFixture(tester, find.text('Dr. Profile Fixture'));
       expect(find.text('Intro video'), findsNothing);
       await tester.tap(
         legacyIntro == null
@@ -502,7 +503,7 @@ void main() {
             : find.bySemanticsLabel('Edit profile'),
       );
       final languages = find.text('Languages spoken');
-      await waitFor(languages);
+      await _waitForFixture(tester, languages);
       await tester.pumpAndSettle();
       await tester.ensureVisible(languages);
       expect(languages, findsOneWidget);
@@ -517,10 +518,10 @@ void main() {
       await tester.ensureVisible(fee);
       await tester.enterText(fee, '1500');
       await tester.tap(find.text('Save changes'));
-      await waitFor(find.text('Profile updated'));
+      await _waitForFixture(tester, find.text('Profile updated'));
       await tester.pumpAndSettle();
       await tester.tap(find.text('Done'));
-      await waitFor(find.text('Profile complete'));
+      await _waitForFixture(tester, find.text('Profile complete'));
       expect(profileWrites, hasLength(2));
       expect(profileWrites.first, containsPair('consultation_fee', 1500));
       expect(profileWrites.last, containsPair('is_profile_completed', true));
@@ -531,6 +532,145 @@ void main() {
       expect(profile['intro_video_url'], legacyIntro);
       expect(tester.takeException(), isNull);
     }
+  });
+
+  testWidgets('doctor availability and request actions keep their behavior', (
+    tester,
+  ) async {
+    const doctor = 'appointment-doctor';
+    const patient = 'appointment-patient';
+    const patientName = 'Sample patient with a long display name';
+    const requestedAt = '2026-12-03T08:00:00Z';
+    final booking = <String, dynamic>{
+      'id': 'sample-request',
+      'doctor_id': doctor,
+      'patient_id': patient,
+      'status': 'pending',
+      'consultation_fee': 1250,
+      'created_at': requestedAt,
+    };
+    var acceptanceCount = 0;
+    var declineCount = 0;
+    doctorFixtureBackend = (request) async {
+      http.Response respond(Object? data, [int status = 200]) => http.Response(
+        data == null ? '' : jsonEncode(data),
+        status,
+        headers: {'content-type': 'application/json'},
+        request: request,
+      );
+      switch (request.url.path) {
+        case '/auth/v1/logout':
+          return respond(null, 204);
+        case '/rest/v1/bookings':
+          expect(request.url.queryParameters['doctor_id'], 'eq.$doctor');
+          if (request.method == 'PATCH') {
+            expect(request.url.queryParameters['status'], 'eq.pending');
+            expect(request.url.queryParameters['id'], 'eq.sample-request');
+            final update = jsonDecode(request.body) as Map<String, dynamic>;
+            expect(update['status'], 'inProgress');
+            booking.addAll(update);
+            acceptanceCount++;
+          }
+          return respond([booking]);
+        case '/rest/v1/users':
+          return respond([
+            {'uid': patient, 'role': 'patient', 'name': patientName},
+          ]);
+        case '/rest/v1/consultation_ratings':
+        case '/rest/v1/chat_rooms':
+          return respond([]);
+        case '/functions/v1/send-booking-status-notification':
+          return respond({'ok': true});
+        case '/rest/v1/rpc/cancel_booking_as_doctor':
+          declineCount++;
+          return respond(null, 204);
+        default:
+          fail(
+            'Unexpected doctor appointments fixture request: ${request.url.path}',
+          );
+      }
+    };
+
+    final auth = Supabase.instance.client.auth;
+    final expires = DateTime.now().add(const Duration(hours: 1));
+    final claims = base64Url
+        .encode(
+          utf8.encode(
+            jsonEncode({
+              'sub': doctor,
+              'exp': expires.millisecondsSinceEpoch ~/ 1000,
+            }),
+          ),
+        )
+        .replaceAll('=', '');
+    await auth.setInitialSession(
+      jsonEncode({
+        'access_token': 'e30.$claims.Zml4dHVyZQ',
+        'refresh_token': 'fixture',
+        'token_type': 'bearer',
+        'user': {
+          'id': doctor,
+          'aud': 'authenticated',
+          'created_at': requestedAt,
+        },
+      }),
+    );
+    addTearDown(() async {
+      await auth.signOut(scope: SignOutScope.local);
+      doctorFixtureBackend = null;
+    });
+    FlutterSecureStorage.setMockInitialValues({});
+    tester.view.physicalSize = const Size(320, 680);
+    tester.view.devicePixelRatio = 1;
+    tester.platformDispatcher.textScaleFactorTestValue = 1.3;
+    addTearDown(tester.view.reset);
+    addTearDown(tester.platformDispatcher.clearTextScaleFactorTestValue);
+
+    final online = ValueNotifier(false);
+    addTearDown(online.dispose);
+    await tester.pumpWidget(
+      MaterialApp(
+        home: ValueListenableBuilder(
+          valueListenable: online,
+          builder: (_, value, _) => DoctorAppointmentsScreen(
+            homeOnly: true,
+            isOnline: value,
+            onAvailabilityChanged: (value) => online.value = value,
+          ),
+        ),
+      ),
+    );
+    await _waitForFixture(tester, find.text('New request'));
+    expect(tester.getSize(find.byType(V2Wordmark)).width, 100);
+    expect(find.text(patientName), findsOneWidget);
+    expect(find.text('Rs. 1,250'), findsOneWidget);
+    await tester.tap(find.bySemanticsLabel('Offline'));
+    await tester.pump();
+    expect(
+      tester
+          .getSemantics(find.bySemanticsLabel('Online'))
+          .flagsCollection
+          .isToggled,
+      ui.Tristate.isTrue,
+    );
+
+    await tester.tap(find.text('Decline'));
+    await tester.pumpAndSettle();
+    expect(find.text('Decline request?'), findsOneWidget);
+    await tester.tap(find.text('Keep request'));
+    await tester.pumpAndSettle();
+    expect(declineCount, 0);
+    await tester.tap(find.text('Accept'));
+    await _waitForFixture(tester, find.text('In progress'));
+    expect(acceptanceCount, 1);
+    expect(find.text('Accept'), findsNothing);
+    expect(find.bySemanticsLabel('Message'), findsOneWidget);
+    expect(tester.takeException(), isNull);
+    await tester.pumpWidget(const SizedBox.shrink());
+    await tester.pump();
+    final disconnect = Supabase.instance.client.realtime.disconnect();
+    await tester.pump(const Duration(seconds: 7));
+    await disconnect;
   });
 
   testWidgets(

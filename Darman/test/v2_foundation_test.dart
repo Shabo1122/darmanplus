@@ -190,6 +190,72 @@ void main() {
     }
   });
 
+  testWidgets('doctor chat ends through a compact header menu', (tester) async {
+    _viewport(tester, const Size(320, 680), textScale: 1.5);
+    addTearDown(tester.view.reset);
+    addTearDown(tester.platformDispatcher.clearTextScaleFactorTestValue);
+    var ended = 0;
+    var endedFollowUp = 0;
+    await tester.pumpWidget(
+      MaterialApp(
+        home: V2Localized(
+          child: Scaffold(
+            body: SafeArea(
+              child: Column(
+                children: [
+                  V2ChatHeader(
+                    name: 'Sample patient with a long display name',
+                    specialty: 'Patient',
+                    backLabel: 'Back',
+                    videoLabel: 'Video call',
+                    verifiedLabel: 'Verified',
+                    verified: false,
+                    onBack: () {},
+                    onVideo: () {},
+                    actionsMenu: V2ChatFinishMenu(
+                      onEndConsultation: () => ended++,
+                      onEndFollowUp: () => endedFollowUp++,
+                    ),
+                  ),
+                  const Expanded(
+                    child: SizedBox.expand(key: ValueKey('messages')),
+                  ),
+                ],
+              ),
+            ),
+          ),
+        ),
+      ),
+    );
+    await tester.pumpAndSettle();
+    final headerHeight = tester.getSize(find.byType(V2ChatHeader)).height;
+    final messageHeight = tester
+        .getSize(find.byKey(const ValueKey('messages')))
+        .height;
+    expect(headerHeight, lessThanOrEqualTo(56));
+    expect(find.bySemanticsLabel('Video call'), findsOneWidget);
+    expect(find.text('End consultation'), findsNothing);
+    final menu = find.bySemanticsLabel('Consultation actions');
+    await tester.tap(menu);
+    await tester.pumpAndSettle();
+    expect(ended, 0);
+    expect(endedFollowUp, 0);
+    expect(
+      tester.getSize(find.byKey(const ValueKey('messages'))).height,
+      messageHeight,
+    );
+    await tester.tap(find.text('End consultation'));
+    await tester.pumpAndSettle();
+    expect(ended, 1);
+    expect(endedFollowUp, 0);
+    await tester.tap(menu);
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('End follow-up'));
+    await tester.pumpAndSettle();
+    expect(endedFollowUp, 1);
+    expect(tester.takeException(), isNull);
+  });
+
   testWidgets('confirmation sheet scrolls and dispatches its own actions', (
     tester,
   ) async {

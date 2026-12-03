@@ -117,6 +117,14 @@ class V2Artwork extends StatelessWidget {
   );
 }
 
+class V2Wordmark extends StatelessWidget {
+  const V2Wordmark({super.key});
+
+  @override
+  Widget build(BuildContext context) =>
+      const V2Artwork('wordmark', width: 100, height: 19.452241897583008);
+}
+
 class V2Tap extends StatelessWidget {
   const V2Tap({
     super.key,

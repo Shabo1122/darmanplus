@@ -1,7 +1,6 @@
 import 'package:darmaan/design_v2/auth.dart';
 import 'dart:async';
 
-import 'package:darmaan/core/constants/images.dart';
 import 'package:darmaan/core/models/booking_model.dart';
 import 'package:darmaan/core/models/user_model.dart';
 import 'package:darmaan/core/theme/app_colors.dart';
@@ -15,6 +14,7 @@ import 'package:darmaan/design_v2/localization.dart';
 import 'package:cached_network_image/cached_network_image.dart';
 import 'package:darmaan/widgets/unread_message_badge.dart';
 import 'package:darmaan/widgets/app_icon.dart';
+import 'package:intl/intl.dart' show NumberFormat;
 
 /// Lists every appointment request/booking made with the signed-in doctor,
 /// split into "Upcoming" (pending/accepted/in progress) and "History"
@@ -318,9 +318,12 @@ class _DoctorAppointmentsScreenState extends State<DoctorAppointmentsScreen>
   ) async {
     final strings = V2Strings.of(localized);
     final patient = _patientsById[booking.patientId];
-    final descriptionKey = booking.status == BookingStatus.inProgress
-        ? 'cancelActiveAppointmentNotice'
-        : 'cancelAppointmentNotice';
+    final isPending = booking.status == BookingStatus.pending;
+    final descriptionKey = switch (booking.status) {
+      BookingStatus.pending => 'declineAppointmentNotice',
+      BookingStatus.inProgress => 'cancelActiveAppointmentNotice',
+      _ => 'cancelAppointmentNotice',
+    };
     final confirmed = await showModalBottomSheet<bool>(
       context: localized,
       useSafeArea: true,
@@ -330,13 +333,19 @@ class _DoctorAppointmentsScreenState extends State<DoctorAppointmentsScreen>
       builder: (sheetContext) => V2Localized(
         child: V2Surface(
           child: V2ConfirmationSheet(
-            title: strings['cancelAppointmentQuestion'],
+            title:
+                strings[isPending
+                    ? 'declineAppointmentQuestion'
+                    : 'cancelAppointmentQuestion'],
             description: strings[descriptionKey].replaceFirst(
               '{name}',
               patient?.name ?? strings['patientRole'],
             ),
-            cancelLabel: strings['keepAppointment'],
-            confirmLabel: strings['cancelAppointmentConfirm'],
+            cancelLabel: strings[isPending ? 'keepRequest' : 'keepAppointment'],
+            confirmLabel:
+                strings[isPending
+                    ? 'declineRequest'
+                    : 'cancelAppointmentConfirm'],
             onCancel: () => Navigator.pop(sheetContext, false),
             onConfirm: () => Navigator.pop(sheetContext, true),
             icon: const V2Artwork('pending_schedule', width: 26),
@@ -371,10 +380,13 @@ class _DoctorAppointmentsScreenState extends State<DoctorAppointmentsScreen>
                 const SizedBox(width: 10),
                 Expanded(
                   child: Text(
-                    strings['cancelledAppointmentNotice'].replaceFirst(
-                      '{name}',
-                      patient?.name ?? strings['patientRole'],
-                    ),
+                    strings[isPending
+                            ? 'declinedAppointmentNotice'
+                            : 'cancelledAppointmentNotice']
+                        .replaceFirst(
+                          '{name}',
+                          patient?.name ?? strings['patientRole'],
+                        ),
                     style: TextStyle(color: Colors.white),
                   ),
                 ),
@@ -488,22 +500,18 @@ class _DoctorAppointmentsScreenState extends State<DoctorAppointmentsScreen>
       backgroundColor: Colors.white,
       body: Column(
         children: [
-          Container(
-            width: double.infinity,
-            padding: const EdgeInsets.fromLTRB(20, 16, 20, 12),
+          Padding(
+            padding: const EdgeInsets.fromLTRB(
+              V2Metrics.edge,
+              15,
+              V2Metrics.edge,
+              0,
+            ),
             child: Row(
+              mainAxisAlignment: MainAxisAlignment.spaceBetween,
+              spacing: 12,
               children: [
-                Flexible(
-                  child: Image.asset(
-                    logoHome,
-                    width: 125,
-                    height: 34,
-                    fit: BoxFit.contain,
-                    alignment: AlignmentDirectional.centerStart,
-                  ),
-                ),
-                const SizedBox(width: 12),
-                const Spacer(),
+                const V2Wordmark(),
                 Flexible(
                   child: _OnlineStatusButton(
                     isOnline: widget.isOnline,
@@ -531,6 +539,12 @@ class _DoctorAppointmentsScreenState extends State<DoctorAppointmentsScreen>
                     cancellingIds: _cancellingIds,
                     emptyIcon: Icons.event_available_outlined,
                     emptyMessage: strings['noActiveAppointments'],
+                    padding: const EdgeInsets.fromLTRB(
+                      V2Metrics.edge,
+                      12,
+                      V2Metrics.edge,
+                      24,
+                    ),
                     onRefresh: _load,
                     onAcceptBooking: (booking) =>
                         _acceptBooking(context, booking),
@@ -694,40 +708,53 @@ class _OnlineStatusButton extends StatelessWidget {
   Widget build(BuildContext context) {
     final strings = V2Strings.of(context);
     final label = strings[isOnline ? 'onlineStatus' : 'offlineStatus'];
-    final foreground = isOnline ? V2Colors.brand : V2Colors.detail;
-    return V2Tap(
+    final toggle = isUpdating ? null : onTap;
+    return Semantics(
       label: label,
-      selected: isOnline,
-      onTap: isUpdating ? null : onTap,
-      child: Container(
-        padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
-        constraints: const BoxConstraints(minHeight: V2Metrics.touch),
-        decoration: BoxDecoration(
-          color: isOnline ? V2Colors.paleBlue : V2Colors.neutral,
-          borderRadius: BorderRadius.circular(25),
-        ),
-        child: Row(
-          mainAxisSize: MainAxisSize.min,
-          spacing: 6,
-          children: [
-            if (isUpdating)
-              SizedBox.square(
-                dimension: 12,
-                child: CircularProgressIndicator(
-                  strokeWidth: 2,
-                  color: foreground,
+      toggled: isOnline,
+      enabled: toggle != null,
+      onTap: toggle,
+      excludeSemantics: true,
+      child: V2Tap(
+        onTap: toggle,
+        child: Container(
+          constraints: const BoxConstraints(minHeight: V2Metrics.touch),
+          padding: const EdgeInsetsDirectional.fromSTEB(14, 5, 5, 5),
+          decoration: const BoxDecoration(
+            color: V2Colors.field,
+            borderRadius: BorderRadius.all(Radius.circular(V2Metrics.pill)),
+          ),
+          child: Row(
+            mainAxisSize: MainAxisSize.min,
+            spacing: 9,
+            children: [
+              Flexible(
+                child: Text(
+                  label,
+                  style: v2Type(14, 19, weight: FontWeight.w500),
                 ),
-              )
-            else
-              Icon(
-                Icons.circle,
-                size: 9,
-                color: isOnline ? V2Colors.available : V2Colors.muted,
               ),
-            Flexible(
-              child: Text(label, style: v2Type(14, 19, color: foreground)),
-            ),
-          ],
+              Container(
+                width: 38,
+                height: 38,
+                alignment: Alignment.center,
+                decoration: const BoxDecoration(
+                  color: V2Colors.surface,
+                  shape: BoxShape.circle,
+                ),
+                child: isUpdating
+                    ? const SizedBox.square(
+                        dimension: 16,
+                        child: CircularProgressIndicator(strokeWidth: 2),
+                      )
+                    : Icon(
+                        Icons.circle,
+                        size: 12,
+                        color: isOnline ? V2Colors.available : V2Colors.muted,
+                      ),
+              ),
+            ],
+          ),
         ),
       ),
     );
@@ -846,6 +873,7 @@ class _AppointmentList extends StatelessWidget {
   final ValueChanged<BookingModel> onCancelBooking;
   final ValueChanged<BookingModel> onOpenChat;
   final bool historyStyle;
+  final EdgeInsetsGeometry? padding;
 
   const _AppointmentList({
     required this.bookings,
@@ -860,6 +888,7 @@ class _AppointmentList extends StatelessWidget {
     required this.onCancelBooking,
     required this.onOpenChat,
     this.historyStyle = false,
+    this.padding,
   });
 
   @override
@@ -881,9 +910,11 @@ class _AppointmentList extends StatelessWidget {
       onRefresh: onRefresh,
       child: ListView.builder(
         physics: const AlwaysScrollableScrollPhysics(),
-        padding: historyStyle
-            ? const EdgeInsets.all(16)
-            : const EdgeInsets.fromLTRB(16, 10, 16, 24),
+        padding:
+            padding ??
+            (historyStyle
+                ? const EdgeInsets.all(16)
+                : const EdgeInsets.fromLTRB(16, 10, 16, 24)),
         itemCount: bookings.length,
         itemBuilder: (context, index) {
           final booking = bookings[index];
@@ -896,7 +927,7 @@ class _AppointmentList extends StatelessWidget {
             );
           }
           return Padding(
-            padding: const EdgeInsets.only(bottom: 9),
+            padding: const EdgeInsets.only(bottom: 12),
             child: _AppointmentTile(
               booking: booking,
               patient: patientsById[booking.patientId],
@@ -1383,9 +1414,9 @@ class _AppointmentTile extends StatelessWidget {
         );
       case BookingStatus.accepted:
         return (
-          label: strings['inConsultation'],
-          color: const Color(0xFF16834A),
-          bg: const Color(0xFFE7F6EC),
+          label: strings['appointmentAccepted'],
+          color: V2Colors.detail,
+          bg: V2Colors.surface,
         );
       case BookingStatus.inProgress:
         return (
@@ -1418,239 +1449,156 @@ class _AppointmentTile extends StatelessWidget {
     final timeLabel =
         '${material.formatShortDate(local)} · ${material.formatTimeOfDay(time)}';
 
-    final showSecondary = _canCancel;
-    final secondaryLabel = booking.status == BookingStatus.pending
+    final secondaryLabel = _canAccept
         ? strings['declineRequest']
         : strings['cancel'];
-
-    final showPrimary = _canAccept || _canChat;
     final primaryLabel = _canAccept
         ? strings['acceptRequest']
         : strings['message'];
-    final primaryIcon = _canAccept
-        ? Icons.check_rounded
-        : Icons.chat_bubble_outline_rounded;
-    final primaryBusy = _canAccept ? isAccepting : false;
-    final primaryOnTap = _canAccept ? onAccept : onOpenChat;
+    final busy = isAccepting || isCancelling;
+    final fee = NumberFormat(
+      '#,##0.##',
+      'en_PK',
+    ).format(booking.consultationFee);
+    final actionType = v2Type(14, 19, weight: FontWeight.w500);
 
-    return Container(
+    return DecoratedBox(
       decoration: BoxDecoration(
-        color: V2Colors.neutral,
-        borderRadius: BorderRadius.circular(18),
+        color: V2Colors.field,
+        borderRadius: BorderRadius.circular(20),
       ),
-      padding: const EdgeInsets.fromLTRB(13, 13, 13, 12),
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: [
-          Row(
-            crossAxisAlignment: CrossAxisAlignment.center,
-            children: [
-              V2Avatar(
-                diameter: 44,
-                background: V2Colors.surface,
-                image: _hasImage
-                    ? CachedNetworkImageProvider(patient!.profileImage!)
-                    : null,
-                fallback: const V2Artwork(
-                  'profile',
-                  width: 21,
-                  tint: V2Colors.detail,
-                ),
-              ),
-              const SizedBox(width: 11),
-              Expanded(
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [
-                    Row(
-                      crossAxisAlignment: CrossAxisAlignment.center,
-                      children: [
-                        Expanded(
-                          child: Text(
-                            patient?.name ?? strings['patientUnavailable'],
-                            maxLines: 1,
-                            overflow: TextOverflow.ellipsis,
-                            style: v2Type(
-                              15.5,
-                              20,
-                              weight: FontWeight.w500,
-                              color: AppColors.textPrimary,
-                            ),
-                          ),
-                        ),
-                        const SizedBox(width: 8),
-                        Container(
-                          padding: const EdgeInsets.symmetric(
-                            horizontal: 8,
-                            vertical: 4,
-                          ),
-                          decoration: BoxDecoration(
-                            color: pill.bg,
-                            borderRadius: BorderRadius.circular(20),
-                          ),
-                          child: Text(
-                            pill.label,
-                            style: v2Type(
-                              10,
-                              13,
-                              weight: FontWeight.w500,
-                              color: pill.color,
-                            ),
-                          ),
-                        ),
-                      ],
-                    ),
-                    const SizedBox(height: 2),
-
-                    Row(
-                      children: [
-                        AppIcon(
-                          Icons.access_time_rounded,
-                          size: 13,
-                          color: AppColors.textSecondary,
-                        ),
-                        const SizedBox(width: 5),
-                        Expanded(
-                          child: Text(
-                            timeLabel,
-                            maxLines: 1,
-                            overflow: TextOverflow.ellipsis,
-                            style: v2Type(
-                              11.5,
-                              15,
-                              color: AppColors.textSecondary,
-                            ),
-                          ),
-                        ),
-                      ],
-                    ),
-                  ],
-                ),
-              ),
-            ],
-          ),
-          if (showSecondary || showPrimary) ...[
-            const SizedBox(height: 11),
-            const Divider(height: 1, color: Color(0xFFE9EBEE)),
-            const SizedBox(height: 10),
+      child: Padding(
+        padding: const EdgeInsets.all(14),
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
             Row(
+              spacing: 12,
               children: [
-                if (showSecondary)
-                  Expanded(
-                    child: _PillActionButton(
-                      label: secondaryLabel,
-                      filled: false,
-                      busy: isCancelling,
-                      onTap: isCancelling ? null : onCancel,
+                V2Avatar(
+                  diameter: 44,
+                  background: V2Colors.surface,
+                  image: _hasImage
+                      ? CachedNetworkImageProvider(patient!.profileImage!)
+                      : null,
+                  fallback: const V2Artwork(
+                    'profile',
+                    width: 21,
+                    tint: V2Colors.detail,
+                  ),
+                ),
+                Expanded(
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    spacing: 4,
+                    children: [
+                      Text(
+                        patient?.name ?? strings['patientUnavailable'],
+                        maxLines: 2,
+                        overflow: TextOverflow.ellipsis,
+                        style: v2Type(16, 21, weight: FontWeight.w500),
+                      ),
+                      Text(
+                        timeLabel,
+                        style: v2Type(12, 16, color: V2Colors.detail),
+                      ),
+                    ],
+                  ),
+                ),
+              ],
+            ),
+            const SizedBox(height: 10),
+            Wrap(
+              spacing: 10,
+              runSpacing: 6,
+              crossAxisAlignment: WrapCrossAlignment.center,
+              children: [
+                Container(
+                  padding: const EdgeInsets.symmetric(
+                    horizontal: 10,
+                    vertical: 5,
+                  ),
+                  decoration: BoxDecoration(
+                    color: pill.bg,
+                    borderRadius: BorderRadius.circular(V2Metrics.pill),
+                  ),
+                  child: Text(
+                    pill.label,
+                    style: v2Type(
+                      12,
+                      16,
+                      weight: FontWeight.w500,
+                      color: pill.color,
                     ),
                   ),
-                if (showSecondary && showPrimary) const SizedBox(width: 9),
-                if (showPrimary)
-                  Expanded(
-                    child: _PillActionButton(
-                      label: primaryLabel,
-                      icon: primaryIcon,
-                      filled: true,
-                      busy: primaryBusy,
-                      onTap: primaryBusy ? null : primaryOnTap,
-                      iconWidget: _canAccept
-                          ? null
-                          : UnreadMessageBadge(
-                              bookingId: booking.id,
-                              isDoctor: true,
-                              child: AppIcon(
-                                primaryIcon,
-                                size: 14,
-                                color: AppColors.brand,
-                              ),
-                            ),
-                    ),
+                ),
+                if (booking.consultationFee > 0)
+                  Text(
+                    'Rs. $fee',
+                    textDirection: TextDirection.ltr,
+                    style: v2Type(13, 17, color: V2Colors.detail),
                   ),
               ],
             ),
+            if (_canCancel || _canAccept || _canChat) ...[
+              const SizedBox(height: 12),
+              Row(
+                spacing: 8,
+                children: [
+                  if (_canCancel)
+                    Expanded(
+                      child: V2PrimaryButton(
+                        label: secondaryLabel,
+                        labelStyle: actionType,
+                        fill: V2Colors.surface,
+                        foreground: V2Colors.ink,
+                        leading: isCancelling
+                            ? const _AppointmentActionProgress()
+                            : null,
+                        onPressed: busy ? null : onCancel,
+                      ),
+                    ),
+                  if (_canAccept || _canChat)
+                    Expanded(
+                      child: V2PrimaryButton(
+                        label: primaryLabel,
+                        labelStyle: actionType,
+                        onPressed: busy
+                            ? null
+                            : (_canAccept ? onAccept : onOpenChat),
+                        leading: isAccepting
+                            ? const _AppointmentActionProgress()
+                            : _canChat
+                            ? UnreadMessageBadge(
+                                bookingId: booking.id,
+                                isDoctor: true,
+                                child: Icon(
+                                  Icons.chat_bubble_outline_rounded,
+                                  size: 16,
+                                  color: busy
+                                      ? V2Colors.detail
+                                      : V2Colors.surface,
+                                ),
+                              )
+                            : null,
+                      ),
+                    ),
+                ],
+              ),
+            ],
           ],
-        ],
+        ),
       ),
     );
   }
 }
 
-class _PillActionButton extends StatelessWidget {
-  const _PillActionButton({
-    required this.label,
-    required this.filled,
-    required this.onTap,
-    this.icon,
-    this.iconWidget,
-    this.busy = false,
-  });
-
-  final String label;
-  final bool filled;
-  final VoidCallback? onTap;
-  final IconData? icon;
-  final Widget? iconWidget;
-  final bool busy;
+class _AppointmentActionProgress extends StatelessWidget {
+  const _AppointmentActionProgress();
 
   @override
-  Widget build(BuildContext context) {
-    return ConstrainedBox(
-      constraints: const BoxConstraints(minHeight: V2Metrics.touch),
-      child: TextButton(
-        onPressed: busy ? null : onTap,
-        style: TextButton.styleFrom(
-          textStyle: v2Type(14, 19, weight: FontWeight.w500),
-          backgroundColor: filled ? V2Colors.brand : V2Colors.surface,
-          foregroundColor: filled ? Colors.white : V2Colors.ink,
-          disabledBackgroundColor: filled
-              ? AppColors.brand.withValues(alpha: .6)
-              : Colors.transparent,
-          disabledForegroundColor: filled
-              ? Colors.white
-              : const Color(0xFF9CA3AF),
-          padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 9),
-          shape: RoundedRectangleBorder(
-            borderRadius: BorderRadius.circular(25),
-            side: filled
-                ? BorderSide.none
-                : const BorderSide(color: Color(0xFFE9EBEE), width: 1),
-          ),
-        ),
-        child: busy
-            ? SizedBox(
-                width: 14,
-                height: 14,
-                child: CircularProgressIndicator(
-                  strokeWidth: 2,
-                  color: filled ? Colors.white : const Color(0xFF9CA3AF),
-                ),
-              )
-            : Row(
-                mainAxisSize: MainAxisSize.min,
-                children: [
-                  if (filled) ...[
-                    Container(
-                      width: 19,
-                      height: 19,
-                      alignment: Alignment.center,
-                      decoration: BoxDecoration(
-                        color: Colors.white,
-                        borderRadius: BorderRadius.circular(6),
-                      ),
-                      // Explicit color overrides the white foregroundColor
-                      // this button would otherwise pass down via IconTheme.
-                      child:
-                          iconWidget ??
-                          (icon != null
-                              ? AppIcon(icon, size: 13, color: AppColors.brand)
-                              : const SizedBox.shrink()),
-                    ),
-                    const SizedBox(width: 7),
-                  ],
-                  Flexible(child: Text(label, textAlign: TextAlign.center)),
-                ],
-              ),
-      ),
-    );
-  }
+  Widget build(BuildContext context) => const SizedBox.square(
+    dimension: 14,
+    child: CircularProgressIndicator(strokeWidth: 2),
+  );
 }

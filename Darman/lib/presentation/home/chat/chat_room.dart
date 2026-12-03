@@ -2308,25 +2308,6 @@ class _ChatRoomScreenState extends State<ChatRoomScreen>
                     ),
 
                   // ---------------------------------------------------------
-                  // ACTIVE CONSULTATION
-                  // ---------------------------------------------------------
-                  if (_isDoctor && _session?.isInProgress == true)
-                    _ActiveConsultationBar(
-                      ending: _endingSession,
-                      onEnd: _endSession,
-                      label: strings['endConsultation'],
-                      endingLabel: strings['endingConsultation'],
-                    ),
-
-                  if (_isDoctor && _session?.isFollowUpOpen == true)
-                    _ActiveConsultationBar(
-                      ending: _endingSession,
-                      onEnd: _endFollowUp,
-                      label: strings['endFollowUp'],
-                      endingLabel: strings['endingFollowUp'],
-                    ),
-
-                  // ---------------------------------------------------------
                   // MESSAGE AREA
                   // ---------------------------------------------------------
                   Expanded(
@@ -2532,7 +2513,8 @@ class _ChatRoomScreenState extends State<ChatRoomScreen>
   PreferredSizeWidget _buildAppBar(BuildContext context) {
     final strings = V2Strings.of(context);
     final inProgress = _session?.isInProgress == true;
-    final canCall = inProgress || _session?.isFollowUpOpen == true;
+    final followUpOpen = _session?.isFollowUpOpen == true;
+    final canCall = inProgress || followUpOpen;
     final locked =
         !canCall && (_isConnected || _session?.isFollowUpUpcoming == true);
     final activeCall =
@@ -2563,6 +2545,13 @@ class _ChatRoomScreenState extends State<ChatRoomScreen>
               onBack: () => Navigator.of(context).pop(),
               showVideo: canCall,
               onVideo: _callStarting ? null : _startVideoCall,
+              actionsMenu: _isDoctor && canCall
+                  ? V2ChatFinishMenu(
+                      onEndConsultation: inProgress ? _endSession : null,
+                      onEndFollowUp: followUpOpen ? _endFollowUp : null,
+                      ending: _endingSession,
+                    )
+                  : null,
               trailing: activeCall
                   ? V2IconAction(
                       label: strings['callActive'],
@@ -5114,60 +5103,6 @@ class _SessionRequestBar extends StatelessWidget {
   }
 }
 
-// =============================================================================
-// ACTIVE CONSULTATION
-// =============================================================================
-class _ActiveConsultationBar extends StatelessWidget {
-  const _ActiveConsultationBar({
-    required this.ending,
-    required this.onEnd,
-    required this.label,
-    required this.endingLabel,
-  });
-
-  final bool ending;
-  final VoidCallback onEnd;
-  final String label;
-  final String endingLabel;
-
-  @override
-  Widget build(BuildContext context) {
-    return Container(
-      color: Colors.white,
-      padding: const EdgeInsets.fromLTRB(12, 8, 12, 8),
-      child: SizedBox(
-        width: double.infinity,
-        child: TextButton.icon(
-          onPressed: ending ? null : onEnd,
-          style: TextButton.styleFrom(
-            foregroundColor: const Color(0xFFB42318),
-            backgroundColor: const Color(0xFFFFF1F0),
-            disabledForegroundColor: const Color(
-              0xFFB42318,
-            ).withValues(alpha: 0.6),
-            disabledBackgroundColor: const Color(0xFFFFF1F0),
-            shape: RoundedRectangleBorder(
-              borderRadius: BorderRadius.circular(14),
-            ),
-          ),
-          icon: ending
-              ? const SizedBox.square(
-                  dimension: 16,
-                  child: CircularProgressIndicator(
-                    strokeWidth: 2,
-                    color: Color(0xFFB42318),
-                  ),
-                )
-              : const AppIcon(Icons.stop_circle_outlined, size: 20),
-          label: Text(
-            ending ? endingLabel : label,
-            style: v2Type(13, 18, weight: FontWeight.w500),
-          ),
-        ),
-      ),
-    );
-  }
-}
 // =============================================================================
 // MESSAGE LIMIT
 // =============================================================================

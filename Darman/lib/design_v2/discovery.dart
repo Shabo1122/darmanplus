@@ -33,7 +33,7 @@ class V2DiscoveryHeader extends StatelessWidget {
     child: Row(
       mainAxisAlignment: MainAxisAlignment.spaceBetween,
       children: [
-        const V2Artwork('wordmark', width: 100, height: 19.452241897583008),
+        const V2Wordmark(),
         DecoratedBox(
           decoration: BoxDecoration(
             color: showBackground ? V2Colors.field : Colors.transparent,
