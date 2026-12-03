@@ -66,10 +66,19 @@ class _WalletBalanceCard extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final strings = V2Strings.of(context);
-    return Container(
+    final action = V2PrimaryButton(
+      label: strings[isDoctor ? 'walletWithdraw' : 'consultWalletAdd'],
+      leading: V2Artwork(
+        isDoctor ? 'profile_outbound' : 'consult_add',
+        width: 16,
+        tint: V2Colors.surface,
+      ),
+      onPressed: onAction,
+    );
+    final balance = Container(
       padding: const EdgeInsets.all(18),
       decoration: BoxDecoration(
-        color: V2Colors.paleBlue,
+        color: isDoctor ? V2Colors.field : V2Colors.paleBlue,
         borderRadius: BorderRadius.circular(22),
       ),
       child: Column(
@@ -79,7 +88,11 @@ class _WalletBalanceCard extends StatelessWidget {
           Row(
             spacing: 10,
             children: [
-              const _WalletIcon('consult_wallet', fill: V2Colors.surface),
+              _WalletIcon(
+                'consult_wallet',
+                fill: V2Colors.surface,
+                neutral: isDoctor,
+              ),
               Expanded(
                 child: Text(
                   strings['walletAvailable'],
@@ -110,25 +123,25 @@ class _WalletBalanceCard extends StatelessWidget {
               value: _walletAmount(summary.recoveryDue),
               color: const Color(0xffa03027),
             ),
-          V2PrimaryButton(
-            label: strings[isDoctor ? 'walletWithdraw' : 'consultWalletAdd'],
-            leading: V2Artwork(
-              isDoctor ? 'profile_outbound' : 'consult_add',
-              width: 16,
-              tint: V2Colors.surface,
-            ),
-            onPressed: onAction,
-          ),
+          if (!isDoctor) action,
         ],
       ),
+    );
+    if (!isDoctor) return balance;
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      spacing: 12,
+      children: [balance, action],
     );
   }
 }
 
 class _WalletIcon extends StatelessWidget {
-  const _WalletIcon(this.art, {this.fill = V2Colors.paleBlue});
+  const _WalletIcon(this.art, {this.fill, this.neutral = false});
+
   final String art;
-  final Color fill;
+  final Color? fill;
+  final bool neutral;
 
   @override
   Widget build(BuildContext context) => Container(
@@ -136,10 +149,14 @@ class _WalletIcon extends StatelessWidget {
     height: 42,
     alignment: Alignment.center,
     decoration: BoxDecoration(
-      color: fill,
+      color: fill ?? (neutral ? V2Colors.field : V2Colors.paleBlue),
       borderRadius: BorderRadius.circular(13),
     ),
-    child: V2Artwork(art, width: 22, tint: V2Colors.brand),
+    child: V2Artwork(
+      art,
+      width: 22,
+      tint: neutral ? V2Colors.strongInk : V2Colors.brand,
+    ),
   );
 }
 
@@ -182,10 +199,12 @@ class _WalletTransactionTile extends StatelessWidget {
   const _WalletTransactionTile({
     required this.transaction,
     required this.description,
+    required this.isDoctor,
     required this.onTap,
   });
   final WalletTransactionModel transaction;
   final String description;
+  final bool isDoctor;
   final VoidCallback onTap;
 
   @override
@@ -203,7 +222,10 @@ class _WalletTransactionTile extends StatelessWidget {
             child: Row(
               spacing: 10,
               children: [
-                _WalletIcon(_walletTransactionIcon(transaction)),
+                _WalletIcon(
+                  _walletTransactionIcon(transaction),
+                  neutral: isDoctor,
+                ),
                 Expanded(
                   child: Column(
                     crossAxisAlignment: CrossAxisAlignment.start,
@@ -234,7 +256,7 @@ class _WalletTransactionTile extends StatelessWidget {
                       14,
                       19,
                       weight: FontWeight.w500,
-                      color: transaction.isCredit
+                      color: !isDoctor && transaction.isCredit
                           ? _walletCredit
                           : V2Colors.ink,
                     ),
@@ -284,7 +306,12 @@ class _WalletTransactionReceipt extends StatelessWidget {
             crossAxisAlignment: CrossAxisAlignment.stretch,
             spacing: 14,
             children: [
-              Center(child: _WalletIcon(_walletTransactionIcon(transaction))),
+              Center(
+                child: _WalletIcon(
+                  _walletTransactionIcon(transaction),
+                  neutral: isDoctor,
+                ),
+              ),
               Text(
                 _walletTransactionAmount(transaction),
                 textAlign: TextAlign.center,
@@ -293,7 +320,9 @@ class _WalletTransactionReceipt extends StatelessWidget {
                   25,
                   32,
                   weight: FontWeight.w500,
-                  color: transaction.isCredit ? _walletCredit : V2Colors.ink,
+                  color: !isDoctor && transaction.isCredit
+                      ? _walletCredit
+                      : V2Colors.ink,
                 ),
               ),
               Text(

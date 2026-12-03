@@ -7,6 +7,12 @@ import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:intl/intl.dart' show NumberFormat;
 
+final _withdrawalSelectionTheme = TextSelectionThemeData(
+  cursorColor: V2Colors.ink,
+  selectionColor: V2Colors.ink.withValues(alpha: .16),
+  selectionHandleColor: V2Colors.ink,
+);
+
 class DoctorWithdrawalScreen extends StatefulWidget {
   const DoctorWithdrawalScreen({super.key, required this.availableBalance});
   final double availableBalance;
@@ -108,7 +114,7 @@ class _DoctorWithdrawalScreenState extends State<DoctorWithdrawalScreen> {
                 icon: const V2Artwork(
                   'connected_check',
                   width: 46,
-                  tint: V2Colors.brand,
+                  tint: V2Colors.ink,
                 ),
                 title: Text(
                   strings['walletWithdrawalSubmitted'],
@@ -165,7 +171,7 @@ class _DoctorWithdrawalScreenState extends State<DoctorWithdrawalScreen> {
       contentPadding: const EdgeInsets.symmetric(horizontal: 15, vertical: 15),
       border: border(Colors.transparent),
       enabledBorder: border(hasError ? error : Colors.transparent),
-      focusedBorder: border(hasError ? error : V2Colors.brand),
+      focusedBorder: border(hasError ? error : V2Colors.detail),
       errorBorder: border(error),
       focusedErrorBorder: border(error),
     );
@@ -181,7 +187,10 @@ class _DoctorWithdrawalScreenState extends State<DoctorWithdrawalScreen> {
       barrierColor: V2AuthSheet.scrim,
       builder: (_) => V2Localized(
         child: V2Surface(
-          child: _BankSheet(banks: _banks, selected: _bank),
+          child: TextSelectionTheme(
+            data: _withdrawalSelectionTheme,
+            child: _BankSheet(banks: _banks, selected: _bank),
+          ),
         ),
       ),
     );
@@ -253,7 +262,12 @@ class _DoctorWithdrawalScreenState extends State<DoctorWithdrawalScreen> {
 
   @override
   Widget build(BuildContext context) => V2Localized(
-    child: V2Surface(child: Builder(builder: _buildForm)),
+    child: V2Surface(
+      child: TextSelectionTheme(
+        data: _withdrawalSelectionTheme,
+        child: Builder(builder: _buildForm),
+      ),
+    ),
   );
 
   Widget _buildForm(BuildContext context) {
@@ -383,7 +397,10 @@ class _DoctorWithdrawalScreenState extends State<DoctorWithdrawalScreen> {
               leading: _submitting
                   ? const SizedBox.square(
                       dimension: 17,
-                      child: CircularProgressIndicator(strokeWidth: 2),
+                      child: CircularProgressIndicator(
+                        strokeWidth: 2,
+                        color: V2Colors.detail,
+                      ),
                     )
                   : V2Artwork(
                       'profile_outbound',
@@ -520,9 +537,9 @@ class _BankSheetState extends State<_BankSheet> {
                                           style: v2Type(
                                             15,
                                             21,
-                                            color: selected
-                                                ? V2Colors.brand
-                                                : V2Colors.ink,
+                                            weight: selected
+                                                ? FontWeight.w500
+                                                : FontWeight.w400,
                                           ),
                                         ),
                                       ),
@@ -530,7 +547,7 @@ class _BankSheetState extends State<_BankSheet> {
                                         const V2Artwork(
                                           'onboarding_gender_check',
                                           width: 20,
-                                          tint: V2Colors.brand,
+                                          tint: V2Colors.ink,
                                         ),
                                     ],
                                   ),

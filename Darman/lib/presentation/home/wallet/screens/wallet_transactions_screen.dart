@@ -173,7 +173,11 @@ class _WalletTransactionsScreenState
               future: _wallet,
               builder: (context, snapshot) {
                 if (snapshot.connectionState != ConnectionState.done) {
-                  return const Center(child: CircularProgressIndicator());
+                  return Center(
+                    child: CircularProgressIndicator(
+                      color: widget.isDoctor ? V2Colors.detail : null,
+                    ),
+                  );
                 }
                 if (snapshot.hasError) {
                   return Center(
@@ -203,7 +207,7 @@ class _WalletTransactionsScreenState
                 final data = snapshot.data!;
                 final visibleItems = _filteredItems(data.items);
                 return RefreshIndicator(
-                  color: V2Colors.brand,
+                  color: widget.isDoctor ? V2Colors.detail : V2Colors.brand,
                   onRefresh: _refresh,
                   child: CustomScrollView(
                     physics: const AlwaysScrollableScrollPhysics(),
@@ -234,6 +238,7 @@ class _WalletTransactionsScreenState
                                   label: strings[label],
                                   minimumWidth: 92,
                                   selected: _filter == value,
+                                  neutralSelection: widget.isDoctor,
                                   onPressed: () => setState(() => _filter = value),
                                 ),
                             ],
@@ -250,7 +255,10 @@ class _WalletTransactionsScreenState
                                 mainAxisSize: MainAxisSize.min,
                                 spacing: 10,
                                 children: [
-                                  const _WalletIcon('consult_fee'),
+                                  _WalletIcon(
+                                    'consult_fee',
+                                    neutral: widget.isDoctor,
+                                  ),
                                   Text(
                                     strings[_filter == _TransactionFilter.moneyIn
                                         ? 'walletNoMoneyIn' : 'walletNoMoneyOut'],
@@ -751,6 +759,7 @@ class _TransactionRow extends StatelessWidget {
   Widget build(BuildContext context) => _WalletTransactionTile(
     transaction: transaction,
     description: _activityDescription,
+    isDoctor: isDoctor,
     onTap: () => _showDetails(context),
   );
 

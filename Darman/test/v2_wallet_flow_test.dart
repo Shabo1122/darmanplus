@@ -279,8 +279,30 @@ void main() {
       );
       await waitForWallet(tester, find.text('Available balance'));
       expect(find.text('Reserved balance'), findsOneWidget);
-      expect(find.text('Rs. 700.00'), findsOneWidget);
+      final balance = find.text('Rs. 700.00');
+      expect(balance, findsOneWidget);
       expect(find.text('Add money'), findsNothing);
+      final balancePanel = find.ancestor(
+        of: balance,
+        matching: find.byWidgetPredicate(
+          (widget) =>
+              widget is Container &&
+              (widget.decoration as BoxDecoration?)?.color == V2Colors.field,
+        ),
+      );
+      expect(balancePanel, findsOneWidget);
+      final withdrawalAction = find.widgetWithText(
+        V2PrimaryButton,
+        'Withdraw funds',
+      );
+      expect(
+        tester.widget<V2PrimaryButton>(withdrawalAction).fill,
+        V2Colors.brand,
+      );
+      expect(
+        find.descendant(of: balancePanel, matching: withdrawalAction),
+        findsNothing,
+      );
 
       final earning = find.text('Consultation earning');
       await tester.ensureVisible(earning);

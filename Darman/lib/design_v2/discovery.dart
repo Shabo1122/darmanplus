@@ -272,6 +272,7 @@ class V2FilterChip extends StatelessWidget {
     this.icon,
     this.arabicScript = false,
     this.selected = false,
+    this.neutralSelection = false,
   });
 
   final String label;
@@ -280,10 +281,18 @@ class V2FilterChip extends StatelessWidget {
   final String? icon;
   final bool arabicScript;
   final bool selected;
+  final bool neutralSelection;
 
   @override
   Widget build(BuildContext context) {
-    final color = selected ? V2Colors.brand : V2Colors.strongInk;
+    final color = selected && !neutralSelection
+        ? V2Colors.brand
+        : V2Colors.strongInk;
+    final fill = !selected
+        ? V2Colors.neutral
+        : neutralSelection
+        ? V2Colors.ink.withValues(alpha: .10)
+        : V2Colors.selectedLanguage;
     return V2Tap(
       label: label,
       onTap: onPressed,
@@ -297,7 +306,7 @@ class V2FilterChip extends StatelessWidget {
             vertical: 5,
           ),
           decoration: BoxDecoration(
-            color: selected ? V2Colors.selectedLanguage : V2Colors.neutral,
+            color: fill,
             borderRadius: BorderRadius.circular(V2Metrics.pill),
           ),
           child: Row(
@@ -305,11 +314,7 @@ class V2FilterChip extends StatelessWidget {
             mainAxisAlignment: MainAxisAlignment.center,
             children: [
               if (icon != null) ...[
-                V2Artwork(
-                  icon!,
-                  width: 16,
-                  tint: selected ? V2Colors.brand : null,
-                ),
+                V2Artwork(icon!, width: 16, tint: selected ? color : null),
                 const SizedBox(width: 6),
               ],
               Text(
@@ -317,7 +322,9 @@ class V2FilterChip extends StatelessWidget {
                 style: v2Type(
                   13,
                   arabicScript ? 21 : 17,
-                  weight: arabicScript ? FontWeight.w500 : FontWeight.w400,
+                  weight: arabicScript || (selected && neutralSelection)
+                      ? FontWeight.w500
+                      : FontWeight.w400,
                   tracking: arabicScript ? 0 : -3,
                   percent: !arabicScript,
                   arabicScript: arabicScript,
