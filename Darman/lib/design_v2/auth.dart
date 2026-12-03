@@ -60,10 +60,12 @@ class V2GuestProfilePrompt extends StatelessWidget {
     super.key,
     required this.title,
     required this.description,
+    this.icon = const V2Artwork('guest_profile', width: 30),
   });
 
   final String title;
   final String description;
+  final Widget icon;
 
   @override
   Widget build(BuildContext context) => Column(
@@ -77,7 +79,7 @@ class V2GuestProfilePrompt extends StatelessWidget {
           color: V2Colors.paleBlue,
           borderRadius: BorderRadius.circular(20),
         ),
-        child: const V2Artwork('guest_profile', width: 30),
+        child: icon,
       ),
       const SizedBox(height: 24),
       Text(
@@ -656,6 +658,7 @@ class V2ConfirmationSheet extends StatelessWidget {
     required String titleKey,
     required String descriptionKey,
     required String confirmKey,
+    String cancelKey = 'cancel',
     required Widget icon,
     bool destructive = false,
   }) => showModalBottomSheet<bool>(
@@ -672,7 +675,7 @@ class V2ConfirmationSheet extends StatelessWidget {
             return V2ConfirmationSheet(
               title: strings[titleKey],
               description: strings[descriptionKey],
-              cancelLabel: strings['cancel'],
+              cancelLabel: strings[cancelKey],
               confirmLabel: strings[confirmKey],
               onCancel: () => Navigator.of(sheetContext).pop(false),
               onConfirm: () => Navigator.of(sheetContext).pop(true),

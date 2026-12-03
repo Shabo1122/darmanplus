@@ -15,7 +15,6 @@ import 'package:darmaan/presentation/home/patient/screens/doctor_details_screen.
 import 'package:darmaan/presentation/home/patient/screens/patinet_profile_screen.dart';
 import 'package:darmaan/presentation/home/patient/screens/patient_consultation_request_screen.dart';
 import 'package:darmaan/presentation/home/wallet/screens/wallet_transactions_screen.dart';
-import 'package:darmaan/widgets/app_bottom_nav_bar.dart';
 import 'package:darmaan/widgets/guest_access.dart';
 import 'package:flutter/material.dart';
 import 'package:darmaan/widgets/app_icon.dart';
@@ -254,24 +253,6 @@ class _PatientHomeScreenState extends State<PatientHomeScreen>
     return true;
   }
 
-  static const _navItems = [
-    NavBarItem(
-      icon: Icons.medical_services_outlined,
-      activeIcon: Icons.medical_services_outlined,
-      label: 'Doctors',
-    ),
-    NavBarItem(
-      icon: Icons.account_balance_wallet_outlined,
-      activeIcon: Icons.account_balance_wallet_rounded,
-      label: 'Wallet',
-    ),
-    NavBarItem(
-      icon: Icons.person_outline_rounded,
-      activeIcon: Icons.person_rounded,
-      label: 'Profile',
-    ),
-  ];
-
   Future<void> _logout() async {
     if (isLoggingOut) return;
 
@@ -396,11 +377,12 @@ class _PatientHomeScreenState extends State<PatientHomeScreen>
             _isGuest
                 ? _currentTabIndex != _walletTab
                       ? const SizedBox.shrink()
-                      : const GuestAccessView(
-                          icon: Icons.account_balance_wallet_outlined,
-                          title: 'Your wallet',
-                          message:
-                              'Login to view your balance and wallet activity.',
+                      : V2Localized(
+                          child: V2Surface(
+                            child: V2GuestWallet(
+                              onLogin: () => openLogin(context, useV2: true),
+                            ),
+                          ),
                         )
                 : WalletTransactionsScreen(
                     refreshToken: _walletRefreshToken,
@@ -428,13 +410,6 @@ class _PatientHomeScreenState extends State<PatientHomeScreen>
       ),
       bottomNavigationBar: _showSearch
           ? null
-          : _currentTabIndex == _walletTab
-          ? AppBottomNavBar(
-              showShadow: false,
-              items: _navItems,
-              currentIndex: _walletTab,
-              onTap: _selectTab,
-            )
           : V2Localized(
               child: Builder(
                 builder: (context) {
@@ -450,6 +425,7 @@ class _PatientHomeScreenState extends State<PatientHomeScreen>
                       selected: switch (_currentTabIndex) {
                         _doctorsTab => 0,
                         _medicinesTab => 1,
+                        _walletTab => 2,
                         _ => -1,
                       },
                       onSelected: (index) => _selectTab(
@@ -486,28 +462,22 @@ class _PatientHomeScreenState extends State<PatientHomeScreen>
     );
     return Column(
       children: [
-        Padding(
-          padding: EdgeInsetsDirectional.fromSTEB(
-            _showSearch ? 0 : 24,
-            _showSearch ? 13 : 15,
-            _showSearch ? 0 : 24,
-            0,
+        V2ExpandingSearchHeader(
+          expanded: _showSearch,
+          header: V2DiscoveryHeader(
+            searchLabel: strings['search'],
+            profileLabel: strings['profile'],
+            onSearch: () => setState(() => _showSearch = true),
+            onProfile: () => _selectTab(_profileTab),
           ),
-          child: _showSearch
-              ? V2SearchField(
-                  controller: _searchController,
-                  hint: strings['search'],
-                  backLabel: strings['back'],
-                  onBack: _closeSearch,
-                  filtered: filter.isActive,
-                  onChanged: (_) => setState(() {}),
-                )
-              : V2DiscoveryHeader(
-                  searchLabel: strings['search'],
-                  profileLabel: strings['profile'],
-                  onSearch: () => setState(() => _showSearch = true),
-                  onProfile: () => _selectTab(_profileTab),
-                ),
+          searchField: V2SearchField(
+            controller: _searchController,
+            hint: strings['search'],
+            backLabel: strings['back'],
+            onBack: _closeSearch,
+            filtered: filter.isActive,
+            onChanged: (_) => setState(() {}),
+          ),
         ),
         Expanded(
           child: FutureBuilder<List<UserModel>>(

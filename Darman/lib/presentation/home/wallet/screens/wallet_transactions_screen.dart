@@ -2,14 +2,19 @@ import 'package:darmaan/core/models/wallet_summary_model.dart';
 import 'package:darmaan/core/models/wallet_transaction_model.dart';
 import 'package:darmaan/core/theme/app_colors.dart';
 import 'package:darmaan/core/utils/app_error_message.dart';
+import 'package:darmaan/design_v2/auth.dart';
+import 'package:darmaan/design_v2/discovery.dart';
+import 'package:darmaan/design_v2/foundation.dart';
+import 'package:darmaan/design_v2/localization.dart';
 import 'package:darmaan/presentation/home/wallet/screens/jazzcash_payment_screen.dart';
 import 'package:darmaan/widgets/app_shimmer.dart';
 import 'package:darmaan/presentation/home/wallet/repository/wallet_repository.dart';
-import 'package:darmaan/presentation/home/wallet/screens/add_money_screen.dart';
 import 'package:darmaan/presentation/home/wallet/screens/doctor_withdrawal_screen.dart';
 import 'package:flutter/material.dart';
 import 'package:google_fonts/google_fonts.dart';
-import 'package:intl/intl.dart';
+import 'package:intl/intl.dart' show DateFormat, NumberFormat;
+
+part 'patient_wallet_view.dart';
 
 enum _TransactionFilter {
   moneyIn,
@@ -116,12 +121,10 @@ class _WalletTransactionsScreenState
     await _wallet;
   }
 
-  Future<void> _openAddMoney(WalletSummaryModel summary) async {
+  Future<void> _openAddMoney() async {
     final added = await Navigator.of(context).push<bool>(
       MaterialPageRoute<bool>(
-        builder: (_) => JazzCashPaymentScreen(
-         
-        ),
+        builder: (_) => const JazzCashPaymentScreen(),
       ),
     );
     if (added == true && mounted) await _refresh();
@@ -144,6 +147,11 @@ class _WalletTransactionsScreenState
   
   @override
   Widget build(BuildContext context) {
+    if (!widget.isDoctor) {
+      return V2Localized(
+        child: V2Surface(child: Builder(builder: _buildPatientWallet)),
+      );
+    }
     return Scaffold(
       backgroundColor:  Colors.white,
 
@@ -224,7 +232,7 @@ class _WalletTransactionsScreenState
                   child: _BalanceSection(
                     summary: data.summary,
                     showAddMoney: !widget.isDoctor,
-                    onAddMoney: () => _openAddMoney(data.summary),
+                    onAddMoney: _openAddMoney,
                     showWithdraw: widget.isDoctor,
                     onWithdraw: () => _openWithdrawal(data.summary),
                   ),
@@ -252,6 +260,125 @@ class _WalletTransactionsScreenState
             ),
           );
         },
+      ),
+    );
+  }
+
+  Widget _buildPatientWallet(BuildContext context) {
+    final strings = V2Strings.of(context);
+    return Scaffold(
+      backgroundColor: V2Colors.surface,
+      body: Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          if (widget.embedded)
+            _WalletHeading(strings['wallet'])
+          else
+            V2AccountBar(
+              title: strings['wallet'],
+              backLabel: strings['back'],
+              onBack: () => Navigator.of(context).pop(),
+            ),
+          Expanded(
+            child: FutureBuilder(
+              future: _wallet,
+              builder: (context, snapshot) {
+                if (snapshot.connectionState != ConnectionState.done) {
+                  return const Center(child: CircularProgressIndicator());
+                }
+                if (snapshot.hasError) {
+                  return Center(
+                    child: SingleChildScrollView(
+                      padding: const EdgeInsets.all(V2Metrics.edge),
+                      child: Column(
+                        mainAxisSize: MainAxisSize.min,
+                        spacing: 16,
+                        children: [
+                          Text(
+                            _readableError(snapshot.error!),
+                            style: v2Type(15, 21, color: V2Colors.detail),
+                            textAlign: TextAlign.center,
+                          ),
+                          SizedBox(
+                            width: 174,
+                            child: V2PrimaryButton(
+                              label: strings['retry'],
+                              onPressed: _refresh,
+                            ),
+                          ),
+                        ],
+                      ),
+                    ),
+                  );
+                }
+                final data = snapshot.data!;
+                final visibleItems = _filteredItems(data.items);
+                return RefreshIndicator(
+                  color: V2Colors.brand,
+                  onRefresh: _refresh,
+                  child: CustomScrollView(
+                    physics: const AlwaysScrollableScrollPhysics(),
+                    slivers: [
+                      SliverPadding(
+                        padding: const EdgeInsets.fromLTRB(24, 4, 24, 16),
+                        sliver: SliverToBoxAdapter(
+                          child: _PatientBalanceCard(
+                            summary: data.summary,
+                            onAddMoney: _openAddMoney,
+                          ),
+                        ),
+                      ),
+                      SliverPadding(
+                        padding: const EdgeInsets.fromLTRB(24, 0, 24, 10),
+                        sliver: SliverToBoxAdapter(
+                          child: Wrap(
+                            spacing: 8,
+                            children: [
+                              for (final (value, label) in [
+                                (_TransactionFilter.moneyIn, 'walletMoneyIn'),
+                                (_TransactionFilter.moneyOut, 'walletMoneyOut'),
+                              ])
+                                V2FilterChip(
+                                  label: strings[label],
+                                  minimumWidth: 92,
+                                  selected: _filter == value,
+                                  onPressed: () => setState(() => _filter = value),
+                                ),
+                            ],
+                          ),
+                        ),
+                      ),
+                      if (visibleItems.isEmpty)
+                        SliverFillRemaining(
+                          hasScrollBody: false,
+                          child: Center(
+                            child: Padding(
+                              padding: const EdgeInsets.all(V2Metrics.edge),
+                              child: Column(
+                                mainAxisSize: MainAxisSize.min,
+                                spacing: 10,
+                                children: [
+                                  const _WalletIcon('consult_fee'),
+                                  Text(
+                                    strings[_filter == _TransactionFilter.moneyIn
+                                        ? 'walletNoMoneyIn' : 'walletNoMoneyOut'],
+                                    textAlign: TextAlign.center,
+                                    style: v2Type(17, 23, weight: FontWeight.w500),
+                                  ),
+                                ],
+                              ),
+                            ),
+                          ),
+                        )
+                      else ..._buildTransactionGroups(visibleItems),
+                      const SliverToBoxAdapter(child: SizedBox(height: 20)),
+                    ],
+                  ),
+                );
+              },
+            ),
+          ),
+        ],
       ),
     );
   }
@@ -406,10 +533,12 @@ List<WalletTransactionModel> _filteredItems(
     return entries.map(
       (entry) {
         return SliverToBoxAdapter(
-          child: _TransactionGroup(
-            date: entry.key,
-            items: entry.value,
-          ),
+          child: widget.isDoctor
+              ? _TransactionGroup(date: entry.key, items: entry.value)
+              : Padding(
+                  padding: const EdgeInsets.symmetric(horizontal: V2Metrics.edge),
+                  child: _PatientWalletGroup(date: entry.key, items: entry.value),
+                ),
         );
       },
     ).toList();
@@ -1259,11 +1388,11 @@ class _TransactionGroup extends StatelessWidget {
 // =============================================================================
 
 class _TransactionRow extends StatelessWidget {
-  const _TransactionRow({
-    required this.transaction,
-  });
+  const _TransactionRow({required this.transaction, this.useV2 = false});
 
   final WalletTransactionModel transaction;
+
+  final bool useV2;
 
   bool get _credit =>
       transaction.isCredit;
@@ -1274,8 +1403,14 @@ class _TransactionRow extends StatelessWidget {
       '#,##0.00',
     );
 
-    final description =
-        _activityDescription;
+    final description = _activityDescription;
+    if (useV2) {
+      return _PatientTransactionTile(
+        transaction: transaction,
+        description: description,
+        onTap: () => _showDetails(context),
+      );
+    }
 
     return Material(
       color: Colors.transparent,
@@ -1529,10 +1664,14 @@ class _TransactionRow extends StatelessWidget {
       backgroundColor: Colors.transparent,
       useSafeArea: true,
       isScrollControlled: true,
-      builder: (_) =>
-          _TransactionDetailsSheet(
-        transaction: transaction,
-      ),
+      barrierColor: useV2 ? V2AuthSheet.scrim : null,
+      builder: (_) => useV2
+          ? V2Localized(
+              child: V2Surface(
+                child: _PatientTransactionReceipt(transaction: transaction),
+              ),
+            )
+          : _TransactionDetailsSheet(transaction: transaction),
     );
   }
 

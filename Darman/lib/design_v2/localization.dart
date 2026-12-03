@@ -8,8 +8,7 @@ import 'strings.g.dart';
 
 const v2Locales = [Locale('en'), Locale('fa'), Locale('ur')];
 
-/// The device preference is deliberately separate from doctor capabilities
-/// and from the locale inherited by the legacy Wallet subtree.
+/// The device preference is independent of the languages a doctor speaks.
 class V2LocalePreference extends ValueNotifier<Locale> {
   V2LocalePreference(this._store)
     : super(resolve(_store.getString(preferenceKey)));

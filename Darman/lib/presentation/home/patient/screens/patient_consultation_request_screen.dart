@@ -308,11 +308,15 @@ class _PatientConsultationRequestScreenState
 
   Future<void> _openAddMoney() async {
     if (_isGuest) {
-      await showLoginRequiredDialog(
+      final signIn = await V2ConfirmationSheet.show(
         context,
-        title: 'Login to add money',
-        message: 'Please login to add money to your Darman wallet.',
+        titleKey: 'walletLoginToAdd',
+        descriptionKey: 'walletLoginToAddDescription',
+        confirmKey: 'signIn',
+        cancelKey: 'notNow',
+        icon: const V2Artwork('consult_wallet', width: 23),
       );
+      if (signIn == true && mounted) openLogin(context, useV2: true);
       return;
     }
 
@@ -323,7 +327,7 @@ class _PatientConsultationRequestScreenState
     }
 
     final added = await Navigator.of(context).push<bool>(
-      MaterialPageRoute<bool>(builder: (_) => JazzCashPaymentScreen()),
+      MaterialPageRoute<bool>(builder: (_) => const JazzCashPaymentScreen()),
     );
     if (added == true && mounted) await _refreshPatientProfile();
   }

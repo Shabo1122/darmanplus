@@ -37,7 +37,12 @@ class V2DiscoveryHeader extends StatelessWidget {
               V2IconAction(
                 label: searchLabel,
                 onPressed: onSearch,
-                art: const V2Artwork('discovery_search', width: 18),
+                fill: V2Colors.paleBlue,
+                art: const V2Artwork(
+                  'discovery_search',
+                  width: 18,
+                  tint: V2Colors.brand,
+                ),
                 extent: 42,
                 visualSize: 36,
               ),
@@ -53,6 +58,78 @@ class V2DiscoveryHeader extends StatelessWidget {
           ),
         ),
       ],
+    ),
+  );
+}
+
+class V2ExpandingSearchHeader extends StatelessWidget {
+  const V2ExpandingSearchHeader({
+    super.key,
+    required this.expanded,
+    required this.header,
+    required this.searchField,
+  });
+
+  final bool expanded;
+  final Widget header;
+  final Widget searchField;
+
+  @override
+  Widget build(BuildContext context) => LayoutBuilder(
+    builder: (context, bounds) => TweenAnimationBuilder<double>(
+      tween: Tween(begin: 0, end: expanded ? 1 : 0),
+      duration: MediaQuery.disableAnimationsOf(context)
+          ? Duration.zero
+          : const Duration(milliseconds: 260),
+      curve: Curves.easeInOutCubic,
+      builder: (context, progress, _) => SizedBox(
+        height: 60 + 7 * progress,
+        child: Stack(
+          fit: StackFit.expand,
+          children: [
+            if (progress < 1)
+              IgnorePointer(
+                ignoring: expanded,
+                child: ExcludeSemantics(
+                  excluding: expanded,
+                  child: Opacity(
+                    opacity: (1 - progress * 2).clamp(0.0, 1.0),
+                    child: Padding(
+                      padding: const EdgeInsets.fromLTRB(24, 15, 24, 0),
+                      child: header,
+                    ),
+                  ),
+                ),
+              ),
+            if (progress > 0 || expanded)
+              PositionedDirectional(
+                start:
+                    (bounds.maxWidth - 108).clamp(0.0, double.infinity) *
+                    (1 - progress),
+                end: 0,
+                top: 13,
+                height: 54,
+                child: IgnorePointer(
+                  ignoring: !expanded || progress < 1,
+                  child: ExcludeSemantics(
+                    excluding: !expanded || progress < 1,
+                    child: Opacity(
+                      opacity: (progress * 2).clamp(0.0, 1.0),
+                      child: ClipRect(
+                        child: OverflowBox(
+                          alignment: AlignmentDirectional.centerEnd,
+                          minWidth: bounds.maxWidth,
+                          maxWidth: bounds.maxWidth,
+                          child: searchField,
+                        ),
+                      ),
+                    ),
+                  ),
+                ),
+              ),
+          ],
+        ),
+      ),
     ),
   );
 }
@@ -81,7 +158,7 @@ class V2SearchField extends StatelessWidget {
       Padding(
         padding: const EdgeInsetsDirectional.fromSTEB(24, 3, 24, 3),
         child: Container(
-          constraints: const BoxConstraints(minHeight: 42),
+          constraints: const BoxConstraints(minHeight: 48),
           decoration: BoxDecoration(
             color: V2Colors.field,
             borderRadius: BorderRadius.circular(V2Metrics.pill),
@@ -96,8 +173,8 @@ class V2SearchField extends StatelessWidget {
             action: TextInputAction.search,
             padding: const EdgeInsetsDirectional.only(
               end: 12,
-              top: 8,
-              bottom: 8,
+              top: 10,
+              bottom: 10,
             ),
             style: v2Type(
               14,

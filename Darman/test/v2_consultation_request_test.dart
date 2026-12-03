@@ -90,6 +90,14 @@ void main() {
     );
     expect(subtitle.style!.fontWeight, FontWeight.w400);
     expect(subtitle.style!.fontSize, 15);
+    await tester.tap(find.bySemanticsLabel('Add money'));
+    await tester.pumpAndSettle();
+    expect(find.text('Log in to add money'), findsOneWidget);
+    await tester.tap(find.bySemanticsLabel('Log in'));
+    await tester.pumpAndSettle();
+    expect(find.byType(V2AuthSheet), findsOneWidget);
+    Navigator.of(tester.element(find.byType(V2AuthSheet))).pop();
+    await tester.pumpAndSettle();
     await tester.tap(find.bySemanticsLabel('Send request'));
     await tester.pumpAndSettle();
     final title = tester.widget<Text>(

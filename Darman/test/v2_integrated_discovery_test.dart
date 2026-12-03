@@ -3,6 +3,7 @@ import 'dart:io';
 import 'dart:ui' as ui;
 
 import 'package:darmaan/core/models/user_model.dart';
+import 'package:darmaan/design_v2/auth.dart';
 import 'package:darmaan/design_v2/chat.dart';
 import 'package:darmaan/design_v2/discovery.dart';
 import 'package:darmaan/design_v2/localization.dart';
@@ -16,7 +17,9 @@ import 'package:flutter/material.dart';
 import 'package:flutter/rendering.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:http/testing.dart';
 import 'package:shared_preferences/shared_preferences.dart';
+import 'package:supabase_flutter/supabase_flutter.dart';
 
 const _evidence = String.fromEnvironment('STAGE_C_QA_DIR');
 final _doctors = [
@@ -45,6 +48,20 @@ final _doctors = [
 void main() {
   TestWidgetsFlutterBinding.ensureInitialized();
   setUpAll(() async {
+    SharedPreferences.setMockInitialValues({});
+    await Supabase.initialize(
+      url: 'http://127.0.0.1:9',
+      publishableKey: 'discovery-widget-fixture',
+      httpClient: MockClient((request) {
+        throw StateError('The signed-out discovery route must stay local.');
+      }),
+      authOptions: const FlutterAuthClientOptions(
+        autoRefreshToken: false,
+        detectSessionInUri: false,
+        persistSession: false,
+        localStorage: EmptyLocalStorage(),
+      ),
+    );
     for (final (family, filename) in [
       ('V2 Outfit', 'Outfit'),
       ('V2 Vazirmatn', 'Vazirmatn'),
@@ -54,6 +71,8 @@ void main() {
       )..addFont(rootBundle.load('assets/v2/fonts/$filename.ttf'))).load();
     }
   });
+
+  tearDownAll(() => Supabase.instance.dispose());
 
   test('discovery normalizes text and intersects specialty and language', () {
     expect(
@@ -107,7 +126,21 @@ void main() {
     await tester.pumpAndSettle();
     expect(find.byType(V2DoctorTile), findsNWidgets(2));
     await _capture(tester, key, 'discovery');
+    await tester.tap(find.bySemanticsLabel('Wallet'));
+    await tester.pumpAndSettle();
+    expect(find.text('Log in to view your wallet'), findsOneWidget);
+    expect(find.bySemanticsLabel('Medicines'), findsOneWidget);
+    await tester.tap(find.bySemanticsLabel('Log in'));
+    await tester.pumpAndSettle();
+    expect(find.byType(V2AuthSheet), findsOneWidget);
+    Navigator.of(tester.element(find.byType(V2AuthSheet))).pop();
+    await tester.pumpAndSettle();
+    await tester.tap(find.bySemanticsLabel('Doctors'));
+    await tester.pumpAndSettle();
     await tester.tap(find.bySemanticsLabel('Search...'));
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 100));
+    expect(tester.hasRunningAnimations, isTrue);
     await tester.pumpAndSettle();
     await _capture(tester, key, 'search');
     await tester.enterText(find.byType(TextField), 'cArDiO');
@@ -229,7 +262,10 @@ void main() {
       expect(tester.widget<V2SplashFrame>(frame).progress, 1);
       expect(find.text('Resolved onboarding'), findsOneWidget);
       tester.binding.handleAppLifecycleStateChanged(AppLifecycleState.inactive);
+      tester.binding.handleAppLifecycleStateChanged(AppLifecycleState.hidden);
       tester.binding.handleAppLifecycleStateChanged(AppLifecycleState.paused);
+      tester.binding.handleAppLifecycleStateChanged(AppLifecycleState.hidden);
+      tester.binding.handleAppLifecycleStateChanged(AppLifecycleState.inactive);
       tester.binding.handleAppLifecycleStateChanged(AppLifecycleState.resumed);
       await tester.pump();
       expect(tester.widget<V2SplashFrame>(frame).progress, 1);
