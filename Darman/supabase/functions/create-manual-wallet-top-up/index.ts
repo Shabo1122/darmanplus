@@ -1,7 +1,13 @@
 import { createClient } from "https://esm.sh/@supabase/supabase-js@2";
 import { adminAlertEmails, sendEmail } from "../_shared/email.ts";
 import { sendDiscordWebhook } from "../_shared/discord.ts";
-import { enabledPaymentAccounts } from "./accounts.ts";
+
+const methods = {
+  ubl: ["iban"],
+  sadapay: ["account_number"],
+  easypaisa: ["account_number"],
+  mehr_iran: ["card_number", "account_number", "sheba"],
+} as const;
 
 Deno.serve(async (req) => {
   if (req.method !== "POST") {
@@ -63,17 +69,37 @@ Deno.serve(async (req) => {
   try {
     const body = await req.json();
 
-    const paymentAccounts = () => enabledPaymentAccounts(
-      Deno.env.get("DARMAN_WALLET_TRANSFER_ACCOUNTS"),
-      Deno.env.get("DARMAN_WALLET_IRAN_ENABLED") === "true",
-    );
-    if (body.action === "list_accounts") return json({ accounts: paymentAccounts() });
-
     const serviceClient = () => createClient(
       Deno.env.get("SUPABASE_URL")!,
       Deno.env.get("SUPABASE_SERVICE_ROLE_KEY")!,
       { auth: { persistSession: false } },
     );
+    const iranEnabled = Deno.env.get("DARMAN_WALLET_IRAN_ENABLED") === "true";
+    if (body.action === "list_accounts") {
+      const admin = serviceClient();
+      const query = admin.from("wallet_payment_accounts")
+        .select("code,holder,holder_fa,iban,account_number,card_number,sheba,logo_path")
+        .eq("enabled", true);
+      const { data, error } = await (iranEnabled ? query : query.neq("code", "mehr_iran"));
+      if (error) return json({ error: "Payment accounts are unavailable." }, 503);
+      const rows = new Map(data.map((row) => [row.code, row]));
+      const accounts = await Promise.all(Object.entries(methods).map(async ([code, fields]) => {
+        const row = rows.get(code);
+        if (!row) return null;
+        const logo = row.logo_path
+          ? await admin.storage.from("wallet-payment-logos").createSignedUrl(row.logo_path, 600)
+          : null;
+        return {
+          code,
+          country: code === "mehr_iran" ? "IR" : "PK",
+          holder: row.holder,
+          holder_fa: row.holder_fa || null,
+          logo_url: logo?.data?.signedUrl ?? null,
+          fields: fields.map((key) => ({ key, value: row[key] })),
+        };
+      }));
+      return json({ accounts: accounts.filter((account) => account !== null) });
+    }
     if (body.action === "list_requests") {
       const { data, error } = await serviceClient().from("wallet_top_up_requests")
         .select("id, amount, status, payment_account_code, created_at")
@@ -106,8 +132,16 @@ Deno.serve(async (req) => {
     // Amount is intentionally NOT provided.
     // The Darman team will determine the amount from the receipt.
     const accountCode = body.payment_account_code;
-    if (accountCode != null && !paymentAccounts().some((account) => account.code === accountCode)) {
-      return json({ error: "This payment account is unavailable." }, 400);
+    if (accountCode != null) {
+      if (typeof accountCode !== "string" || !Object.hasOwn(methods, accountCode)
+        || (accountCode === "mehr_iran" && !iranEnabled)) {
+        return json({ error: "This payment account is unavailable." }, 400);
+      }
+      const { data: enabledAccount, error: accountError } = await serviceClient()
+        .from("wallet_payment_accounts").select("code")
+        .eq("code", accountCode).eq("enabled", true).maybeSingle();
+      if (accountError) return json({ error: "Payment accounts are unavailable." }, 503);
+      if (!enabledAccount) return json({ error: "This payment account is unavailable." }, 400);
     }
     const { data, error } = accountCode == null
       ? await supabase.rpc("create_manual_wallet_top_up", { p_receipt_url: receiptUrl })
@@ -320,5 +354,8 @@ function escapeHtml(value: string) {
 }
 
 function json(body: unknown, status = 200) {
-  return new Response(JSON.stringify(body), { status, headers: { "Content-Type": "application/json" } });
+  return new Response(JSON.stringify(body), {
+    status,
+    headers: { "Content-Type": "application/json", "Cache-Control": "no-store" },
+  });
 }

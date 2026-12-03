@@ -8,6 +8,7 @@ class ManualPaymentAccount {
     required this.country,
     required this.holder,
     this.persianHolder,
+    this.logoUrl,
     required this.fields,
   });
 
@@ -15,6 +16,7 @@ class ManualPaymentAccount {
   final String country;
   final String holder;
   final String? persianHolder;
+  final String? logoUrl;
   final List<({String key, String value})> fields;
 
   factory ManualPaymentAccount.fromMap(Map<String, dynamic> map) {
@@ -23,6 +25,7 @@ class ManualPaymentAccount {
       country: map['country'] as String,
       holder: map['holder'] as String,
       persianHolder: map['holder_fa'] as String?,
+      logoUrl: map['logo_url'] as String?,
       fields: (map['fields'] as List)
           .map(
             (field) =>

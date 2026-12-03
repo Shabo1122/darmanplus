@@ -32,7 +32,7 @@ import DoctorDetailsDialog from "./components/doctor-details-dialog";
 import StorageImage from "./components/storage-image";
 import DoctorWithdrawals from "./components/doctor-withdrawals";
 import Announcements from "./components/announcements";
-import PaymentQrSettings from "./components/payment-qr-settings";
+import WalletPaymentSettings from "./components/wallet-payment-settings";
 
 type U = {
   uid: string;
@@ -159,7 +159,7 @@ const tabs: [T, string, React.ReactNode][] = [
   ["manual-topups", "Manual top-ups", <ReceiptText />],
   ["doctor-withdrawals", "Doctor withdrawals", <Banknote />],
   ["announcements", "Announcements", <BellRing />],
-  ["payment-qr", "Payment QR", <ImagePlus />],
+  ["payment-qr", "Payment accounts", <ImagePlus />],
   ["wallets", "Wallets & settlements", <WalletCards />],
   ["followups", "Follow-ups", <CalendarClock />],
   ["reviews", "Ratings & reviews", <Star />],
@@ -323,7 +323,7 @@ export default function Home() {
         ) : t === "announcements" ? (
           <Announcements token={s.access_token} />
         ) : t === "payment-qr" ? (
-          <PaymentQrSettings token={s.access_token} />
+          <WalletPaymentSettings token={s.access_token} />
         ) : t === "finance" ? (
           <Finance token={s.access_token} />
         ) : (
@@ -955,7 +955,7 @@ function ManualTopUps({ token }: { token: string }) {
               Open receipt
             </a>
             {dialog.action === "approve" && dialog.row.payment_country === "IR" && (
-              <p>Verify the receipt amount and its unit, then use Darman’s approved conversion policy to calculate the PKR credit.</p>
+              <p>Verify the Iranian receipt and its currency unit. Enter the final PKR credit you have approved manually.</p>
             )}
             {dialog.action === "approve" ? (
               <label>

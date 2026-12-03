@@ -1,20 +1,8 @@
 import { NextRequest, NextResponse } from "next/server";
-import { createClient } from "@supabase/supabase-js";
-
-const url = process.env.NEXT_PUBLIC_SUPABASE_URL;
-const service = process.env.SUPABASE_SERVICE_ROLE_KEY;
-const admins = new Set((process.env.DARMAN_ADMIN_EMAILS ?? "").split(",").map(value => value.trim().toLowerCase()).filter(Boolean));
-
-async function authorize(request: NextRequest) {
-  if (!url || !service) return null;
-  const client = createClient(url, service, { auth: { persistSession: false, autoRefreshToken: false } });
-  const token = request.headers.get("authorization")?.replace(/^Bearer\s+/i, "");
-  const { data } = await client.auth.getUser(token);
-  return data.user?.email && admins.has(data.user.email.toLowerCase()) ? client : null;
-}
+import { authorizePaymentAdmin } from "../_payment-auth";
 
 export async function GET(request: NextRequest) {
-  const client = await authorize(request);
+  const client = await authorizePaymentAdmin(request);
   if (!client) return NextResponse.json({ error: "Unauthorized" }, { status: 403 });
 
   const { data: setting, error } = await client.from("manual_payment_settings")
@@ -29,7 +17,7 @@ export async function GET(request: NextRequest) {
 }
 
 export async function POST(request: NextRequest) {
-  const client = await authorize(request);
+  const client = await authorizePaymentAdmin(request);
   if (!client) return NextResponse.json({ error: "Unauthorized" }, { status: 403 });
 
   const form = await request.formData().catch(() => null);

@@ -306,7 +306,7 @@ class _ManualTransferPaymentScreenState
                               radius: 14,
                               child: ListTile(
                                 contentPadding: EdgeInsets.zero,
-                                leading: _PaymentLogo(choice.code),
+                                leading: _PaymentLogo(choice),
                                 title: Text(
                                   strings[ManualPaymentAccount.labelKey(
                                     choice.code,
@@ -473,13 +473,20 @@ class _ManualTransferPaymentScreenState
 }
 
 class _PaymentLogo extends StatelessWidget {
-  const _PaymentLogo(this.code);
+  const _PaymentLogo(this.account);
 
-  final String code;
+  final ManualPaymentAccount account;
 
   @override
   Widget build(BuildContext context) {
     const fallback = Icon(Icons.account_balance, size: 22, color: V2Colors.ink);
+    final localLogo = Image.asset(
+      'assets/images/branding/payment_${account.code}.png',
+      fit: BoxFit.contain,
+      excludeFromSemantics: true,
+      errorBuilder: (_, _, _) => fallback,
+    );
+    final remoteLogo = Uri.tryParse(account.logoUrl ?? '');
     return Container(
       height: 42,
       width: 49,
@@ -488,12 +495,17 @@ class _PaymentLogo extends StatelessWidget {
         borderRadius: BorderRadius.circular(10),
       ),
       padding: const EdgeInsets.all(6),
-      child: Image.asset(
-        'assets/images/branding/payment_$code.png',
-        fit: BoxFit.contain,
-        excludeFromSemantics: true,
-        errorBuilder: (_, _, _) => fallback,
-      ),
+      child:
+          remoteLogo != null &&
+              remoteLogo.scheme == 'https' &&
+              remoteLogo.host.isNotEmpty
+          ? Image.network(
+              remoteLogo.toString(),
+              fit: BoxFit.contain,
+              excludeFromSemantics: true,
+              errorBuilder: (_, _, _) => localLogo,
+            )
+          : localLogo,
     );
   }
 }
