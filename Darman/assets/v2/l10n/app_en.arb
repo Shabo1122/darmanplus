@@ -72,7 +72,7 @@
   "browsePhotos": "Browse photos",
   "noRecentPhotos": "No recent photos",
   "recentPhoto": "Recent photo {number}",
-  "holdToRecord": "Hold to record",
+  "voiceGestureHint": "Tap for hands-free recording, or hold to record and release to send",
   "slideToCancelVoice": "Slide to cancel",
   "discardVoice": "Discard recording",
   "pauseVoice": "Pause recording",

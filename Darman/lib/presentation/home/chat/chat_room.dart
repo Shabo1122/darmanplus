@@ -1081,6 +1081,7 @@ class _ChatRoomScreenState extends State<ChatRoomScreen>
     _setLocalTyping(false);
     setState(() {
       _recordingStarting = true;
+      _recordingWaveform = List<double>.filled(36, .08);
       _voiceMode = lock ? _VoiceMode.locked : _VoiceMode.holding;
     });
     try {
@@ -1121,7 +1122,6 @@ class _ChatRoomScreenState extends State<ChatRoomScreen>
         _recording = true;
         _recordingPaused = false;
         _recordingElapsed = Duration.zero;
-        _recordingWaveform = List<double>.filled(36, .08);
       });
       _setLocalRecordingStatus(true);
       _amplitudeSubscription = _recorder
@@ -1208,7 +1208,13 @@ class _ChatRoomScreenState extends State<ChatRoomScreen>
   }
 
   Future<void> _finishRecording({required bool send}) async {
-    if (!_recording || _recordingBusy) return;
+    if (_recordingBusy) return;
+    if (!_recording) {
+      if (!send && _voiceMode != _VoiceMode.idle) {
+        setState(() => _voiceMode = _VoiceMode.idle);
+      }
+      return;
+    }
     setState(() => _recordingBusy = true);
     _recordingTimer?.cancel();
     _recordingClock.stop();
@@ -1284,10 +1290,8 @@ class _ChatRoomScreenState extends State<ChatRoomScreen>
       _closeAttachments();
     } else if (_finishActionsOpen) {
       setState(() => _finishActionsOpen = false);
-    } else if (_recording) {
-      unawaited(_finishRecording(send: false));
     } else if (_voiceMode != _VoiceMode.idle) {
-      setState(() => _voiceMode = _VoiceMode.idle);
+      unawaited(_finishRecording(send: false));
     }
   }
 
@@ -2691,9 +2695,7 @@ class _ChatRoomScreenState extends State<ChatRoomScreen>
                           onVoiceHoldStart: () => _startRecording(lock: false),
                           onVoiceHoldEnd: _releaseVoiceHold,
                           onVoiceLock: _lockVoiceRecording,
-                          onAccessibleRecord: () => _startRecording(lock: true),
-                          onVoiceHint: () =>
-                              _showSnack(strings['holdToRecord']),
+                          onTapRecord: () => _startRecording(lock: true),
                           onRecordSend: () => _finishRecording(send: true),
                           onRecordCancel: () => _finishRecording(send: false),
                           onRecordTogglePause: _togglePauseRecording,
@@ -4544,8 +4546,7 @@ class _Composer extends StatelessWidget {
     required this.onVoiceHoldStart,
     required this.onVoiceHoldEnd,
     required this.onVoiceLock,
-    required this.onAccessibleRecord,
-    required this.onVoiceHint,
+    required this.onTapRecord,
     required this.onRecordSend,
     required this.onRecordCancel,
     required this.onRecordTogglePause,
@@ -4575,8 +4576,7 @@ class _Composer extends StatelessWidget {
   final VoidCallback onVoiceHoldStart;
   final ValueChanged<bool> onVoiceHoldEnd;
   final VoidCallback onVoiceLock;
-  final VoidCallback onAccessibleRecord;
-  final VoidCallback onVoiceHint;
+  final VoidCallback onTapRecord;
   final VoidCallback onRecordSend;
   final VoidCallback onRecordCancel;
   final VoidCallback onRecordTogglePause;
@@ -4621,7 +4621,7 @@ class _Composer extends StatelessWidget {
             // -----------------------------------------------------------------
             // REPLY PREVIEW
             // -----------------------------------------------------------------
-            if (reply != null && !recording && !voiceHeld)
+            if (reply != null && !recording && !voiceHeld && !recordingLocked)
               Container(
                 margin: const EdgeInsets.fromLTRB(4, 0, 4, 6),
                 padding: const EdgeInsets.fromLTRB(10, 7, 6, 7),
@@ -4672,15 +4672,14 @@ class _Composer extends StatelessWidget {
                   : const Duration(milliseconds: 200),
               alignment: Alignment.bottomCenter,
               curve: Curves.easeOutCubic,
-              clipBehavior: Clip.none,
+              clipBehavior: recordingLocked ? Clip.hardEdge : Clip.none,
               child: recordingLocked
                   ? ChatLockedVoiceControls(
                       elapsed: recordingElapsed,
                       paused: recordingPaused,
+                      recording: recording,
                       waveform: waveform,
-                      onDelete: recording && !recordingBusy
-                          ? onRecordCancel
-                          : null,
+                      onDelete: recordingBusy ? null : onRecordCancel,
                       onPause: recording && !recordingBusy
                           ? onRecordTogglePause
                           : null,
@@ -4717,8 +4716,7 @@ class _Composer extends StatelessWidget {
                                   onStart: onVoiceHoldStart,
                                   onRelease: onVoiceHoldEnd,
                                   onLock: onVoiceLock,
-                                  onHint: onVoiceHint,
-                                  onAccessibleRecord: onAccessibleRecord,
+                                  onTapRecord: onTapRecord,
                                 ),
                           actionArt: sending
                               ? const SizedBox.square(

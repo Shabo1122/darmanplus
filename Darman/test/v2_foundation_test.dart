@@ -416,12 +416,12 @@ void main() {
     expect(tester.takeException(), isNull);
   });
 
-  testWidgets('voice gesture releases to send, slides to cancel or locks', (
+  testWidgets('mic grows while held and still sends, discards or locks', (
     tester,
   ) async {
     var starts = 0;
     var locked = 0;
-    var hints = 0;
+    var handsFreeStarts = 0;
     final releases = <bool>[];
     var holding = false;
     await tester.pumpWidget(
@@ -444,8 +444,7 @@ void main() {
                     locked++;
                     holding = false;
                   }),
-                  onHint: () => hints++,
-                  onAccessibleRecord: () => locked++,
+                  onTapRecord: () => handsFreeStarts++,
                 ),
               ),
             ),
@@ -454,8 +453,11 @@ void main() {
       ),
     );
     final button = find.bySemanticsLabel('Voice message');
+    final circle = find.byKey(const ValueKey('voice-mic-circle'));
+    final restingWidth = tester.getRect(circle).width;
+    expect(restingWidth, 48);
     await tester.tap(button);
-    expect(hints, 1);
+    expect(handsFreeStarts, 1);
     expect(starts, 0);
 
     Future<TestGesture> hold() async {
@@ -468,13 +470,24 @@ void main() {
     await tester.pump(const Duration(milliseconds: 120));
     await earlyRelease.up();
     expect(starts, 0);
-    expect(hints, 2);
+    expect(handsFreeStarts, 2);
     expect(releases, isEmpty);
 
-    final sending = await hold();
+    final sending = await tester.startGesture(tester.getCenter(button));
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 100));
+    final pressedWidth = tester.getRect(circle).width;
+    expect(pressedWidth, greaterThan(restingWidth));
+    expect(holding, isFalse);
+    await tester.pump(const Duration(milliseconds: 150));
     expect(holding, isTrue);
+    await tester.pumpAndSettle();
+    expect(tester.getRect(circle).width, greaterThanOrEqualTo(68));
+    expect(tester.getSize(button).width, restingWidth);
     await sending.up();
     expect(holding, isFalse);
+    await tester.pumpAndSettle();
+    expect(tester.getRect(circle).width, restingWidth);
     final cancelling = await hold();
     await cancelling.moveBy(const Offset(-100, 0));
     await cancelling.up();
@@ -485,10 +498,88 @@ void main() {
     await interrupted.cancel();
     await tester.pumpAndSettle();
     expect(starts, 4);
+    expect(handsFreeStarts, 2);
     expect(releases, [true, false, false]);
     expect(locked, 1);
     expect(tester.takeException(), isNull);
   });
+
+  testWidgets(
+    'tap reaches hands-free controls with explicit send and discard',
+    (tester) async {
+      _viewport(tester, const Size(320, 480), dpr: 2, textScale: 1.5);
+      addTearDown(tester.view.reset);
+      addTearDown(tester.platformDispatcher.clearTextScaleFactorTestValue);
+      var handsFree = false;
+      var paused = false;
+      var sent = 0;
+      var discarded = 0;
+
+      await tester.pumpWidget(
+        MaterialApp(
+          home: V2Localized(
+            child: Scaffold(
+              bottomNavigationBar: StatefulBuilder(
+                builder: (context, setState) => handsFree
+                    ? ChatLockedVoiceControls(
+                        elapsed: const Duration(seconds: 4),
+                        paused: paused,
+                        recording: true,
+                        waveform: const [.2, .5, .3],
+                        onDelete: () => setState(() {
+                          discarded++;
+                          handsFree = false;
+                        }),
+                        onPause: () => setState(() => paused = !paused),
+                        onSend: () => setState(() {
+                          sent++;
+                          handsFree = false;
+                        }),
+                      )
+                    : Align(
+                        alignment: AlignmentDirectional.centerEnd,
+                        heightFactor: 1,
+                        child: ChatVoiceHoldButton(
+                          holding: false,
+                          onStart: () =>
+                              fail('A tap must select hands-free mode'),
+                          onRelease: (_) => fail('A tap must never auto-send'),
+                          onLock: () =>
+                              fail('A tap must not trigger slide lock'),
+                          onTapRecord: () => setState(() {
+                            handsFree = true;
+                            paused = false;
+                          }),
+                        ),
+                      ),
+              ),
+            ),
+          ),
+        ),
+      );
+      final mic = find.bySemanticsLabel('Voice message');
+      await tester.tap(mic);
+      await tester.pumpAndSettle();
+      expect(find.text('00:04'), findsOneWidget);
+      expect(sent, 0);
+      await tester.tap(find.bySemanticsLabel('Pause recording'));
+      await tester.pumpAndSettle();
+      await tester.tap(find.bySemanticsLabel('Resume recording'));
+      await tester.pumpAndSettle();
+      await tester.tap(find.bySemanticsLabel('Discard recording'));
+      await tester.pumpAndSettle();
+      expect(discarded, 1);
+      expect(sent, 0);
+
+      await tester.tap(mic);
+      await tester.pumpAndSettle();
+      await tester.tap(find.bySemanticsLabel('Send'));
+      await tester.pumpAndSettle();
+      expect(sent, 1);
+      expect(mic, findsOneWidget);
+      expect(tester.takeException(), isNull);
+    },
+  );
 
   testWidgets('confirmation sheet scrolls and dispatches its own actions', (
     tester,

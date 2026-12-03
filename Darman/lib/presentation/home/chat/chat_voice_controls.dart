@@ -10,8 +10,7 @@ class ChatVoiceHoldButton extends StatefulWidget {
     required this.onStart,
     required this.onRelease,
     required this.onLock,
-    required this.onHint,
-    required this.onAccessibleRecord,
+    required this.onTapRecord,
     this.onPrepare,
   });
 
@@ -19,8 +18,7 @@ class ChatVoiceHoldButton extends StatefulWidget {
   final VoidCallback onStart;
   final ValueChanged<bool> onRelease;
   final VoidCallback onLock;
-  final VoidCallback onHint;
-  final VoidCallback onAccessibleRecord;
+  final VoidCallback onTapRecord;
   final VoidCallback? onPrepare;
 
   @override
@@ -41,6 +39,7 @@ class _ChatVoiceHoldButtonState extends State<ChatVoiceHoldButton> {
     super.didUpdateWidget(oldWidget);
     if (oldWidget.holding && !widget.holding) {
       _tracking = false;
+      _pointer = null;
       _drag = Offset.zero;
     }
   }
@@ -49,6 +48,7 @@ class _ChatVoiceHoldButtonState extends State<ChatVoiceHoldButton> {
     if (!_tracking) return;
     setState(() {
       _tracking = false;
+      _pointer = null;
       _drag = Offset.zero;
     });
     widget.onRelease(send);
@@ -62,6 +62,7 @@ class _ChatVoiceHoldButtonState extends State<ChatVoiceHoldButton> {
     } else if (offset.dy <= -_lockDistance) {
       setState(() {
         _tracking = false;
+        _pointer = null;
         _drag = Offset.zero;
       });
       widget.onLock();
@@ -86,21 +87,18 @@ class _ChatVoiceHoldButtonState extends State<ChatVoiceHoldButton> {
     final strings = V2Strings.of(context);
     final rtl = Directionality.of(context) == TextDirection.rtl;
     final reduceMotion = MediaQuery.disableAnimationsOf(context);
-    final press = reduceMotion
-        ? Duration.zero
-        : const Duration(milliseconds: 110);
+    final holding = widget.holding;
+    final expansion = holding ? 1.0 : (_pointer != null ? .28 : 0.0);
     final reveal = reduceMotion
         ? Duration.zero
-        : const Duration(milliseconds: 200);
-    final holding = widget.holding;
-    final pointerDown = _pointer != null;
+        : const Duration(milliseconds: 180);
     return Semantics(
       button: true,
       label: strings['voice'],
-      hint: strings['holdToRecord'],
+      hint: strings['voiceGestureHint'],
       excludeSemantics: true,
-      onTap: widget.onAccessibleRecord,
-      onLongPress: widget.onAccessibleRecord,
+      onTap: widget.onTapRecord,
+      onLongPress: widget.onTapRecord,
       child: Listener(
         onPointerDown: (event) {
           if (_pointer != null || event.buttons != kPrimaryButton) return;
@@ -116,7 +114,7 @@ class _ChatVoiceHoldButtonState extends State<ChatVoiceHoldButton> {
             TapGestureRecognizer:
                 GestureRecognizerFactoryWithHandlers<TapGestureRecognizer>(
                   TapGestureRecognizer.new,
-                  (recognizer) => recognizer.onTap = widget.onHint,
+                  (recognizer) => recognizer.onTap = widget.onTapRecord,
                 ),
             LongPressGestureRecognizer:
                 GestureRecognizerFactoryWithHandlers<
@@ -138,8 +136,8 @@ class _ChatVoiceHoldButtonState extends State<ChatVoiceHoldButton> {
             clipBehavior: Clip.none,
             children: [
               PositionedDirectional(
-                bottom: 56,
-                end: 5,
+                bottom: 74,
+                end: 9,
                 child: IgnorePointer(
                   child: AnimatedSlide(
                     offset: holding ? Offset.zero : const Offset(0, .2),
@@ -176,40 +174,55 @@ class _ChatVoiceHoldButtonState extends State<ChatVoiceHoldButton> {
                   ),
                 ),
               ),
-              Transform.translate(
-                offset: reduceMotion
-                    ? Offset.zero
-                    : Offset((rtl ? 1 : -1) * 13 * _drag.dx, -10 * _drag.dy),
-                transformHitTests: false,
-                child: AnimatedScale(
-                  scale: holding ? 1.14 : (pointerDown ? .92 : 1),
-                  duration: holding ? reveal : press,
-                  curve: holding ? Curves.easeOutBack : Curves.easeOutCubic,
-                  child: AnimatedContainer(
-                    duration: reveal,
-                    width: 48,
-                    height: 48,
-                    decoration: BoxDecoration(
-                      shape: BoxShape.circle,
-                      color: V2Colors.brand,
-                      boxShadow: [
-                        BoxShadow(
-                          color: V2Colors.brand.withValues(
-                            alpha: holding ? .18 : 0,
-                          ),
-                          spreadRadius: holding ? 6 : 0,
-                        ),
-                        BoxShadow(
-                          color: V2Colors.brand.withValues(
-                            alpha: holding ? .08 : 0,
-                          ),
-                          spreadRadius: holding ? 11 : 0,
-                        ),
-                      ],
+              TweenAnimationBuilder<double>(
+                tween: Tween(end: expansion),
+                duration: reveal,
+                curve: Curves.easeOutCubic,
+                child: const Center(child: V2Artwork('voice', width: 21)),
+                builder: (context, progress, icon) {
+                  final lift = reduceMotion ? 0.0 : progress * 9;
+                  final drag = reduceMotion ? Offset.zero : _drag;
+                  final inward = reduceMotion
+                      ? 0.0
+                      : progress * 4 + drag.dx * 13;
+                  return Transform.translate(
+                    offset: Offset(
+                      rtl ? inward : -inward,
+                      -lift - drag.dy * 10,
                     ),
-                    child: const Center(child: V2Artwork('voice', width: 21)),
-                  ),
-                ),
+                    transformHitTests: false,
+                    child: Transform.scale(
+                      scale: 1 + progress * .44,
+                      transformHitTests: false,
+                      child: SizedBox.square(
+                        key: const ValueKey('voice-mic-circle'),
+                        dimension: 48,
+                        child: DecoratedBox(
+                          decoration: BoxDecoration(
+                            shape: BoxShape.circle,
+                            color: V2Colors.brand,
+                            boxShadow: [
+                              BoxShadow(
+                                color: V2Colors.brand.withValues(
+                                  alpha: .16 * progress,
+                                ),
+                                spreadRadius: 5 * progress,
+                              ),
+                              BoxShadow(
+                                color: V2Colors.brand.withValues(
+                                  alpha: .11 * progress,
+                                ),
+                                blurRadius: 13 * progress,
+                                offset: Offset(0, 3 * progress),
+                              ),
+                            ],
+                          ),
+                          child: icon,
+                        ),
+                      ),
+                    ),
+                  );
+                },
               ),
             ],
           ),
@@ -298,6 +311,7 @@ class ChatLockedVoiceControls extends StatelessWidget {
     super.key,
     required this.elapsed,
     required this.paused,
+    required this.recording,
     required this.waveform,
     required this.onDelete,
     required this.onPause,
@@ -306,6 +320,7 @@ class ChatLockedVoiceControls extends StatelessWidget {
 
   final Duration elapsed;
   final bool paused;
+  final bool recording;
   final List<double> waveform;
   final VoidCallback? onDelete;
   final VoidCallback? onPause;
@@ -314,74 +329,110 @@ class ChatLockedVoiceControls extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final strings = V2Strings.of(context);
+    final motion = MediaQuery.disableAnimationsOf(context)
+        ? Duration.zero
+        : const Duration(milliseconds: 200);
     final color = paused ? V2Colors.muted : V2Colors.brand;
-    return DecoratedBox(
-      decoration: BoxDecoration(
-        color: V2Colors.surface,
-        borderRadius: BorderRadius.circular(24),
+    return TweenAnimationBuilder<double>(
+      tween: Tween(begin: 0, end: 1),
+      duration: motion,
+      curve: Curves.easeOutCubic,
+      builder: (context, progress, panel) => Opacity(
+        opacity: progress,
+        child: Transform.translate(
+          offset: Offset(0, 7 * (1 - progress)),
+          child: panel,
+        ),
       ),
-      child: Padding(
-        padding: const EdgeInsets.fromLTRB(12, 8, 8, 4),
-        child: Column(
-          mainAxisSize: MainAxisSize.min,
-          children: [
-            Row(
-              spacing: 10,
-              children: [
-                Text(
-                  _stamp(elapsed),
-                  textDirection: TextDirection.ltr,
-                  style: v2Type(14, 19, weight: FontWeight.w500),
+      child: DecoratedBox(
+        decoration: BoxDecoration(
+          color: V2Colors.surface,
+          borderRadius: BorderRadius.circular(24),
+        ),
+        child: Padding(
+          padding: const EdgeInsets.fromLTRB(8, 8, 8, 5),
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            spacing: 3,
+            children: [
+              AnimatedContainer(
+                duration: motion,
+                padding: const EdgeInsets.symmetric(
+                  horizontal: 12,
+                  vertical: 8,
                 ),
-                Expanded(
-                  child: SizedBox(
-                    height: 22,
-                    child: CustomPaint(
-                      painter: _RecordingWaveform(waveform, color),
+                decoration: BoxDecoration(
+                  color: paused ? V2Colors.field : V2Colors.paleBlue,
+                  borderRadius: BorderRadius.circular(V2Metrics.pill),
+                ),
+                child: Row(
+                  spacing: 8,
+                  children: [
+                    AnimatedContainer(
+                      duration: motion,
+                      width: 6,
+                      height: 6,
+                      decoration: BoxDecoration(
+                        shape: BoxShape.circle,
+                        color: recording && !paused
+                            ? Theme.of(context).colorScheme.error
+                            : V2Colors.muted,
+                      ),
+                    ),
+                    Text(
+                      _stamp(elapsed),
+                      textDirection: TextDirection.ltr,
+                      style: v2Type(14, 19, weight: FontWeight.w500),
+                    ),
+                    Expanded(
+                      child: SizedBox(
+                        height: 22,
+                        child: CustomPaint(
+                          painter: _RecordingWaveform(waveform, color),
+                        ),
+                      ),
+                    ),
+                  ],
+                ),
+              ),
+              Row(
+                mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                children: [
+                  V2IconAction(
+                    label: strings['discardVoice'],
+                    onPressed: onDelete,
+                    art: V2Artwork(
+                      'profile_delete',
+                      width: 18,
+                      tint: Theme.of(context).colorScheme.error,
                     ),
                   ),
-                ),
-              ],
-            ),
-            Row(
-              mainAxisAlignment: MainAxisAlignment.spaceBetween,
-              children: [
-                V2IconAction(
-                  label: strings['discardVoice'],
-                  onPressed: onDelete,
-                  art: V2Artwork(
-                    'profile_delete',
-                    width: 18,
-                    tint: Theme.of(context).colorScheme.error,
-                  ),
-                ),
-                V2IconAction(
-                  label: strings[paused ? 'resumeVoice' : 'pauseVoice'],
-                  onPressed: onPause,
-                  fill: V2Colors.field,
-                  visualSize: 38,
-                  art: AnimatedSwitcher(
-                    duration: MediaQuery.disableAnimationsOf(context)
-                        ? Duration.zero
-                        : const Duration(milliseconds: 150),
-                    child: Icon(
-                      paused ? Icons.play_arrow_rounded : Icons.pause_rounded,
-                      key: ValueKey(paused),
-                      size: 22,
-                      color: V2Colors.ink,
+                  V2IconAction(
+                    label: strings[paused ? 'resumeVoice' : 'pauseVoice'],
+                    onPressed: onPause,
+                    fill: V2Colors.field,
+                    visualSize: 38,
+                    art: AnimatedSwitcher(
+                      duration: motion,
+                      child: Icon(
+                        paused ? Icons.play_arrow_rounded : Icons.pause_rounded,
+                        key: ValueKey(paused),
+                        size: 22,
+                        color: V2Colors.ink,
+                      ),
                     ),
                   ),
-                ),
-                V2IconAction(
-                  label: strings['send'],
-                  onPressed: onSend,
-                  fill: onSend == null ? V2Colors.muted : V2Colors.brand,
-                  visualSize: 42,
-                  art: const V2Artwork('chat_send', width: 20),
-                ),
-              ],
-            ),
-          ],
+                  V2IconAction(
+                    label: strings['send'],
+                    onPressed: onSend,
+                    fill: onSend == null ? V2Colors.muted : V2Colors.brand,
+                    visualSize: 44,
+                    art: const V2Artwork('chat_send', width: 20),
+                  ),
+                ],
+              ),
+            ],
+          ),
         ),
       ),
     );

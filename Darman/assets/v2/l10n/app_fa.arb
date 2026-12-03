@@ -69,7 +69,7 @@
   "browsePhotos": "مرور عکس‌ها",
   "noRecentPhotos": "عکس اخیری وجود ندارد",
   "recentPhoto": "عکس اخیر {number}",
-  "holdToRecord": "برای ضبط نگه دارید",
+  "voiceGestureHint": "برای ضبط بدون نگه داشتن ضربه بزنید، یا برای ضبط نگه دارید و برای ارسال رها کنید",
   "slideToCancelVoice": "برای لغو بکشید",
   "discardVoice": "حذف ضبط",
   "pauseVoice": "مکث ضبط",

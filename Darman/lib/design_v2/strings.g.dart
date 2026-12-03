@@ -76,7 +76,8 @@ const v2Translations = <String, Map<String, String>>{
     "browsePhotos": "Browse photos",
     "noRecentPhotos": "No recent photos",
     "recentPhoto": "Recent photo {number}",
-    "holdToRecord": "Hold to record",
+    "voiceGestureHint":
+        "Tap for hands-free recording, or hold to record and release to send",
     "slideToCancelVoice": "Slide to cancel",
     "discardVoice": "Discard recording",
     "pauseVoice": "Pause recording",
@@ -516,7 +517,8 @@ const v2Translations = <String, Map<String, String>>{
     "browsePhotos": "مرور عکس‌ها",
     "noRecentPhotos": "عکس اخیری وجود ندارد",
     "recentPhoto": "عکس اخیر {number}",
-    "holdToRecord": "برای ضبط نگه دارید",
+    "voiceGestureHint":
+        "برای ضبط بدون نگه داشتن ضربه بزنید، یا برای ضبط نگه دارید و برای ارسال رها کنید",
     "slideToCancelVoice": "برای لغو بکشید",
     "discardVoice": "حذف ضبط",
     "pauseVoice": "مکث ضبط",
@@ -957,7 +959,8 @@ const v2Translations = <String, Map<String, String>>{
     "browsePhotos": "تصاویر دیکھیں",
     "noRecentPhotos": "کوئی حالیہ تصویر نہیں",
     "recentPhoto": "حالیہ تصویر {number}",
-    "holdToRecord": "ریکارڈ کرنے کے لیے دبائے رکھیں",
+    "voiceGestureHint":
+        "ہاتھ آزاد رکھ کر ریکارڈ کرنے کے لیے ٹیپ کریں، یا ریکارڈ کرنے کے لیے دبائے رکھیں اور بھیجنے کے لیے چھوڑ دیں",
     "slideToCancelVoice": "منسوخ کرنے کے لیے کھسکائیں",
     "discardVoice": "ریکارڈنگ حذف کریں",
     "pauseVoice": "ریکارڈنگ روکیں",
