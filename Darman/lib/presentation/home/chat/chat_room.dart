@@ -19,6 +19,7 @@ import 'package:darmaan/design_v2/localization.dart';
 import 'package:darmaan/presentation/home/chat/chat_repository.dart';
 import 'package:darmaan/presentation/home/chat/chat_attachment_tray.dart';
 import 'package:darmaan/presentation/home/chat/chat_voice_controls.dart';
+import 'package:darmaan/presentation/home/chat/chat_voice_cues.dart';
 import 'package:darmaan/presentation/home/patient/repository/patient_repository.dart';
 import 'package:darmaan/presentation/home/video_call/outgoing_video_call_screen.dart';
 import 'package:darmaan/presentation/home/video_call/video_call_invite_repository.dart';
@@ -86,6 +87,7 @@ class _ChatRoomScreenState extends State<ChatRoomScreen>
   final FocusNode _composerFocus = FocusNode();
   final ScrollController _scrollController = ScrollController();
   final AudioRecorder _recorder = AudioRecorder();
+  final ChatVoiceCues _voiceCues = ChatVoiceCues();
 
   ChatRoomModel? _room;
 
@@ -1073,6 +1075,7 @@ class _ChatRoomScreenState extends State<ChatRoomScreen>
   Future<void> _startRecording({required bool lock}) async {
     if (_recording || _recordingStarting || _sending || !_canUseComposer)
       return;
+    _voiceCues.prepare();
     _closeAttachments();
     _composerFocus.unfocus();
     _setLocalTyping(false);
@@ -1091,8 +1094,13 @@ class _ChatRoomScreenState extends State<ChatRoomScreen>
         );
         return;
       }
+      bool stillStarting() =>
+          mounted && _voiceMode != _VoiceMode.idle && _canUseComposer;
       final directory = await getTemporaryDirectory();
-      if (!mounted || _voiceMode == _VoiceMode.idle || !_canUseComposer) return;
+      if (!stillStarting()) return;
+      // Play the cue before opening the microphone.
+      await _voiceCues.beforeRecording(stillStarting);
+      if (!stillStarting()) return;
       final path =
           '${directory.path}/voice-${DateTime.now().microsecondsSinceEpoch}.m4a';
       await _recorder.start(
@@ -1214,7 +1222,13 @@ class _ChatRoomScreenState extends State<ChatRoomScreen>
         path = await _recorder.stop();
       } else {
         await _recorder.cancel();
-        HapticFeedback.lightImpact();
+        if (mounted &&
+            !send &&
+            WidgetsBinding.instance.lifecycleState ==
+                AppLifecycleState.resumed) {
+          HapticFeedback.lightImpact();
+          _voiceCues.discarded();
+        }
       }
     } catch (error) {
       if (mounted) _showError(error);
@@ -2673,6 +2687,7 @@ class _ChatRoomScreenState extends State<ChatRoomScreen>
                           onCancelReply: () =>
                               setState(() => _replyingTo = null),
                           onAttach: _toggleAttachments,
+                          onVoicePrepare: _voiceCues.prepare,
                           onVoiceHoldStart: () => _startRecording(lock: false),
                           onVoiceHoldEnd: _releaseVoiceHold,
                           onVoiceLock: _lockVoiceRecording,
@@ -2888,6 +2903,7 @@ class _ChatRoomScreenState extends State<ChatRoomScreen>
     _recordingTimer?.cancel();
     _amplitudeSubscription?.cancel();
 
+    unawaited(_voiceCues.dispose());
     _recorder.dispose();
     _textController.dispose();
     _composerFocus.dispose();
@@ -4524,6 +4540,7 @@ class _Composer extends StatelessWidget {
     required this.onCancelReply,
     required this.onAttach,
     required this.onFieldTap,
+    required this.onVoicePrepare,
     required this.onVoiceHoldStart,
     required this.onVoiceHoldEnd,
     required this.onVoiceLock,
@@ -4554,6 +4571,7 @@ class _Composer extends StatelessWidget {
   final VoidCallback onCancelReply;
   final VoidCallback onAttach;
   final VoidCallback onFieldTap;
+  final VoidCallback onVoicePrepare;
   final VoidCallback onVoiceHoldStart;
   final ValueChanged<bool> onVoiceHoldEnd;
   final VoidCallback onVoiceLock;
@@ -4648,59 +4666,73 @@ class _Composer extends StatelessWidget {
             // -----------------------------------------------------------------
             // RECORDING PANEL OR NORMAL INPUT ROW
             // -----------------------------------------------------------------
-            if (recording && recordingLocked)
-              V2ChatReveal(
-                child: ChatLockedVoiceControls(
-                  elapsed: recordingElapsed,
-                  paused: recordingPaused,
-                  waveform: waveform,
-                  onDelete: recordingBusy ? null : onRecordCancel,
-                  onPause: recordingBusy ? null : onRecordTogglePause,
-                  onSend: recordingBusy ? null : onRecordSend,
-                ),
-              )
-            else
-              ValueListenableBuilder<TextEditingValue>(
-                valueListenable: controller,
-                builder: (context, value, _) {
-                  final hasText = value.text.trim().isNotEmpty;
-                  return V2MessageComposer(
-                    hint: strings['message'],
-                    attachLabel: strings['attach'],
-                    voiceLabel: strings[hasText ? 'send' : 'voice'],
-                    controller: controller,
-                    focusNode: focusNode,
-                    onFieldTap: onFieldTap,
-                    onChanged: onChanged,
-                    maxLines: maxLines,
-                    onAttach: onAttach,
-                    attachOpen: attachmentOpen,
-                    inputContent: voiceHeld || recording
-                        ? ChatHeldVoiceInfo(elapsed: recordingElapsed)
-                        : null,
-                    onVoice: sending ? null : onSend,
-                    action: hasText || sending
-                        ? null
-                        : ChatVoiceHoldButton(
-                            holding: voiceHeld && !recordingBusy,
-                            onStart: onVoiceHoldStart,
-                            onRelease: onVoiceHoldEnd,
-                            onLock: onVoiceLock,
-                            onHint: onVoiceHint,
-                            onAccessibleRecord: onAccessibleRecord,
-                          ),
-                    actionArt: sending
-                        ? const SizedBox.square(
-                            dimension: 20,
-                            child: CircularProgressIndicator(
-                              strokeWidth: 2,
-                              color: V2Colors.surface,
-                            ),
-                          )
-                        : const V2Artwork('chat_send', width: 21),
-                  );
-                },
-              ),
+            AnimatedSize(
+              duration: MediaQuery.disableAnimationsOf(context)
+                  ? Duration.zero
+                  : const Duration(milliseconds: 200),
+              alignment: Alignment.bottomCenter,
+              curve: Curves.easeOutCubic,
+              clipBehavior: Clip.none,
+              child: recordingLocked
+                  ? ChatLockedVoiceControls(
+                      elapsed: recordingElapsed,
+                      paused: recordingPaused,
+                      waveform: waveform,
+                      onDelete: recording && !recordingBusy
+                          ? onRecordCancel
+                          : null,
+                      onPause: recording && !recordingBusy
+                          ? onRecordTogglePause
+                          : null,
+                      onSend: recording && !recordingBusy ? onRecordSend : null,
+                    )
+                  : ValueListenableBuilder<TextEditingValue>(
+                      valueListenable: controller,
+                      builder: (context, value, _) {
+                        final hasText = value.text.trim().isNotEmpty;
+                        return V2MessageComposer(
+                          hint: strings['message'],
+                          attachLabel: strings['attach'],
+                          voiceLabel: strings[hasText ? 'send' : 'voice'],
+                          controller: controller,
+                          focusNode: focusNode,
+                          onFieldTap: onFieldTap,
+                          onChanged: onChanged,
+                          maxLines: maxLines,
+                          onAttach: onAttach,
+                          attachOpen: attachmentOpen,
+                          inputContent: voiceHeld || recording
+                              ? ChatHeldVoiceInfo(
+                                  elapsed: recordingElapsed,
+                                  waveform: waveform,
+                                  recording: recording && !recordingBusy,
+                                )
+                              : null,
+                          onVoice: sending ? null : onSend,
+                          action: hasText || sending
+                              ? null
+                              : ChatVoiceHoldButton(
+                                  holding: voiceHeld && !recordingBusy,
+                                  onPrepare: onVoicePrepare,
+                                  onStart: onVoiceHoldStart,
+                                  onRelease: onVoiceHoldEnd,
+                                  onLock: onVoiceLock,
+                                  onHint: onVoiceHint,
+                                  onAccessibleRecord: onAccessibleRecord,
+                                ),
+                          actionArt: sending
+                              ? const SizedBox.square(
+                                  dimension: 20,
+                                  child: CircularProgressIndicator(
+                                    strokeWidth: 2,
+                                    color: V2Colors.surface,
+                                  ),
+                                )
+                              : const V2Artwork('chat_send', width: 21),
+                        );
+                      },
+                    ),
+            ),
           ],
         ),
       ),

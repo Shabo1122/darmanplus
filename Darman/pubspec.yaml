@@ -85,6 +85,7 @@ flutter:
     - assets/icons/solar/linear/
     - assets/icons/solar/bold_duotone/
     - assets/v2/icons/
+    - assets/v2/audio/
     - assets/v2/wallpaper/
     - assets/v2/store/
     - assets/v2/l10n/

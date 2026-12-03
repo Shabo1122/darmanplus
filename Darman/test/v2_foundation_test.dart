@@ -423,18 +423,30 @@ void main() {
     var locked = 0;
     var hints = 0;
     final releases = <bool>[];
+    var holding = false;
     await tester.pumpWidget(
       MaterialApp(
         home: V2Localized(
           child: Scaffold(
             body: Center(
-              child: ChatVoiceHoldButton(
-                holding: false,
-                onStart: () => starts++,
-                onRelease: releases.add,
-                onLock: () => locked++,
-                onHint: () => hints++,
-                onAccessibleRecord: () => locked++,
+              child: StatefulBuilder(
+                builder: (context, setState) => ChatVoiceHoldButton(
+                  holding: holding,
+                  onStart: () => setState(() {
+                    starts++;
+                    holding = true;
+                  }),
+                  onRelease: (send) => setState(() {
+                    releases.add(send);
+                    holding = false;
+                  }),
+                  onLock: () => setState(() {
+                    locked++;
+                    holding = false;
+                  }),
+                  onHint: () => hints++,
+                  onAccessibleRecord: () => locked++,
+                ),
               ),
             ),
           ),
@@ -448,20 +460,32 @@ void main() {
 
     Future<TestGesture> hold() async {
       final gesture = await tester.startGesture(tester.getCenter(button));
-      await tester.pump(const Duration(milliseconds: 650));
+      await tester.pump(const Duration(milliseconds: 250));
       return gesture;
     }
 
+    final earlyRelease = await tester.startGesture(tester.getCenter(button));
+    await tester.pump(const Duration(milliseconds: 120));
+    await earlyRelease.up();
+    expect(starts, 0);
+    expect(hints, 2);
+    expect(releases, isEmpty);
+
     final sending = await hold();
+    expect(holding, isTrue);
     await sending.up();
+    expect(holding, isFalse);
     final cancelling = await hold();
     await cancelling.moveBy(const Offset(-100, 0));
     await cancelling.up();
     final locking = await hold();
     await locking.moveBy(const Offset(0, -90));
     await locking.up();
-    expect(starts, 3);
-    expect(releases, [true, false]);
+    final interrupted = await hold();
+    await interrupted.cancel();
+    await tester.pumpAndSettle();
+    expect(starts, 4);
+    expect(releases, [true, false, false]);
     expect(locked, 1);
     expect(tester.takeException(), isNull);
   });
