@@ -1,9 +1,9 @@
+import 'package:darmaan/design_v2/foundation.dart';
+import 'package:darmaan/design_v2/localization.dart';
 import 'dart:async';
 
-import 'package:darmaan/core/theme/app_colors.dart';
 import 'package:flutter/material.dart';
 import 'package:darmaan/widgets/app_icon.dart';
-import 'package:google_fonts/google_fonts.dart';
 import 'package:supabase_flutter/supabase_flutter.dart';
 
 class DoctorRatingCoordinator extends StatefulWidget {
@@ -39,14 +39,16 @@ class _DoctorRatingCoordinatorState extends State<DoctorRatingCoordinator> {
         .stream(primaryKey: ['id'])
         .eq('doctor_id', doctorId)
         .map((rows) {
-          final unseen = rows
-              .where((row) => row['doctor_seen_at'] == null)
-              .map((row) => Map<String, dynamic>.from(row))
-              .toList()
-            ..sort(
-              (a, b) => (a['created_at']?.toString() ?? '')
-                  .compareTo(b['created_at']?.toString() ?? ''),
-            );
+          final unseen =
+              rows
+                  .where((row) => row['doctor_seen_at'] == null)
+                  .map((row) => Map<String, dynamic>.from(row))
+                  .toList()
+                ..sort(
+                  (a, b) => (a['created_at']?.toString() ?? '').compareTo(
+                    b['created_at']?.toString() ?? '',
+                  ),
+                );
           return unseen;
         })
         .listen(
@@ -93,122 +95,114 @@ class _DoctorRatingCoordinatorState extends State<DoctorRatingCoordinator> {
       context: context,
       barrierDismissible: false,
       barrierColor: Colors.black.withValues(alpha: .52),
-      builder: (dialogContext) => Dialog(
-        elevation: 0,
-        backgroundColor: Colors.transparent,
-        insetPadding: const EdgeInsets.symmetric(horizontal: 24),
-        child: Container(
-          padding: const EdgeInsets.fromLTRB(24, 26, 24, 21),
-          decoration: BoxDecoration(
-            color: Colors.white,
-            borderRadius: BorderRadius.circular(24),
-          ),
-          child: Column(
-            mainAxisSize: MainAxisSize.min,
-            children: [
-              Container(
-                width: 64,
-                height: 64,
+      builder: (dialogContext) => V2Localized(
+        child: V2Surface(
+          child: Builder(
+            builder: (context) => Dialog(
+              elevation: 0,
+              backgroundColor: Colors.transparent,
+              insetPadding: const EdgeInsets.symmetric(horizontal: 24),
+              child: Container(
+                padding: const EdgeInsets.fromLTRB(24, 26, 24, 21),
                 decoration: BoxDecoration(
-                  color: const Color(0xFFFFF8E7),
-                  shape: BoxShape.circle,
-                  border: Border.all(color: const Color(0xFFFFE8A3)),
+                  color: Colors.white,
+                  borderRadius: BorderRadius.circular(24),
                 ),
-                child: const AppIcon(
-                  Icons.star_rounded,
-                  size: 34,
-                  color: Color(0xFFFFB400),
-                ),
-              ),
-              const SizedBox(height: 17),
-              Text(
-                'New patient rating',
-                style: GoogleFonts.outfit(
-                  fontSize: 20,
-                  fontWeight: FontWeight.w500,
-                  color: AppColors.textPrimary,
-                ),
-              ),
-              const SizedBox(height: 7),
-              Text(
-                '$patientName rated your consultation',
-                textAlign: TextAlign.center,
-                style: GoogleFonts.outfit(
-                  fontSize: 13,
-                  color: AppColors.textSecondary,
-                ),
-              ),
-              const SizedBox(height: 16),
-              Row(
-                mainAxisAlignment: MainAxisAlignment.center,
-                children: List.generate(
-                  5,
-                  (index) => Padding(
-                    padding: const EdgeInsets.symmetric(horizontal: 2),
-                    child: AppIcon(
-                      index < stars
-                          ? Icons.star_rounded
-                          : Icons.star_border_rounded,
-                      size: 31,
-                      color: const Color(0xFFFFB400),
-                    ),
+                child: SingleChildScrollView(
+                  child: Column(
+                    mainAxisSize: MainAxisSize.min,
+                    children: [
+                      Container(
+                        width: 64,
+                        height: 64,
+                        decoration: BoxDecoration(
+                          color: const Color(0xFFFFF8E7),
+                          shape: BoxShape.circle,
+                          border: Border.all(color: const Color(0xFFFFE8A3)),
+                        ),
+                        child: const AppIcon(
+                          Icons.star_rounded,
+                          size: 34,
+                          color: Color(0xFFFFB400),
+                        ),
+                      ),
+                      const SizedBox(height: 17),
+                      Text(
+                        V2Strings.of(context)['ratingReceived'],
+                        style: v2Type(
+                          20,
+                          27,
+                          weight: FontWeight.w500,
+                          color: V2Colors.ink,
+                        ),
+                      ),
+                      const SizedBox(height: 7),
+                      Text(
+                        V2Strings.of(context)['ratingReceivedFrom']
+                            .replaceFirst('{name}', patientName),
+                        textAlign: TextAlign.center,
+                        style: v2Type(13, 18, color: V2Colors.detail),
+                      ),
+                      const SizedBox(height: 16),
+                      Row(
+                        mainAxisAlignment: MainAxisAlignment.center,
+                        children: List.generate(
+                          5,
+                          (index) => Padding(
+                            padding: const EdgeInsets.symmetric(horizontal: 2),
+                            child: AppIcon(
+                              index < stars
+                                  ? Icons.star_rounded
+                                  : Icons.star_border_rounded,
+                              size: 31,
+                              color: const Color(0xFFFFB400),
+                            ),
+                          ),
+                        ),
+                      ),
+                      const SizedBox(height: 7),
+                      Text(
+                        V2Strings.of(context)['ratingOutOfFive'].replaceFirst(
+                          '{stars}',
+                          stars.toString(),
+                        ),
+                        style: v2Type(
+                          12,
+                          16,
+                          weight: FontWeight.w500,
+                          color: V2Colors.detail,
+                        ),
+                      ),
+                      if (review?.isNotEmpty == true) ...[
+                        const SizedBox(height: 17),
+                        Container(
+                          width: double.infinity,
+                          padding: const EdgeInsets.all(14),
+                          decoration: BoxDecoration(
+                            color: V2Colors.field,
+                            borderRadius: BorderRadius.circular(14),
+                          ),
+                          child: Text(
+                            '“$review”',
+                            textAlign: TextAlign.center,
+                            style: v2Type(
+                              12.5,
+                              18,
+                              color: V2Colors.detail,
+                            ).copyWith(fontStyle: FontStyle.italic),
+                          ),
+                        ),
+                      ],
+                      const SizedBox(height: 21),
+                      V2PrimaryButton(
+                        label: V2Strings.of(context)['done'],
+                        onPressed: () => Navigator.pop(dialogContext),
+                      ),
+                    ],
                   ),
                 ),
               ),
-              const SizedBox(height: 7),
-              Text(
-                '$stars out of 5',
-                style: GoogleFonts.outfit(
-                  fontSize: 12,
-                  fontWeight: FontWeight.w500,
-                  color: AppColors.textSecondary,
-                ),
-              ),
-              if (review?.isNotEmpty == true) ...[
-                const SizedBox(height: 17),
-                Container(
-                  width: double.infinity,
-                  padding: const EdgeInsets.all(14),
-                  decoration: BoxDecoration(
-                    color: const Color(0xFFF7F8FA),
-                    borderRadius: BorderRadius.circular(14),
-                  ),
-                  child: Text(
-                    '“$review”',
-                    textAlign: TextAlign.center,
-                    style: GoogleFonts.outfit(
-                      fontSize: 12.5,
-                      height: 1.45,
-                      fontStyle: FontStyle.italic,
-                      color: AppColors.textSecondary,
-                    ),
-                  ),
-                ),
-              ],
-              const SizedBox(height: 21),
-              SizedBox(
-                width: double.infinity,
-                height: 48,
-                child: FilledButton(
-                  onPressed: () => Navigator.pop(dialogContext),
-                  style: FilledButton.styleFrom(
-                    elevation: 0,
-                    backgroundColor: const Color(0xFFF2F4F6),
-                    foregroundColor: AppColors.textPrimary,
-                    shape: RoundedRectangleBorder(
-                      borderRadius: BorderRadius.circular(13),
-                    ),
-                  ),
-                  child: Text(
-                    'Done',
-                    style: GoogleFonts.outfit(
-                      fontSize: 13.5,
-                      fontWeight: FontWeight.w500,
-                    ),
-                  ),
-                ),
-              ),
-            ],
+            ),
           ),
         ),
       ),

@@ -10,7 +10,10 @@ import 'package:darmaan/core/services/public_directory_development.dart';
 import 'package:supabase_flutter/supabase_flutter.dart';
 
 class PatientRepository {
-  final SupabaseClient _supabase = Supabase.instance.client;
+  PatientRepository({SupabaseClient? client})
+    : _supabase = client ?? Supabase.instance.client;
+
+  final SupabaseClient _supabase;
 
   static const String _playReviewDoctorId =
       '9b9dd1ed-c6a2-459a-9035-a209f350c0b8';

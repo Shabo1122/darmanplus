@@ -1,10 +1,11 @@
+import 'package:darmaan/design_v2/foundation.dart';
+import 'package:darmaan/design_v2/localization.dart';
 import 'dart:async';
 
 import 'package:darmaan/core/utils/app_error_message.dart';
 import 'package:darmaan/presentation/home/chat/chat_repository.dart';
 import 'package:flutter/material.dart';
 import 'package:darmaan/widgets/app_icon.dart';
-import 'package:google_fonts/google_fonts.dart';
 import 'package:supabase_flutter/supabase_flutter.dart';
 
 class FollowUpEndCoordinator extends StatefulWidget {
@@ -13,8 +14,7 @@ class FollowUpEndCoordinator extends StatefulWidget {
   final Widget child;
 
   @override
-  State<FollowUpEndCoordinator> createState() =>
-      _FollowUpEndCoordinatorState();
+  State<FollowUpEndCoordinator> createState() => _FollowUpEndCoordinatorState();
 }
 
 class _FollowUpEndCoordinatorState extends State<FollowUpEndCoordinator> {
@@ -26,12 +26,9 @@ class _FollowUpEndCoordinatorState extends State<FollowUpEndCoordinator> {
   @override
   void initState() {
     super.initState();
-    _subscription = _repository.watchUnseenFollowUpEnds().listen(
-      (bookings) {
-        if (bookings.isNotEmpty) _show(bookings.first);
-      },
-      onError: (_, _) {},
-    );
+    _subscription = _repository.watchUnseenFollowUpEnds().listen((bookings) {
+      if (bookings.isNotEmpty) _show(bookings.first);
+    }, onError: (_, _) {});
   }
 
   Future<void> _show(Map<String, dynamic> booking) async {
@@ -55,97 +52,72 @@ class _FollowUpEndCoordinatorState extends State<FollowUpEndCoordinator> {
         context: context,
         barrierDismissible: false,
         barrierColor: Colors.black.withValues(alpha: 0.50),
-        builder: (dialogContext) => Dialog(
-          elevation: 0,
-          backgroundColor: Colors.transparent,
-          insetPadding: const EdgeInsets.symmetric(horizontal: 24),
-          child: Container(
-            width: double.infinity,
-            padding: const EdgeInsets.fromLTRB(24, 28, 24, 20),
-            decoration: BoxDecoration(
-              color: Colors.white,
-              borderRadius: BorderRadius.circular(24),
-            ),
-            child: Column(
-              mainAxisSize: MainAxisSize.min,
-              children: [
-                const CircleAvatar(
-                  radius: 30,
-                  backgroundColor: Color(0xFFEDFAF1),
-                  child: AppIcon(
-                    Icons.check_rounded,
-                    color: Color(0xFF18A957),
-                    size: 30,
+        builder: (dialogContext) => V2Localized(
+          child: V2Surface(
+            child: Builder(
+              builder: (context) {
+                final strings = V2Strings.of(context);
+                return Dialog(
+                  insetPadding: const EdgeInsets.symmetric(horizontal: 24),
+                  backgroundColor: V2Colors.surface,
+                  shape: RoundedRectangleBorder(
+                    borderRadius: BorderRadius.circular(24),
                   ),
-                ),
-                const SizedBox(height: 18),
-                Text(
-                  'Follow-up complete',
-                  textAlign: TextAlign.center,
-                  style: GoogleFonts.outfit(
-                    fontSize: 20,
-                    fontWeight: FontWeight.w500,
-                    letterSpacing: -0.35,
-                    color: const Color(0xFF101828),
-                  ),
-                ),
-                const SizedBox(height: 10),
-                Text(
-                  'Your follow-up session with $peerName has ended. '
-                  '${isDoctor ? 'The patient has been notified.' : 'The doctor has closed this follow-up.'}',
-                  textAlign: TextAlign.center,
-                  style: GoogleFonts.outfit(
-                    fontSize: 13,
-                    height: 1.5,
-                    color: const Color(0xFF6B7280),
-                  ),
-                ),
-                const SizedBox(height: 14),
-                Container(
-                  width: double.infinity,
-                  padding: const EdgeInsets.symmetric(
-                    horizontal: 14,
-                    vertical: 12,
-                  ),
-                  decoration: BoxDecoration(
-                    color: const Color(0xFFF6F7F9),
-                    borderRadius: BorderRadius.circular(13),
-                  ),
-                  child: Text(
-                    'The follow-up chat is now closed.',
-                    textAlign: TextAlign.center,
-                    style: GoogleFonts.outfit(
-                      fontSize: 12,
-                      color: const Color(0xFF344054),
+                  child: SingleChildScrollView(
+                    padding: const EdgeInsets.all(24),
+                    child: Column(
+                      mainAxisSize: MainAxisSize.min,
+                      spacing: 12,
+                      children: [
+                        const CircleAvatar(
+                          radius: 30,
+                          backgroundColor: V2Colors.paleBlue,
+                          child: AppIcon(
+                            Icons.check_rounded,
+                            color: V2Colors.brand,
+                            size: 30,
+                          ),
+                        ),
+                        Text(
+                          strings['followUpComplete'],
+                          textAlign: TextAlign.center,
+                          style: v2Type(
+                            20,
+                            27,
+                            tracking: -4,
+                            percent: true,
+                            weight: FontWeight.w500,
+                          ),
+                        ),
+                        Text(
+                          strings['followUpEndedWith'].replaceFirst(
+                            '{name}',
+                            peerName,
+                          ),
+                          textAlign: TextAlign.center,
+                          style: v2Type(14, 21, color: V2Colors.detail),
+                        ),
+                        Text(
+                          strings[isDoctor
+                              ? 'followUpPatientNotified'
+                              : 'followUpDoctorClosed'],
+                          textAlign: TextAlign.center,
+                          style: v2Type(13, 19, color: V2Colors.detail),
+                        ),
+                        Text(
+                          strings['followUpChatClosed'],
+                          textAlign: TextAlign.center,
+                          style: v2Type(13, 19, color: V2Colors.detail),
+                        ),
+                        V2PrimaryButton(
+                          label: strings['done'],
+                          onPressed: () => Navigator.pop(dialogContext),
+                        ),
+                      ],
                     ),
                   ),
-                ),
-                const SizedBox(height: 22),
-                SizedBox(
-                  width: double.infinity,
-                  height: 48,
-                  child: FilledButton(
-                    onPressed: () => Navigator.pop(dialogContext),
-                    style: FilledButton.styleFrom(
-                      elevation: 0,
-                      backgroundColor: Colors.white,
-                      foregroundColor: Colors.black,
-                      side: const BorderSide(color: Color(0xFFD0D5DD)),
-                      shape: RoundedRectangleBorder(
-                        borderRadius: BorderRadius.circular(13),
-                      ),
-                    ),
-                    child: Text(
-                      'Done',
-                      style: GoogleFonts.outfit(
-                        fontSize: 14,
-                        fontWeight: FontWeight.w500,
-                        color: Colors.black,
-                      ),
-                    ),
-                  ),
-                ),
-              ],
+                );
+              },
             ),
           ),
         ),
@@ -153,9 +125,9 @@ class _FollowUpEndCoordinatorState extends State<FollowUpEndCoordinator> {
       await _repository.acknowledgeConsultationFollowUpEnd(bookingId);
     } catch (error) {
       if (mounted) {
-        ScaffoldMessenger.of(context).showSnackBar(
-          SnackBar(content: Text(AppErrorMessage.from(error))),
-        );
+        ScaffoldMessenger.of(
+          context,
+        ).showSnackBar(SnackBar(content: Text(AppErrorMessage.from(error))));
       }
     } finally {
       _showingBookingId = null;

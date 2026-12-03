@@ -68,17 +68,19 @@ class V2ProfileDestination extends StatelessWidget {
                           percent: true,
                         ),
                       ),
-                      const SizedBox(height: 4),
-                      Text(
-                        description,
-                        style: v2Type(
-                          13,
-                          17,
-                          tracking: -.6499999761581421,
-                          percent: true,
-                          color: V2Colors.ink.withValues(alpha: .69),
+                      if (description.isNotEmpty) ...[
+                        const SizedBox(height: 4),
+                        Text(
+                          description,
+                          style: v2Type(
+                            13,
+                            17,
+                            tracking: -.6499999761581421,
+                            percent: true,
+                            color: V2Colors.ink.withValues(alpha: .69),
+                          ),
                         ),
-                      ),
+                      ],
                     ],
                   ),
                 ),

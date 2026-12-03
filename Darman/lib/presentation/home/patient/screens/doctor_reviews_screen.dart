@@ -1,17 +1,17 @@
 import 'package:darmaan/core/models/consultation_review_model.dart';
 import 'package:darmaan/core/models/doctor_review_summary_model.dart';
 import 'package:darmaan/core/models/user_model.dart';
-import 'package:darmaan/core/theme/app_colors.dart';
+import 'package:darmaan/design_v2/auth.dart';
+import 'package:darmaan/design_v2/foundation.dart';
+import 'package:darmaan/design_v2/localization.dart';
 import 'package:darmaan/presentation/home/patient/repository/patient_repository.dart';
 import 'package:flutter/material.dart';
-import 'package:darmaan/widgets/app_icon.dart';
-import 'package:darmaan/core/utils/app_error_message.dart';
 import 'package:darmaan/widgets/app_shimmer.dart';
-import 'package:intl/intl.dart';
-import 'package:google_fonts/google_fonts.dart';
+import 'package:intl/intl.dart' show DateFormat;
 
 class DoctorReviewsScreen extends StatefulWidget {
-  const DoctorReviewsScreen({super.key, required this.doctor});
+  const DoctorReviewsScreen({super.key, required this.doctor, this.repository});
+  final PatientRepository? repository;
   final UserModel doctor;
 
   @override
@@ -20,14 +20,15 @@ class DoctorReviewsScreen extends StatefulWidget {
 
 class _DoctorReviewsScreenState extends State<DoctorReviewsScreen> {
   static const _pageSize = 20;
-  final _repository = PatientRepository();
+  late final _repository = widget.repository ?? PatientRepository();
   final _scrollController = ScrollController();
   final List<ConsultationReviewModel> _reviews = [];
   DoctorReviewSummaryModel? _summary;
   bool _loading = true;
   bool _loadingMore = false;
   bool _hasMore = true;
-  String? _error;
+  bool _pageFailed = false;
+  bool _failed = false;
 
   @override
   void initState() {
@@ -39,16 +40,20 @@ class _DoctorReviewsScreenState extends State<DoctorReviewsScreen> {
   void _onScroll() {
     if (_scrollController.hasClients &&
         _scrollController.position.extentAfter < 300 &&
+        !_loading &&
         !_loadingMore &&
+        !_pageFailed &&
         _hasMore) {
       _loadMore();
     }
   }
 
   Future<void> _loadInitial() async {
+    if (_loadingMore) return;
     setState(() {
       _loading = true;
-      _error = null;
+      _failed = false;
+      _pageFailed = false;
     });
     try {
       final results = await Future.wait([
@@ -65,14 +70,17 @@ class _DoctorReviewsScreenState extends State<DoctorReviewsScreen> {
         _hasMore = items.length == _pageSize;
       });
     } catch (error) {
-      if (mounted) setState(() => _error = AppErrorMessage.from(error));
+      if (mounted) setState(() => _failed = true);
     } finally {
       if (mounted) setState(() => _loading = false);
     }
   }
 
   Future<void> _loadMore() async {
-    setState(() => _loadingMore = true);
+    setState(() {
+      _loadingMore = true;
+      _pageFailed = false;
+    });
     try {
       final items = await _repository.getDoctorReviews(
         widget.doctor.uid,
@@ -86,14 +94,8 @@ class _DoctorReviewsScreenState extends State<DoctorReviewsScreen> {
         );
         _hasMore = items.length == _pageSize;
       });
-    } catch (error) {
-      if (mounted) {
-        ScaffoldMessenger.of(context).showSnackBar(
-          SnackBar(
-            content: Text(AppErrorMessage.from(error)),
-          ),
-        );
-      }
+    } catch (_) {
+      if (mounted) setState(() => _pageFailed = true);
     } finally {
       if (mounted) setState(() => _loadingMore = false);
     }
@@ -106,215 +108,395 @@ class _DoctorReviewsScreenState extends State<DoctorReviewsScreen> {
   }
 
   @override
-  Widget build(BuildContext context) {
+  Widget build(BuildContext context) => V2Localized(
+    child: V2Surface(child: Builder(builder: _screen)),
+  );
+
+  Widget _screen(BuildContext context) {
+    final strings = V2Strings.of(context);
     return Scaffold(
-      backgroundColor: const Color(0xFFF7F8FA),
-      appBar: AppBar(
-        backgroundColor: Colors.white,
-        surfaceTintColor: Colors.transparent,
-        elevation: 0,
-        title: Text('Patient reviews', style: GoogleFonts.outfit(
-          fontSize: 18, fontWeight: FontWeight.w500,
-          color: AppColors.textPrimary,
-        )),
-      ),
-      body: _loading
-          ? const AppListShimmer(itemCount: 5, horizontalPadding: 16)
-          : _error != null
-          ? Center(
-              child: FilledButton(
-                onPressed: _loadInitial,
-                child: const Text('Try again'),
+      body: SafeArea(
+        child: Column(
+          children: [
+            V2AccountBar(
+              title: strings['patientReviews'],
+              backLabel: strings['back'],
+              onBack: () => Navigator.maybePop(context),
+              titleStyle: v2Type(
+                19,
+                25,
+                weight: FontWeight.w500,
+                tracking: -2.8,
+                percent: true,
               ),
-            )
-          : RefreshIndicator(
-              onRefresh: _loadInitial,
-              child: ListView.separated(
-                controller: _scrollController,
-                physics: const AlwaysScrollableScrollPhysics(),
-                padding: const EdgeInsets.all(16),
-                itemCount: (_reviews.isEmpty ? 2 : _reviews.length + 1) +
-                    (_loadingMore ? 1 : 0),
-                separatorBuilder: (_, _) => const SizedBox(height: 12),
-                itemBuilder: (context, index) {
-                  if (index == 0) return _SummaryCard(summary: _summary!);
-                  if (_reviews.isEmpty && index == 1) {
-                    return const _NoReviews();
-                  }
-                  final reviewIndex = index - 1;
-                  if (reviewIndex >= _reviews.length) {
-                    return const Center(child: CircularProgressIndicator());
-                  }
-                  return _ReviewCard(review: _reviews[reviewIndex]);
-                },
-              ),
+              separatorColor: _reviewDivider,
+              separatorGap: 4,
             ),
+            Expanded(
+              child: _loading
+                  ? const AppListShimmer(itemCount: 4, horizontalPadding: 24)
+                  : _failed
+                  ? Center(
+                      child: Padding(
+                        padding: const EdgeInsets.all(24),
+                        child: Column(
+                          mainAxisSize: MainAxisSize.min,
+                          children: [
+                            Text(
+                              strings['reviewsError'],
+                              style: v2Type(15, 21),
+                            ),
+                            const SizedBox(height: 16),
+                            V2PrimaryButton(
+                              label: strings['retry'],
+                              onPressed: _loadInitial,
+                            ),
+                          ],
+                        ),
+                      ),
+                    )
+                  : RefreshIndicator(
+                      onRefresh: _loadInitial,
+                      child: CustomScrollView(
+                        controller: _scrollController,
+                        physics: const AlwaysScrollableScrollPhysics(),
+                        slivers: [
+                          SliverPadding(
+                            padding: const EdgeInsets.fromLTRB(24, 23, 24, 25),
+                            sliver: SliverToBoxAdapter(
+                              child: _SummaryCard(summary: _summary!),
+                            ),
+                          ),
+                          if (_reviews.isEmpty)
+                            SliverToBoxAdapter(
+                              child: Padding(
+                                padding: const EdgeInsets.all(24),
+                                child: Column(
+                                  spacing: 5,
+                                  children: [
+                                    Text(
+                                      strings['noReviews'],
+                                      style: v2Type(
+                                        16,
+                                        21,
+                                        weight: FontWeight.w500,
+                                      ),
+                                    ),
+                                    Text(
+                                      strings['noReviewsDetail'],
+                                      textAlign: TextAlign.center,
+                                      style: _reviewDetail(13, 17),
+                                    ),
+                                  ],
+                                ),
+                              ),
+                            )
+                          else
+                            SliverPadding(
+                              padding: const EdgeInsets.symmetric(
+                                horizontal: 24,
+                              ),
+                              sliver: SliverList.separated(
+                                itemCount: _reviews.length,
+                                itemBuilder: (_, index) =>
+                                    V2PatientReview(review: _reviews[index]),
+                                separatorBuilder: (_, _) => Padding(
+                                  padding: const EdgeInsets.only(
+                                    top: 22,
+                                    bottom: 20,
+                                  ),
+                                  child: Divider(
+                                    height: 1,
+                                    color: _reviewDivider,
+                                  ),
+                                ),
+                              ),
+                            ),
+                          if (_loadingMore || _pageFailed)
+                            SliverToBoxAdapter(
+                              child: Padding(
+                                padding: const EdgeInsets.all(24),
+                                child: _pageFailed
+                                    ? V2PrimaryButton(
+                                        label: strings['retry'],
+                                        onPressed: _loadMore,
+                                      )
+                                    : const Center(
+                                        child: CircularProgressIndicator(),
+                                      ),
+                              ),
+                            ),
+                          const SliverToBoxAdapter(child: SizedBox(height: 24)),
+                        ],
+                      ),
+                    ),
+            ),
+          ],
+        ),
+      ),
     );
   }
 }
+
+Color get _reviewDivider => V2Colors.ink.withValues(alpha: .075);
+TextStyle _reviewDetail(double size, double height) => v2Type(
+  size,
+  height,
+  tracking: -.8,
+  percent: true,
+  color: V2Colors.ink.withValues(alpha: .72),
+);
 
 class _SummaryCard extends StatelessWidget {
   const _SummaryCard({required this.summary});
   final DoctorReviewSummaryModel summary;
 
   @override
-  Widget build(BuildContext context) => Container(
-    decoration: BoxDecoration(
-      color: Colors.white,
-      borderRadius: BorderRadius.circular(18),
-      boxShadow: [BoxShadow(
-        color: Colors.black.withValues(alpha: 0.035),
-        blurRadius: 16,
-        offset: const Offset(0, 4),
-      )],
-    ),
-    child: Padding(
-      padding: const EdgeInsets.all(16),
-      child: Row(
-        children: [
-          Column(
+  Widget build(BuildContext context) {
+    final strings = V2Strings.of(context);
+    final count = summary.reviewCount;
+    final countLabel =
+        strings[count == 1 ? 'reviewCountOne' : 'reviewCountMany'].replaceAll(
+          '{count}',
+          '$count',
+        );
+    return DecoratedBox(
+      decoration: BoxDecoration(
+        color: V2Colors.neutral,
+        borderRadius: BorderRadius.circular(18),
+      ),
+      child: Padding(
+        padding: const EdgeInsetsDirectional.fromSTEB(18, 18, 24, 18),
+        child: IntrinsicHeight(
+          child: Row(
+            crossAxisAlignment: CrossAxisAlignment.stretch,
             children: [
-              Text(
-                summary.averageRating.toStringAsFixed(1),
-                style: GoogleFonts.outfit(fontSize: 34,
-                  fontWeight: FontWeight.w500,
-                  color: AppColors.textPrimary),
+              SizedBox(
+                width: 112,
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    const SizedBox(height: 5),
+                    Text(
+                      summary.averageRating.toStringAsFixed(1),
+                      textDirection: TextDirection.ltr,
+                      style: v2Type(
+                        41,
+                        48,
+                        weight: FontWeight.w500,
+                        tracking: -4,
+                        percent: true,
+                      ),
+                    ),
+                    const SizedBox(height: 7),
+                    _ReviewStars(
+                      rating: summary.averageRating,
+                      size: 15,
+                      gap: 3,
+                    ),
+                    const SizedBox(height: 16),
+                    Text(countLabel, style: _reviewDetail(13, 17)),
+                  ],
+                ),
               ),
-              Row(children: [
-                const AppIcon(Icons.star_rounded, size: 16, color: Color(0xFFFFB300)),
-                const SizedBox(width: 4),
-                Text('${summary.reviewCount} reviews', style: GoogleFonts.outfit(
-                  fontSize: 11.5, color: AppColors.textSecondary)),
-              ]),
-            ],
-          ),
-          const SizedBox(width: 20),
-          Expanded(
-            child: Column(
-              children: [
-                for (var stars = 5; stars >= 1; stars--)
-                  Padding(
-                    padding: const EdgeInsets.symmetric(vertical: 2),
-                    child: Row(
-                      children: [
-                        SizedBox(width: 18, child: Text('$stars')),
-                        const AppIcon(
-                          Icons.star_rounded,
-                          size: 14,
-                          color: Colors.amber,
-                        ),
-                        const SizedBox(width: 8),
-                        Expanded(
-                          child: ClipRRect(
-                            borderRadius: BorderRadius.circular(20),
-                            child: LinearProgressIndicator(
-                              value: summary.fractionFor(stars),
-                              minHeight: 6,
-                              backgroundColor: const Color(0xFFF0F1F3),
-                              valueColor: const AlwaysStoppedAnimation(Color(0xFFFFB300)),
+              VerticalDivider(
+                width: 1,
+                thickness: 1,
+                color: V2Colors.ink.withValues(alpha: .12),
+              ),
+              const SizedBox(width: 17),
+              Expanded(
+                child: Column(
+                  mainAxisAlignment: MainAxisAlignment.start,
+                  spacing: 8,
+                  children: [
+                    for (var stars = 5; stars >= 1; stars--)
+                      Row(
+                        spacing: 8,
+                        children: [
+                          ConstrainedBox(
+                            constraints: const BoxConstraints(minWidth: 7),
+                            child: Text(
+                              '$stars',
+                              textDirection: TextDirection.ltr,
+                              style: v2Type(
+                                12,
+                                16,
+                                weight: FontWeight.w500,
+                                tracking: -2.8,
+                                percent: true,
+                              ),
                             ),
                           ),
-                        ),
-                      ],
-                    ),
-                  ),
-              ],
-            ),
+                          _ReviewStar(
+                            size: 12,
+                            lit: (summary.starCounts[stars] ?? 0) > 0,
+                          ),
+                          Expanded(
+                            child: ClipRRect(
+                              borderRadius: BorderRadius.circular(2.5),
+                              child: LinearProgressIndicator(
+                                value: summary
+                                    .fractionFor(stars)
+                                    .clamp(0, 1)
+                                    .toDouble(),
+                                minHeight: 5,
+                                backgroundColor: V2Colors.ink.withValues(
+                                  alpha: .12,
+                                ),
+                                color: V2Colors.brand,
+                              ),
+                            ),
+                          ),
+                          Padding(
+                            padding: const EdgeInsetsDirectional.only(start: 4),
+                            child: Text(
+                              '${summary.starCounts[stars] ?? 0}',
+                              textDirection: TextDirection.ltr,
+                              style: _reviewDetail(12, 16),
+                            ),
+                          ),
+                        ],
+                      ),
+                  ],
+                ),
+              ),
+            ],
           ),
-        ],
+        ),
       ),
+    );
+  }
+}
+
+class _ReviewStar extends StatelessWidget {
+  const _ReviewStar({required this.size, required this.lit, this.half = false});
+  final double size;
+  final bool lit;
+  final bool half;
+
+  @override
+  Widget build(BuildContext context) => V2Artwork(
+    half ? 'review_half_star' : 'review_star',
+    width: size,
+    tint: lit ? null : V2Colors.ink.withValues(alpha: .24),
+  );
+}
+
+class _ReviewStars extends StatelessWidget {
+  const _ReviewStars({
+    required this.rating,
+    required this.size,
+    required this.gap,
+  });
+  final double rating;
+  final double size;
+  final double gap;
+
+  @override
+  Widget build(BuildContext context) => ExcludeSemantics(
+    child: Row(
+      spacing: gap,
+      children: [
+        for (var index = 0; index < 5; index++)
+          _ReviewStar(
+            size: size,
+            lit: rating - index >= .5,
+            half: rating - index >= .5 && rating - index < 1,
+          ),
+      ],
     ),
   );
 }
 
-class _ReviewCard extends StatelessWidget {
-  const _ReviewCard({required this.review});
+class V2PatientReview extends StatelessWidget {
+  const V2PatientReview({super.key, required this.review});
   final ConsultationReviewModel review;
 
   @override
-  Widget build(BuildContext context) => Container(
-    decoration: BoxDecoration(
-      color: Colors.white,
-      borderRadius: BorderRadius.circular(16),
-    ),
-    child: Padding(
-      padding: const EdgeInsets.all(16),
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: [
-          Row(
-            children: [
-              CircleAvatar(
-                radius: 20,
-                backgroundColor: AppColors.brand.withValues(alpha: 0.09),
-                child: Text(
-                  review.patientName.trim().isEmpty
-                      ? 'P'
-                      : review.patientName.trim()[0].toUpperCase(),
-                  style: GoogleFonts.outfit(fontWeight: FontWeight.w500,
-                    color: AppColors.brand),
+  Widget build(BuildContext context) {
+    final strings = V2Strings.of(context);
+    final locale = Localizations.localeOf(context).languageCode;
+    final name = review.patientName.trim();
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        Row(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            V2Avatar(
+              diameter: 42,
+              background: V2Colors.paleBlue,
+              fallback: Text(
+                name.isEmpty ? '' : name.characters.first.toUpperCase(),
+                style: v2Type(
+                  16,
+                  22,
+                  weight: FontWeight.w500,
+                  tracking: -2.8,
+                  percent: true,
+                  color: const Color(0xff0061c4),
                 ),
               ),
-              const SizedBox(width: 10),
-              Expanded(
-                child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-                  Text(review.patientName, style: GoogleFonts.outfit(
-                    fontSize: 14, fontWeight: FontWeight.w500,
-                    color: AppColors.textPrimary)),
-                  const SizedBox(height: 2),
-                  Text('Verified consultation', style: GoogleFonts.outfit(
-                    fontSize: 10.5, color: AppColors.brand)),
-                ]),
-              ),
-              Text(DateFormat('d MMM yyyy').format(review.createdAt.toLocal()),
-                style: GoogleFonts.outfit(fontSize: 10.5,
-                  color: AppColors.textSecondary)),
-            ],
-          ),
-          const SizedBox(height: 8),
-          Row(
-            children: List.generate(
-              5,
-              (index) => AppIcon(
-                index < review.rating
-                    ? Icons.star_rounded
-                    : Icons.star_border_rounded,
-                size: 18,
-                color: Colors.amber.shade700,
+            ),
+            const SizedBox(width: 13),
+            Expanded(
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Text(
+                    name,
+                    style: v2Type(
+                      16,
+                      21,
+                      weight: FontWeight.w500,
+                      tracking: -2.8,
+                      percent: true,
+                    ),
+                  ),
+                  Row(
+                    spacing: 5,
+                    children: [
+                      const V2Artwork('review_verified', width: 13),
+                      Flexible(
+                        child: Text(
+                          strings['verifiedConsultation'],
+                          style: _reviewDetail(12, 17),
+                        ),
+                      ),
+                    ],
+                  ),
+                ],
               ),
             ),
+            const SizedBox(width: 8),
+            Flexible(
+              child: Text(
+                DateFormat(
+                  'd MMM yyyy',
+                  locale,
+                ).format(review.createdAt.toLocal()),
+                textAlign: TextAlign.end,
+                style: _reviewDetail(11, 16),
+              ),
+            ),
+          ],
+        ),
+        const SizedBox(height: 14),
+        Semantics(
+          label: '${review.rating}/5',
+          child: _ReviewStars(
+            rating: review.rating.toDouble(),
+            size: 17,
+            gap: 4,
           ),
-          const SizedBox(height: 10),
-          if (review.review?.trim().isNotEmpty == true)
-            Text(review.review!, style: GoogleFonts.outfit(
-              fontSize: 13, height: 1.45, color: AppColors.textPrimary))
-          else
-            Text('Rating only', style: GoogleFonts.outfit(
-              fontSize: 12, fontStyle: FontStyle.italic,
-              color: AppColors.textSecondary)),
-        ],
-      ),
-    ),
-  );
-}
-
-class _NoReviews extends StatelessWidget {
-  const _NoReviews();
-
-  @override
-  Widget build(BuildContext context) => Padding(
-    padding: const EdgeInsets.symmetric(vertical: 48),
-    child: Column(children: [
-      AppIcon(Icons.rate_review_outlined, size: 48, color: Colors.grey.shade300),
-      const SizedBox(height: 14),
-      Text('No reviews yet', style: GoogleFonts.outfit(
-        fontSize: 15, fontWeight: FontWeight.w500,
-        color: AppColors.textPrimary)),
-      const SizedBox(height: 5),
-      Text('Patient feedback will appear here after consultations.',
-        textAlign: TextAlign.center,
-        style: GoogleFonts.outfit(fontSize: 11.5,
-          color: AppColors.textSecondary)),
-    ]),
-  );
+        ),
+        const SizedBox(height: 13),
+        Text(
+          review.review ?? strings['ratingOnly'],
+          style: v2Type(15, 21, tracking: -.8, percent: true),
+        ),
+      ],
+    );
+  }
 }

@@ -1,3 +1,4 @@
+import 'package:darmaan/design_v2/auth.dart';
 import 'dart:async';
 
 import 'package:darmaan/core/models/booking_model.dart';
@@ -212,13 +213,39 @@ class _PatientConsultationRequestScreenState
   Future<void> _requestConsultation() async {
     if (_requesting) return;
     if (_isGuest) {
-      await showLoginRequiredDialog(
-        context,
-        useV2: true,
-        title: 'Login to request a consultation',
-        message:
-            'Please login before sending a consultation request to ${doctor.name}.',
+      final signIn = await showModalBottomSheet<bool>(
+        context: context,
+        isScrollControlled: true,
+        useSafeArea: true,
+        backgroundColor: Colors.transparent,
+        barrierColor: V2AuthSheet.scrim,
+        builder: (_) => V2Localized(
+          child: V2Surface(
+            child: Builder(
+              builder: (sheetContext) {
+                final strings = V2Strings.of(sheetContext);
+                return V2ConfirmationSheet(
+                  title: strings['consultLoginTitle'],
+                  description: strings['consultLoginDescription'].replaceFirst(
+                    '{name}',
+                    doctor.name,
+                  ),
+                  cancelLabel: strings['notNow'],
+                  confirmLabel: strings['signIn'],
+                  onCancel: () => Navigator.pop(sheetContext, false),
+                  onConfirm: () => Navigator.pop(sheetContext, true),
+                  icon: const V2Artwork(
+                    'guest_profile',
+                    width: 23,
+                    tint: V2Colors.brand,
+                  ),
+                );
+              },
+            ),
+          ),
+        ),
       );
+      if (signIn == true && mounted) openLogin(context, useV2: true);
       return;
     }
 

@@ -4,6 +4,7 @@ import 'package:darmaan/core/models/booking_model.dart';
 import 'package:darmaan/core/models/consultation_review_model.dart';
 import 'package:darmaan/core/models/doctor_review_summary_model.dart';
 import 'package:darmaan/core/models/user_model.dart';
+import 'package:darmaan/core/services/public_directory_development.dart';
 import 'package:darmaan/core/theme/app_colors.dart';
 import 'package:darmaan/design_v2/auth.dart';
 import 'package:darmaan/design_v2/foundation.dart';
@@ -20,12 +21,13 @@ import 'package:darmaan/widgets/app_icon.dart';
 import 'package:cached_network_image/cached_network_image.dart';
 import 'package:flutter/services.dart';
 import 'package:google_fonts/google_fonts.dart';
-import 'package:intl/intl.dart';
+import 'package:intl/intl.dart' show DateFormat;
 
 class DoctorDetailsScreen extends StatefulWidget {
   final UserModel doctor;
+  final PatientRepository? repository;
 
-  const DoctorDetailsScreen({super.key, required this.doctor});
+  const DoctorDetailsScreen({super.key, required this.doctor, this.repository});
 
   @override
   State<DoctorDetailsScreen> createState() => _DoctorDetailsScreenState();
@@ -35,7 +37,7 @@ class _DoctorDetailsScreenState extends State<DoctorDetailsScreen>
     with WidgetsBindingObserver {
   static const _cancellationDelay = Duration(minutes: 30);
 
-  final PatientRepository _patientRepository = PatientRepository();
+  late final _patientRepository = widget.repository ?? PatientRepository();
   Timer? _cancellationTimer;
   DateTime? _serverTimeAtSync;
   final Stopwatch _timeSinceServerSync = Stopwatch();
@@ -880,14 +882,17 @@ class _DoctorDetailsScreenState extends State<DoctorDetailsScreen>
                   const SizedBox(height: 18),
                   Divider(height: 1, color: line),
                   const SizedBox(height: 15),
-                  _PatientReviewsSection(doctor: doctor),
+                  _PatientReviewsSection(
+                    doctor: doctor,
+                    repository: _patientRepository,
+                  ),
                 ],
               ),
             ),
           ],
         ),
       ),
-      bottomNavigationBar: _buildBottomAction(),
+      bottomNavigationBar: _buildBottomAction(context),
     );
   }
 
@@ -895,7 +900,8 @@ class _DoctorDetailsScreenState extends State<DoctorDetailsScreen>
   // BOTTOM ACTION
   // ===========================================================================
 
-  Widget _buildBottomAction() {
+  Widget _buildBottomAction(BuildContext context) {
+    final strings = V2Strings.of(context);
     if (_isCheckingBooking) {
       return const _BottomShell(
         child: SizedBox(
@@ -1040,8 +1046,8 @@ class _DoctorDetailsScreenState extends State<DoctorDetailsScreen>
       return _ActiveBookingBar(
         bookingId: booking.id,
         icon: Icons.medical_services_outlined,
-        title: 'In consultation',
-        subtitle: 'Your consultation is active',
+        title: strings['inConsultation'],
+        subtitle: strings['consultationActiveDetail'],
         onMessage: () => _openChat(booking),
       );
     }
@@ -1051,8 +1057,8 @@ class _DoctorDetailsScreenState extends State<DoctorDetailsScreen>
       return _ActiveBookingBar(
         bookingId: booking.id,
         icon: Icons.videocam_outlined,
-        title: 'Consultation in progress',
-        subtitle: 'Your consultation has started',
+        title: strings['inProgress'],
+        subtitle: strings['consultationStartedDetail'],
         onMessage: () => _openChat(booking),
       );
     }
@@ -1064,26 +1070,36 @@ class _DoctorDetailsScreenState extends State<DoctorDetailsScreen>
       return _FollowUpActionBar(
         bookingId: booking.id,
         title: multipleFollowUps
-            ? '${_activeFollowUps.length} follow-ups'
+            ? strings['upcomingCount'].replaceFirst(
+                '{count}',
+                _activeFollowUps.length.toString(),
+              )
             : booking.isFollowUpOpen
-            ? 'Follow-up open'
-            : 'Follow-up ${DateFormat('d MMM yyyy').format(date)}',
+            ? strings['followUpOpen']
+            : strings['followUpTitleDate'].replaceFirst(
+                '{date}',
+                MaterialLocalizations.of(
+                  context,
+                ).formatCompactDate(date.toLocal()),
+              ),
         subtitle: multipleFollowUps
-            ? 'Choose the chat by follow-up date'
+            ? strings['followUpChooseChat']
             : booking.isFollowUpOpen
-            ? 'Free follow-up chat is available'
-            : 'Chat unlocks on the follow-up date',
+            ? strings['followUpFreeOpen']
+            : strings['followUpLocked'],
         chatLabel: multipleFollowUps
-            ? 'View chats'
+            ? strings['openConversation']
             : booking.isFollowUpOpen
-            ? 'Message'
-            : 'View chat',
+            ? strings['message']
+            : strings['openConversation'],
         onMessage: _openFollowUpChat,
         bookingLabel: paidBooking == null
-            ? (doctor.isAvailable ? 'Request new' : 'Doctor offline')
+            ? (doctor.isAvailable
+                  ? strings['requestNewConsultation']
+                  : strings['doctorOffline'])
             : paidBooking.status == BookingStatus.pending
-            ? 'View request'
-            : 'View consult',
+            ? strings['viewRequest']
+            : strings['viewConsultation'],
         onBookNew: paidBooking != null
             ? () => _openPaidConsultation(paidBooking)
             : doctor.isAvailable
@@ -1092,50 +1108,24 @@ class _DoctorDetailsScreenState extends State<DoctorDetailsScreen>
       );
     }
 
-    // Normal state
     return _BottomShell(
+      padding: const EdgeInsets.fromLTRB(24, 17, 24, 16),
       child: Row(
+        spacing: 18,
         children: [
-          Expanded(child: _Fee(fee: doctor.consultationFee)),
-
-          const SizedBox(width: 18),
-
-          SizedBox(
-            height: 50,
-            child: FilledButton(
-              onPressed: doctor.isAvailable && !_isBooking
-                  ? _bookAppointment
-                  : null,
-              style: FilledButton.styleFrom(
-                elevation: 0,
-                backgroundColor: AppColors.brand,
-                foregroundColor: Colors.white,
-                disabledBackgroundColor: const Color(0xFFE3E5E8),
-                disabledForegroundColor: const Color(0xFF9398A0),
-                padding: const EdgeInsets.symmetric(horizontal: 24),
-                shape: RoundedRectangleBorder(
-                  borderRadius: BorderRadius.circular(13),
-                ),
-              ),
-              child: _isBooking
-                  ? const SizedBox(
-                      width: 18,
-                      height: 18,
-                      child: CircularProgressIndicator(
-                        strokeWidth: 2,
-                        color: Colors.white,
-                      ),
-                    )
-                  : Text(
-                      doctor.isAvailable
-                          ? 'Book consultation'
-                          : 'Doctor offline',
-                      style: GoogleFonts.outfit(
-                        fontSize: 13.5,
-                        fontWeight: FontWeight.w500,
-                      ),
-                    ),
-            ),
+          Expanded(flex: 114, child: _Fee(fee: doctor.consultationFee)),
+          Expanded(
+            flex: 213,
+            child: _isBooking
+                ? const Center(child: CircularProgressIndicator())
+                : V2PrimaryButton(
+                    label:
+                        strings[doctor.isAvailable
+                            ? 'requestToTalk'
+                            : 'doctorOffline'],
+                    onPressed: doctor.isAvailable ? _bookAppointment : null,
+                    labelStyle: v2Type(17, 22, weight: FontWeight.w500),
+                  ),
           ),
         ],
       ),
@@ -1400,27 +1390,27 @@ class _DarmaanVerification extends StatelessWidget {
 }
 
 class _PatientReviewsSection extends StatefulWidget {
-  const _PatientReviewsSection({required this.doctor});
+  const _PatientReviewsSection({
+    required this.doctor,
+    required this.repository,
+  });
   final UserModel doctor;
+  final PatientRepository repository;
 
   @override
   State<_PatientReviewsSection> createState() => _PatientReviewsSectionState();
 }
 
 class _PatientReviewsSectionState extends State<_PatientReviewsSection> {
-  final _repository = PatientRepository();
-  late final Future<
-    ({DoctorReviewSummaryModel summary, List<ConsultationReviewModel> reviews})
-  >
-  _data = _load();
+  late final _data = publicDirectoryDevelopment ? null : _load();
 
   Future<
     ({DoctorReviewSummaryModel summary, List<ConsultationReviewModel> reviews})
   >
   _load() async {
     final results = await Future.wait([
-      _repository.getDoctorReviewSummary(widget.doctor.uid),
-      _repository.getDoctorReviews(widget.doctor.uid, limit: 15),
+      widget.repository.getDoctorReviewSummary(widget.doctor.uid),
+      widget.repository.getDoctorReviews(widget.doctor.uid, limit: 1),
     ]);
     return (
       summary: results[0] as DoctorReviewSummaryModel,
@@ -1430,492 +1420,164 @@ class _PatientReviewsSectionState extends State<_PatientReviewsSection> {
 
   @override
   Widget build(BuildContext context) {
-    return FutureBuilder<
-      ({
-        DoctorReviewSummaryModel summary,
-        List<ConsultationReviewModel> reviews,
-      })
-    >(
+    final strings = V2Strings.of(context);
+    final ink = V2Colors.ink.withValues(alpha: .72);
+    return FutureBuilder(
       future: _data,
       builder: (context, snapshot) {
-        final reviews =
-            (snapshot.data?.reviews ?? const <ConsultationReviewModel>[])
-                .map(
-                  (review) => _ReviewData(
-                    name: review.patientName,
-                    rating: review.rating,
-                    text: review.review ?? 'No written comment.',
-                    time: DateFormat(
-                      'd MMM yyyy',
-                    ).format(review.createdAt.toLocal()),
-                  ),
-                )
-                .toList();
         final summary = snapshot.data?.summary;
-        final rating = summary?.averageRating ?? 0;
-
-        return Container(
-          width: double.infinity,
-          decoration: BoxDecoration(
-            color: Colors.white,
-            borderRadius: BorderRadius.circular(20),
-          ),
-          child: Column(
-            crossAxisAlignment: CrossAxisAlignment.start,
-            children: [
-              // ===================================================================
-              // HEADER
-              // ===================================================================
-              Padding(
-                padding: const EdgeInsets.fromLTRB(18, 18, 18, 16),
-                child: Text(
-                  'Patient reviews',
-                  style: GoogleFonts.outfit(
-                    fontSize: 16,
-                    fontWeight: FontWeight.w500,
-                    color: AppColors.textPrimary,
-                    letterSpacing: -0.2,
+        final review = snapshot.data?.reviews.firstOrNull;
+        final count = summary?.reviewCount ?? widget.doctor.doctorReviewCount;
+        final rating = summary?.averageRating ?? widget.doctor.doctorRating;
+        final countLabel =
+            strings[count == 1 ? 'reviewCountOne' : 'reviewCountMany']
+                .replaceFirst('{count}', count.toString());
+        return Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            Row(
+              spacing: 8,
+              children: [
+                Expanded(
+                  child: Text(
+                    strings['patientReviews'],
+                    style: v2Type(
+                      19,
+                      25,
+                      weight: FontWeight.w500,
+                      tracking: -2.8,
+                      percent: true,
+                    ),
                   ),
                 ),
-              ),
-
-              // ===================================================================
-              // RATING SUMMARY
-              // ===================================================================
-              Padding(
-                padding: const EdgeInsets.fromLTRB(18, 0, 18, 18),
-                child: Container(
-                  padding: const EdgeInsets.symmetric(
-                    horizontal: 16,
-                    vertical: 17,
-                  ),
-                  decoration: BoxDecoration(
-                    color: const Color(0xFFF8F9FA),
-                    borderRadius: BorderRadius.circular(16),
-                  ),
-                  child: Row(
-                    crossAxisAlignment: CrossAxisAlignment.center,
-                    children: [
-                      // -----------------------------------------------------------
-                      // SCORE
-                      // -----------------------------------------------------------
-                      SizedBox(
-                        width: 88,
-                        child: Column(
-                          crossAxisAlignment: CrossAxisAlignment.start,
-                          children: [
-                            Row(
-                              crossAxisAlignment: CrossAxisAlignment.center,
-                              children: [
-                                Text(
-                                  rating.toStringAsFixed(1),
-                                  style: GoogleFonts.outfit(
-                                    fontSize: 28,
-                                    height: 1,
-                                    fontWeight: FontWeight.w500,
-                                    color: AppColors.textPrimary,
-                                    letterSpacing: -0.8,
-                                  ),
-                                ),
-
-                                const SizedBox(width: 5),
-
-                                const AppIcon(
-                                  Icons.star_rounded,
-                                  size: 20,
-                                  color: Color(0xFFFFB400),
-                                ),
-                              ],
-                            ),
-
-                            const SizedBox(height: 7),
-
-                            Text(
-                              '${summary?.reviewCount ?? 0} reviews',
-                              style: GoogleFonts.outfit(
-                                fontSize: 10.5,
-                                fontWeight: FontWeight.w400,
-                                color: AppColors.textSecondary,
-                              ),
-                            ),
-                          ],
+                if (count > 0 &&
+                    !snapshot.hasError &&
+                    !publicDirectoryDevelopment)
+                  V2Tap(
+                    key: const ValueKey('doctor-profile-see-all-reviews'),
+                    label: strings['seeAllReviews'],
+                    onTap: () => Navigator.of(context).push(
+                      MaterialPageRoute<void>(
+                        builder: (_) => DoctorReviewsScreen(
+                          doctor: widget.doctor,
+                          repository: widget.repository,
                         ),
                       ),
-
-                      Container(
-                        width: 1,
-                        height: 62,
-                        margin: const EdgeInsets.symmetric(horizontal: 15),
-                        color: const Color(0xFFE4E6E9),
-                      ),
-
-                      // -----------------------------------------------------------
-                      // DISTRIBUTION
-                      // -----------------------------------------------------------
-                      Expanded(
-                        child: Column(
-                          children: [
-                            for (var stars = 5; stars >= 1; stars--) ...[
-                              _RatingBar(
-                                stars: stars,
-                                value: summary?.fractionFor(stars) ?? 0,
-                              ),
-                              if (stars != 1) const SizedBox(height: 7),
-                            ],
-                          ],
-                        ),
-                      ),
-                    ],
-                  ),
-                ),
-              ),
-
-              const Divider(height: 1, thickness: 1, color: Color(0xFFF0F1F3)),
-
-              // ===================================================================
-              // REVIEWS
-              // ===================================================================
-              if (snapshot.connectionState != ConnectionState.done)
-                const AppSectionShimmer(height: 190)
-              else if (reviews.isEmpty)
-                const Padding(
-                  padding: EdgeInsets.all(24),
-                  child: Center(
-                    child: Text(
-                      'No reviews yet.',
-                      style: TextStyle(color: Colors.black, fontSize: 13),
                     ),
-                  ),
-                ),
-              for (int index = 0; index < reviews.length; index++) ...[
-                _ReviewItem(review: reviews[index]),
-
-                if (index != reviews.length - 1)
-                  const Padding(
-                    padding: EdgeInsets.only(left: 64, right: 18),
-                    child: Divider(
-                      height: 1,
-                      thickness: 1,
-                      color: Color(0xFFF1F2F4),
-                    ),
-                  ),
-              ],
-
-              // ===================================================================
-              // VIEW ALL
-              // ===================================================================
-              if ((summary?.reviewCount ?? 0) > 0) ...[
-                const Divider(
-                  height: 1,
-                  thickness: 1,
-                  color: Color(0xFFF0F1F3),
-                ),
-
-                Material(
-                  color: Colors.transparent,
-                  child: InkWell(
-                    onTap: () => Navigator.push(
-                      context,
-                      MaterialPageRoute(
-                        builder: (_) =>
-                            DoctorReviewsScreen(doctor: widget.doctor),
-                      ),
-                    ),
-                    borderRadius: const BorderRadius.vertical(
-                      bottom: Radius.circular(20),
-                    ),
-                    child: Padding(
-                      padding: const EdgeInsets.symmetric(
-                        horizontal: 18,
-                        vertical: 15,
+                    child: ConstrainedBox(
+                      constraints: const BoxConstraints(
+                        minWidth: 87,
+                        minHeight: V2Metrics.touch,
                       ),
                       child: Row(
+                        mainAxisSize: MainAxisSize.min,
+                        mainAxisAlignment: MainAxisAlignment.spaceBetween,
                         children: [
+                          const SizedBox(width: 7),
                           Text(
-                            'View all reviews',
-                            style: GoogleFonts.outfit(
-                              fontSize: 12.5,
-                              fontWeight: FontWeight.w500,
-                              color: Colors.black,
+                            strings['seeAllReviews'],
+                            style: v2Type(
+                              14,
+                              18,
+                              weight: FontWeight.w500,
+                              color: const Color(0xff0061c4),
                             ),
                           ),
-
-                          const Spacer(),
-
-                          AppIcon(
-                            Icons.arrow_forward_rounded,
-                            size: 17,
-                            color: Colors.black,
+                          const V2Artwork(
+                            'reviews_preview_next',
+                            width: 19,
+                            directional: true,
                           ),
+                          const SizedBox(width: 7),
                         ],
                       ),
                     ),
-                  ),
+                  )
+                else
+                  const SizedBox(height: V2Metrics.touch),
+              ],
+            ),
+            Row(
+              spacing: 6,
+              children: [
+                const V2Artwork('reviews_preview_star', width: 20),
+                Text(
+                  rating.toStringAsFixed(1),
+                  textDirection: TextDirection.ltr,
+                  style: v2Type(17, 22, weight: FontWeight.w500),
+                ),
+                const SizedBox(width: 4),
+                Flexible(
+                  child: Text(countLabel, style: v2Type(13, 17, color: ink)),
                 ),
               ],
-            ],
-          ),
+            ),
+            const SizedBox(height: 15),
+            if (publicDirectoryDevelopment)
+              Text(
+                strings['reviewsUnavailablePreview'],
+                style: v2Type(13, 18, color: ink),
+              )
+            else if (snapshot.connectionState != ConnectionState.done)
+              const AppSectionShimmer(height: 81)
+            else if (review != null)
+              Container(
+                width: double.infinity,
+                constraints: const BoxConstraints(minHeight: 81),
+                padding: const EdgeInsets.fromLTRB(15, 13, 15, 16),
+                decoration: BoxDecoration(
+                  color: V2Colors.neutral,
+                  borderRadius: BorderRadius.circular(15),
+                ),
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  spacing: 10,
+                  children: [
+                    Text(
+                      review.review ?? strings['ratingOnly'],
+                      style: v2Type(14, 19),
+                    ),
+                    Text(
+                      review.patientName,
+                      style: v2Type(
+                        13,
+                        18,
+                        weight: FontWeight.w500,
+                        color: ink,
+                      ),
+                    ),
+                  ],
+                ),
+              )
+            else
+              Text(
+                strings[snapshot.hasError ? 'reviewsError' : 'noReviews'],
+                style: v2Type(13, 18, color: ink),
+              ),
+          ],
         );
       },
     );
   }
 }
 
-// =============================================================================
-// RATING BAR
-// =============================================================================
-
-class _RatingBar extends StatelessWidget {
-  final int stars;
-  final double value;
-
-  const _RatingBar({required this.stars, required this.value});
-
-  @override
-  Widget build(BuildContext context) {
-    return Row(
-      children: [
-        SizedBox(
-          width: 13,
-          child: Text(
-            '$stars',
-            style: GoogleFonts.outfit(
-              fontSize: 10.5,
-              fontWeight: FontWeight.w500,
-              color: AppColors.textSecondary,
-            ),
-          ),
-        ),
-
-        const SizedBox(width: 4),
-
-        const AppIcon(Icons.star_rounded, size: 11, color: Color(0xFFFFB400)),
-
-        const SizedBox(width: 7),
-
-        Expanded(
-          child: ClipRRect(
-            borderRadius: BorderRadius.circular(20),
-            child: Stack(
-              children: [
-                Container(height: 5, color: const Color(0xFFE5E7EA)),
-
-                FractionallySizedBox(
-                  widthFactor: value,
-                  child: Container(
-                    height: 5,
-                    decoration: BoxDecoration(
-                      color: const Color(0xFFFFB400),
-                      borderRadius: BorderRadius.circular(20),
-                    ),
-                  ),
-                ),
-              ],
-            ),
-          ),
-        ),
-      ],
-    );
-  }
-}
-
-// =============================================================================
-// REVIEW DATA
-// =============================================================================
-
-class _ReviewData {
-  final String name;
-  final int rating;
-  final String text;
-  final String time;
-
-  const _ReviewData({
-    required this.name,
-    required this.rating,
-    required this.text,
-    required this.time,
-  });
-}
-
-// =============================================================================
-// REVIEW ITEM
-// =============================================================================
-
-class _ReviewItem extends StatelessWidget {
-  final _ReviewData review;
-
-  const _ReviewItem({required this.review});
-
-  String get _initial {
-    final name = review.name.trim();
-
-    if (name.isEmpty) {
-      return '?';
-    }
-
-    return name.substring(0, 1).toUpperCase();
-  }
-
-  @override
-  Widget build(BuildContext context) {
-    return Padding(
-      padding: const EdgeInsets.fromLTRB(18, 17, 18, 17),
-      child: Row(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: [
-          // ===================================================================
-          // AVATAR
-          // ===================================================================
-          Container(
-            width: 38,
-            height: 38,
-            decoration: BoxDecoration(
-              color: const Color(0xFFF1F3F5),
-              shape: BoxShape.circle,
-              border: Border.all(color: const Color(0xFFE7E9EC)),
-            ),
-            alignment: Alignment.center,
-            child: Text(
-              _initial,
-              style: GoogleFonts.outfit(
-                fontSize: 13,
-                fontWeight: FontWeight.w500,
-                color: AppColors.textPrimary,
-              ),
-            ),
-          ),
-
-          const SizedBox(width: 11),
-
-          // ===================================================================
-          // CONTENT
-          // ===================================================================
-          Expanded(
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                // -------------------------------------------------------------
-                // NAME + TIME
-                // -------------------------------------------------------------
-                Row(
-                  children: [
-                    Expanded(
-                      child: Text(
-                        review.name,
-                        maxLines: 1,
-                        overflow: TextOverflow.ellipsis,
-                        style: GoogleFonts.outfit(
-                          fontSize: 13,
-                          fontWeight: FontWeight.w500,
-                          color: AppColors.textPrimary,
-                        ),
-                      ),
-                    ),
-
-                    const SizedBox(width: 10),
-
-                    Text(
-                      review.time,
-                      style: GoogleFonts.outfit(
-                        fontSize: 10,
-                        fontWeight: FontWeight.w400,
-                        color: AppColors.textSecondary,
-                      ),
-                    ),
-                  ],
-                ),
-
-                const SizedBox(height: 4),
-
-                // -------------------------------------------------------------
-                // VERIFIED PATIENT
-                // -------------------------------------------------------------
-                Row(
-                  children: [
-                    AppIcon(
-                      Icons.check_circle_rounded,
-                      size: 13,
-                      color: AppColors.brand,
-                    ),
-
-                    const SizedBox(width: 4),
-
-                    Text(
-                      'Verified patient',
-                      style: GoogleFonts.outfit(
-                        fontSize: 10.5,
-                        fontWeight: FontWeight.w500,
-                        color: AppColors.textSecondary,
-                      ),
-                    ),
-                  ],
-                ),
-
-                const SizedBox(height: 8),
-
-                // -------------------------------------------------------------
-                // STAR RATING
-                // -------------------------------------------------------------
-                Row(
-                  mainAxisSize: MainAxisSize.min,
-                  children: List.generate(5, (index) {
-                    return Padding(
-                      padding: EdgeInsets.only(right: index == 4 ? 0 : 2),
-                      child: AppIcon(
-                        Icons.star_rounded,
-                        size: 14,
-                        color: index < review.rating
-                            ? const Color(0xFFFFB400)
-                            : const Color(0xFFE2E4E7),
-                      ),
-                    );
-                  }),
-                ),
-
-                const SizedBox(height: 9),
-
-                // -------------------------------------------------------------
-                // REVIEW TEXT
-                // -------------------------------------------------------------
-                Text(
-                  review.text,
-                  style: GoogleFonts.outfit(
-                    fontSize: 12.2,
-                    height: 1.52,
-                    fontWeight: FontWeight.w400,
-                    color: const Color(0xFF50565F),
-                  ),
-                ),
-              ],
-            ),
-          ),
-        ],
-      ),
-    );
-  }
-}
-
-// =============================================================================
-// BOTTOM SHELL
-// =============================================================================
-
 class _BottomShell extends StatelessWidget {
   final Widget child;
+  final EdgeInsets padding;
 
-  const _BottomShell({required this.child});
+  const _BottomShell({
+    required this.child,
+    this.padding = const EdgeInsets.fromLTRB(24, 12, 24, 12),
+  });
 
   @override
   Widget build(BuildContext context) {
     return Container(
       decoration: const BoxDecoration(
         color: Colors.white,
-        border: Border(top: BorderSide(color: Color(0xFFE8EAEE))),
+        border: Border(top: BorderSide(color: Color(0x131e1e1e))),
       ),
-      child: SafeArea(
-        top: false,
-        minimum: const EdgeInsets.fromLTRB(18, 11, 18, 11),
-        child: child,
-      ),
+      child: SafeArea(top: false, minimum: padding, child: child),
     );
   }
 }
@@ -1931,31 +1593,26 @@ class _Fee extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final strings = V2Strings.of(context);
     final hasFee = fee != null && fee! > 0;
-
     return Column(
       mainAxisSize: MainAxisSize.min,
       crossAxisAlignment: CrossAxisAlignment.start,
+      spacing: 5,
       children: [
         Text(
-          'Consultation fee',
-          style: GoogleFonts.outfit(
-            fontSize: 10.5,
-            fontWeight: FontWeight.w400,
-            color: AppColors.textSecondary,
-          ),
+          strings['doctorConsultationFee'],
+          style: v2Type(12, 16, color: V2Colors.ink.withValues(alpha: .72)),
         ),
-
-        const SizedBox(height: 2),
-
         Text(
-          hasFee ? 'Rs. ${_formatFee(fee!)}' : 'Not listed',
-          style: GoogleFonts.outfit(
-            fontSize: 17,
-            height: 1.15,
-            fontWeight: FontWeight.w500,
-            color: AppColors.textPrimary,
-            letterSpacing: -0.25,
+          hasFee ? 'Rs. ${_formatFee(fee!)}' : strings['feeUnavailable'],
+          textDirection: hasFee ? TextDirection.ltr : null,
+          style: v2Type(
+            22,
+            27,
+            weight: FontWeight.w500,
+            tracking: -4,
+            percent: true,
           ),
         ),
       ],
@@ -2182,7 +1839,7 @@ class _ActiveBookingBar extends StatelessWidget {
                   size: 17,
                 ),
               ),
-              label: const Text('Message'),
+              label: Text(V2Strings.of(context)['message']),
               style: FilledButton.styleFrom(
                 elevation: 0,
                 backgroundColor: const Color(0xFFF2F4F6),

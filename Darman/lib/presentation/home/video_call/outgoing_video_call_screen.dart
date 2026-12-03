@@ -2,9 +2,8 @@ import 'dart:async';
 import 'package:darmaan/core/models/video_call_invite.dart';
 import 'package:darmaan/presentation/home/video_call/video_call_invite_repository.dart';
 import 'package:darmaan/presentation/home/video_call/video_call_screen.dart';
-import 'package:darmaan/widgets/app_icon.dart';
+import 'package:darmaan/design_v2/call.dart';
 import 'package:flutter/material.dart';
-import 'package:cached_network_image/cached_network_image.dart';
 
 class OutgoingVideoCallScreen extends StatefulWidget {
   const OutgoingVideoCallScreen({
@@ -41,6 +40,7 @@ class _OutgoingVideoCallScreenState extends State<OutgoingVideoCallScreen> {
         ? profileName!
         : widget.invite.calleeName;
   }
+
   @override
   void initState() {
     super.initState();
@@ -58,22 +58,24 @@ class _OutgoingVideoCallScreenState extends State<OutgoingVideoCallScreen> {
     if (_finished || !mounted) return;
     _watchRetryTimer?.cancel();
     _subscription?.cancel();
-    _subscription = _repository.watchInvite(widget.invite.id).listen(
-      (invite) {
-        if (mounted && _signalReconnecting) {
-          setState(() => _signalReconnecting = false);
-        }
-        _changed(invite);
-      },
-      onError: (_) {
-        if (_finished || !mounted) return;
-        setState(() => _signalReconnecting = true);
-        _watchRetryTimer = Timer(
-          const Duration(seconds: 2),
-          _subscribeToInvite,
+    _subscription = _repository
+        .watchInvite(widget.invite.id)
+        .listen(
+          (invite) {
+            if (mounted && _signalReconnecting) {
+              setState(() => _signalReconnecting = false);
+            }
+            _changed(invite);
+          },
+          onError: (_) {
+            if (_finished || !mounted) return;
+            setState(() => _signalReconnecting = true);
+            _watchRetryTimer = Timer(
+              const Duration(seconds: 2),
+              _subscribeToInvite,
+            );
+          },
         );
-      },
-    );
   }
 
   Future<void> _changed(VideoCallInvite invite) async {
@@ -100,8 +102,7 @@ class _OutgoingVideoCallScreenState extends State<OutgoingVideoCallScreen> {
       _timeout?.cancel();
       _watchRetryTimer?.cancel();
       final message = switch (invite.status) {
-        VideoCallInviteStatus.declined =>
-          '$_peerName declined the call.',
+        VideoCallInviteStatus.declined => '$_peerName declined the call.',
         VideoCallInviteStatus.expired => 'No answer. The call timed out.',
         VideoCallInviteStatus.cancelled => 'The call was cancelled.',
         _ => 'The call ended before it connected.',
@@ -120,9 +121,7 @@ class _OutgoingVideoCallScreenState extends State<OutgoingVideoCallScreen> {
     if (mounted) {
       Navigator.pop(
         context,
-        timedOut
-            ? 'No answer. The call timed out.'
-            : 'The call was cancelled.',
+        timedOut ? 'No answer. The call timed out.' : 'The call was cancelled.',
       );
     }
   }
@@ -138,117 +137,13 @@ class _OutgoingVideoCallScreenState extends State<OutgoingVideoCallScreen> {
   @override
   Widget build(BuildContext context) => PopScope(
     canPop: false,
-    child: Scaffold(
-      backgroundColor: const Color(0xFF0B141A),
-      body: DecoratedBox(
-        decoration: const BoxDecoration(
-          gradient: LinearGradient(
-            begin: Alignment.topCenter,
-            end: Alignment.bottomCenter,
-            colors: [Color(0xFF24343C), Color(0xFF0B141A)],
-          ),
-        ),
-        child: SafeArea(
-          child: SizedBox.expand(
-          child: Padding(
-            padding: const EdgeInsets.fromLTRB(24, 28, 24, 32),
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.center,
-              children: [
-            const Text(
-              'Darman video call',
-              style: TextStyle(color: Colors.white70, fontSize: 14),
-            ),
-            const Spacer(),
-            Center(
-              child: Container(
-                padding: const EdgeInsets.all(4),
-                decoration: BoxDecoration(
-                  shape: BoxShape.circle,
-                  border: Border.all(color: Colors.white24, width: 2),
-                ),
-                child: CircleAvatar(
-                  radius: 58,
-                  backgroundColor: const Color(0xFF35464F),
-                  backgroundImage: widget.peerAvatarUrl?.trim().isNotEmpty == true
-                      ? CachedNetworkImageProvider(widget.peerAvatarUrl!)
-                      : null,
-                  child: widget.peerAvatarUrl?.trim().isNotEmpty == true
-                      ? null
-                      : const AppIcon(Icons.person, size: 62, color: Colors.white70),
-                ),
-              ),
-            ),
-            const SizedBox(height: 24),
-            SizedBox(
-              width: double.infinity,
-              child: Row(
-                mainAxisAlignment: MainAxisAlignment.center,
-                mainAxisSize: MainAxisSize.min,
-                children: [
-                  Flexible(
-                    child: Text(
-                      _peerName,
-                      textAlign: TextAlign.center,
-                      maxLines: 2,
-                      overflow: TextOverflow.ellipsis,
-                      style: const TextStyle(
-                        color: Colors.white,
-                        fontSize: 27,
-                        fontWeight: FontWeight.w500,
-                      ),
-                    ),
-                  ),
-                  if (widget.peerVerified) ...[
-                    const SizedBox(width: 6),
-                    const AppIcon(
-                      Icons.verified_rounded,
-                      size: 21,
-                      color: Color(0xFF64B5F6),
-                    ),
-                  ],
-                ],
-              ),
-            ),
-            const SizedBox(height: 10),
-            SizedBox(
-              width: double.infinity,
-              child: Text(
-                _signalReconnecting ? 'Reconnecting call…' : 'Calling…',
-                textAlign: TextAlign.center,
-                style: const TextStyle(color: Colors.white70, fontSize: 16),
-              ),
-            ),
-            const Spacer(),
-            Center(
-              child: Column(
-                mainAxisSize: MainAxisSize.min,
-                children: [
-                  CircleAvatar(
-                    radius: 34,
-                    backgroundColor: const Color(0xFFE53935),
-                    child: IconButton(
-                      tooltip: 'Cancel call',
-                      onPressed: _cancel,
-                      icon: const AppIcon(
-                        Icons.call_end,
-                        color: Colors.white,
-                        size: 30,
-                      ),
-                    ),
-                  ),
-                  const SizedBox(height: 8),
-                  const Text('Cancel', style: TextStyle(color: Colors.white)),
-                ],
-              ),
-            ),
-            const SizedBox(height: 8),
-              ],
-            ),
-          ),
-        ),
-      ),
-      ),
+    child: V2CallInvitation(
+      name: _peerName,
+      avatarUrl: widget.peerAvatarUrl,
+      verified: widget.peerVerified,
+      incoming: false,
+      reconnecting: _signalReconnecting,
+      onDismiss: _cancel,
     ),
   );
 }

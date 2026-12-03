@@ -1,3 +1,6 @@
+import 'package:darmaan/design_v2/rating.dart';
+import 'package:darmaan/design_v2/foundation.dart';
+import 'package:darmaan/design_v2/localization.dart';
 import 'dart:async';
 
 import 'package:darmaan/core/models/consultation_completion_model.dart';
@@ -5,8 +8,7 @@ import 'package:darmaan/presentation/home/chat/chat_repository.dart';
 import 'package:flutter/material.dart';
 import 'package:darmaan/widgets/app_icon.dart';
 import 'package:darmaan/core/utils/app_error_message.dart';
-import 'package:google_fonts/google_fonts.dart';
-import 'package:intl/intl.dart';
+import 'package:intl/intl.dart' show NumberFormat;
 
 class PatientCompletionCoordinator extends StatefulWidget {
   const PatientCompletionCoordinator({super.key, required this.child});
@@ -50,12 +52,11 @@ class _PatientCompletionCoordinatorState
 
   void _subscribeToFollowUps() {
     _followUpSubscription?.cancel();
-    _followUpSubscription = _repository.watchUnseenPatientFollowUps().listen(
-      (bookings) {
-        if (bookings.isNotEmpty) _showFollowUp(bookings.first);
-      },
-      onError: (_, _) {},
-    );
+    _followUpSubscription = _repository.watchUnseenPatientFollowUps().listen((
+      bookings,
+    ) {
+      if (bookings.isNotEmpty) _showFollowUp(bookings.first);
+    }, onError: (_, _) {});
   }
 
   void _scheduleRetry() {
@@ -80,9 +81,9 @@ class _PatientCompletionCoordinatorState
       await _repository.acknowledgeConsultationCompletion(bookingId);
     } catch (error) {
       if (mounted) {
-        ScaffoldMessenger.of(context).showSnackBar(
-          SnackBar(content: Text(_message(error))),
-        );
+        ScaffoldMessenger.of(
+          context,
+        ).showSnackBar(SnackBar(content: Text(_message(error))));
       }
     } finally {
       _showingBookingId = null;
@@ -120,67 +121,71 @@ class _PatientCompletionCoordinatorState
         context: context,
         barrierDismissible: false,
         barrierColor: Colors.black.withValues(alpha: 0.50),
-        builder: (dialogContext) => _AppDialog(
-          icon: Icons.event_repeat_rounded,
-          iconBackgroundColor: const Color(0xFFEAF3FF),
-          iconColor: const Color(0xFF1570EF),
-          title: 'Follow-up scheduled',
-          body: Column(
-            children: [
-              Text(
-                '$doctorName scheduled your follow-up for '
-                '${DateFormat('d MMMM yyyy').format(followUpDate)}.',
-                textAlign: TextAlign.center,
-                style: GoogleFonts.outfit(
-                  fontSize: 13,
-                  height: 1.5,
-                  color: const Color(0xFF6B7280),
-                ),
-              ),
-              const SizedBox(height: 14),
-              Container(
-                width: double.infinity,
-                padding: const EdgeInsets.symmetric(
-                  horizontal: 14,
-                  vertical: 12,
-                ),
-                decoration: BoxDecoration(
-                  color: const Color(0xFFF6F7F9),
-                  borderRadius: BorderRadius.circular(13),
-                ),
-                child: Row(
+        builder: (dialogContext) => V2Localized(
+          child: V2Surface(
+            child: Builder(
+              builder: (context) => _AppDialog(
+                icon: Icons.event_repeat_rounded,
+                iconBackgroundColor: const Color(0xFFEAF3FF),
+                iconColor: const Color(0xFF1570EF),
+                title: V2Strings.of(context)['patientFollowUpScheduled'],
+                body: Column(
                   children: [
-                    const AppIcon(
-                      Icons.chat_bubble_outline_rounded,
-                      size: 18,
-                      color: Color(0xFF1570EF),
+                    Text(
+                      V2Strings.of(context)['patientFollowUpDate']
+                          .replaceFirst('{name}', doctorName)
+                          .replaceFirst(
+                            '{date}',
+                            MaterialLocalizations.of(
+                              context,
+                            ).formatFullDate(followUpDate.toLocal()),
+                          ),
+                      textAlign: TextAlign.center,
+                      style: v2Type(13, 20, color: V2Colors.detail),
                     ),
-                    const SizedBox(width: 10),
-                    Expanded(
-                      child: Text(
-                        'Chat will open on this date at no additional charge.',
-                        style: GoogleFonts.outfit(
-                          fontSize: 12,
-                          height: 1.4,
-                          color: const Color(0xFF344054),
-                        ),
+                    const SizedBox(height: 14),
+                    Container(
+                      width: double.infinity,
+                      padding: const EdgeInsets.symmetric(
+                        horizontal: 14,
+                        vertical: 12,
+                      ),
+                      decoration: BoxDecoration(
+                        color: const Color(0xFFF6F7F9),
+                        borderRadius: BorderRadius.circular(13),
+                      ),
+                      child: Row(
+                        children: [
+                          const AppIcon(
+                            Icons.chat_bubble_outline_rounded,
+                            size: 18,
+                            color: Color(0xFF1570EF),
+                          ),
+                          const SizedBox(width: 10),
+                          Expanded(
+                            child: Text(
+                              V2Strings.of(context)['patientFollowUpFree'],
+                              style: v2Type(12, 17, color: V2Colors.detail),
+                            ),
+                          ),
+                        ],
                       ),
                     ),
                   ],
                 ),
+                primaryLabel: V2Strings.of(context)['done'],
+                onPrimary: () => Navigator.pop(dialogContext),
               ),
-            ],
+            ),
           ),
-          primaryLabel: 'Got it',
-          onPrimary: () => Navigator.pop(dialogContext),
         ),
       );
       await _repository.acknowledgeConsultationFollowUp(bookingId);
     } catch (error) {
       if (mounted) {
-        ScaffoldMessenger.of(context).showSnackBar(
-          SnackBar(content: Text(_message(error))),
-        );
+        ScaffoldMessenger.of(
+          context,
+        ).showSnackBar(SnackBar(content: Text(_message(error))));
       }
     } finally {
       _showingBookingId = null;
@@ -208,58 +213,68 @@ class _PatientCompletionCoordinatorState
       context: context,
       barrierDismissible: false,
       barrierColor: Colors.black.withValues(alpha: 0.50),
-      builder: (dialogContext) => _AppDialog(
-        icon: Icons.check_rounded,
-        iconBackgroundColor: const Color(0xFFEDFAF1),
-        iconColor: const Color(0xFF18A957),
-        title: 'Consultation complete',
-        body: Column(
-          children: [
-            Text(
-              'Your session with Dr. ${receipt.doctorName} has ended.',
-              textAlign: TextAlign.center,
-              style: GoogleFonts.outfit(
-                fontSize: 13,
-                height: 1.5,
-                color: const Color(0xFF6B7280),
-              ),
-            ),
-            const SizedBox(height: 20),
-            Container(
-              padding: const EdgeInsets.symmetric(
-                horizontal: 16,
-                vertical: 14,
-              ),
-              decoration: BoxDecoration(
-                color: const Color(0xFFF7F8FA),
-                borderRadius: BorderRadius.circular(14),
-              ),
-              child: Row(
+      builder: (dialogContext) => V2Localized(
+        child: V2Surface(
+          child: Builder(
+            builder: (context) => _AppDialog(
+              icon: Icons.check_rounded,
+              iconBackgroundColor: const Color(0xFFEDFAF1),
+              iconColor: const Color(0xFF18A957),
+              title: V2Strings.of(context)['consultationComplete'],
+              body: Column(
                 children: [
                   Text(
-                    'Amount paid',
-                    style: GoogleFonts.outfit(
-                      fontSize: 13,
-                      fontWeight: FontWeight.w500,
-                      color: const Color(0xFF6B7280),
+                    V2Strings.of(context)['consultationEndedWith'].replaceFirst(
+                      '{name}',
+                      receipt.doctorName,
                     ),
+                    textAlign: TextAlign.center,
+                    style: v2Type(13, 20, color: V2Colors.detail),
                   ),
-                  const Spacer(),
-                  Text(
-                    'Rs. ${money.format(receipt.grossFee)}',
-                    style: GoogleFonts.outfit(
-                      fontSize: 15,
-                      fontWeight: FontWeight.w500,
-                      color: const Color(0xFF101828),
+                  const SizedBox(height: 20),
+                  Container(
+                    padding: const EdgeInsets.symmetric(
+                      horizontal: 16,
+                      vertical: 14,
+                    ),
+                    decoration: BoxDecoration(
+                      color: V2Colors.field,
+                      borderRadius: BorderRadius.circular(14),
+                    ),
+                    child: Row(
+                      children: [
+                        Expanded(
+                          child: Text(
+                            V2Strings.of(context)['consultationAmountPaid'],
+                            style: v2Type(
+                              13,
+                              18,
+                              weight: FontWeight.w500,
+                              color: V2Colors.detail,
+                            ),
+                          ),
+                        ),
+                        const SizedBox(width: 8),
+                        Text(
+                          'Rs. ${money.format(receipt.grossFee)}',
+                          textDirection: TextDirection.ltr,
+                          style: v2Type(
+                            15,
+                            20,
+                            weight: FontWeight.w500,
+                            color: V2Colors.ink,
+                          ),
+                        ),
+                      ],
                     ),
                   ),
                 ],
               ),
+              primaryLabel: V2Strings.of(context)['continue'],
+              onPrimary: () => Navigator.pop(dialogContext),
             ),
-          ],
+          ),
         ),
-        primaryLabel: 'Continue',
-        onPrimary: () => Navigator.pop(dialogContext),
       ),
     );
   }
@@ -268,181 +283,16 @@ class _PatientCompletionCoordinatorState
   // Rating dialog
   // ---------------------------------------------------------------------
 
-  Future<void> _showRating(ConsultationCompletionModel receipt) async {
-    var rating = 0;
-    var submitting = false;
-    final reviewController = TextEditingController();
-    await showDialog<void>(
-      context: context,
-      barrierDismissible: false,
-      barrierColor: Colors.black.withValues(alpha: 0.50),
-      builder: (dialogContext) => StatefulBuilder(
-        builder: (context, setDialogState) => Dialog(
-          elevation: 0,
-          backgroundColor: Colors.transparent,
-          insetPadding: const EdgeInsets.symmetric(horizontal: 24),
-          child: Container(
-            width: double.infinity,
-            padding: const EdgeInsets.fromLTRB(24, 28, 24, 20),
-            decoration: BoxDecoration(
-              color: Colors.white,
-              borderRadius: BorderRadius.circular(24),
-            ),
-            child: Column(
-              mainAxisSize: MainAxisSize.min,
-              children: [
-                CircleAvatar(
-                  radius: 30,
-                  backgroundColor: const Color(0xFFFFF7E0),
-                  child: const AppIcon(
-                    Icons.star_rounded,
-                    color: Color(0xFFF5A623),
-                    size: 30,
-                  ),
-                ),
-                const SizedBox(height: 18),
-                Text(
-                  'Rate Dr. ${receipt.doctorName}',
-                  textAlign: TextAlign.center,
-                  style: GoogleFonts.outfit(
-                    fontSize: 20,
-                    fontWeight: FontWeight.w500,
-                    letterSpacing: -0.35,
-                    color: const Color(0xFF101828),
-                  ),
-                ),
-                const SizedBox(height: 6),
-                Text(
-                  'Your feedback helps other patients choose care.',
-                  textAlign: TextAlign.center,
-                  style: GoogleFonts.outfit(
-                    fontSize: 13,
-                    height: 1.5,
-                    color: const Color(0xFF6B7280),
-                  ),
-                ),
-                const SizedBox(height: 18),
-                Row(
-                  mainAxisAlignment: MainAxisAlignment.center,
-                  children: List.generate(5, (index) {
-                    final value = index + 1;
-                    final filled = value <= rating;
-                    return GestureDetector(
-                      onTap: submitting
-                          ? null
-                          : () => setDialogState(() => rating = value),
-                      child: Padding(
-                        padding: const EdgeInsets.symmetric(horizontal: 3),
-                        child: AppIcon(
-                          filled
-                              ? Icons.star_rounded
-                              : Icons.star_border_rounded,
-                          color: filled
-                              ? const Color(0xFFF5A623)
-                              : const Color(0xFFD0D5DD),
-                          size: 36,
-                        ),
-                      ),
-                    );
-                  }),
-                ),
-                const SizedBox(height: 18),
-                TextField(
-                  controller: reviewController,
-                  enabled: !submitting,
-                  minLines: 3,
-                  maxLines: 5,
-                  maxLength: 1000,
-                  textCapitalization: TextCapitalization.sentences,
-                  style: GoogleFonts.outfit(
-                    fontSize: 13,
-                    color: Colors.black,
-                  ),
-                  decoration: InputDecoration(
-                    hintText: 'Add a comment (optional)',
-                    hintStyle: GoogleFonts.outfit(
-                      fontSize: 13,
-                      color: const Color(0xFF98A2B3),
-                    ),
-                    filled: true,
-                    fillColor: const Color(0xFFF7F8FA),
-                    counterStyle: GoogleFonts.outfit(
-                      fontSize: 11,
-                      color: const Color(0xFF98A2B3),
-                    ),
-                    border: OutlineInputBorder(
-                      borderRadius: BorderRadius.circular(14),
-                      borderSide: BorderSide.none,
-                    ),
-                    contentPadding: const EdgeInsets.all(14),
-                  ),
-                ),
-                const SizedBox(height: 8),
-                SizedBox(
-                  width: double.infinity,
-                  height: 48,
-                  child: FilledButton(
-                    onPressed: rating == 0 || submitting
-                        ? null
-                        : () async {
-                            setDialogState(() => submitting = true);
-                            try {
-                              await _repository.submitConsultationRating(
-                                bookingId: receipt.bookingId,
-                                rating: rating,
-                                review: reviewController.text,
-                              );
-                              if (dialogContext.mounted) {
-                                Navigator.pop(dialogContext);
-                              }
-                            } catch (error) {
-                              setDialogState(() => submitting = false);
-                              if (dialogContext.mounted) {
-                                ScaffoldMessenger.of(
-                                  dialogContext,
-                                ).showSnackBar(
-                                  SnackBar(content: Text(_message(error))),
-                                );
-                              }
-                            }
-                          },
-                    style: FilledButton.styleFrom(
-                      elevation: 0,
-                      backgroundColor: Colors.white,
-                      foregroundColor: Colors.black,
-                      disabledBackgroundColor: const Color(0xFFF2F4F7),
-                      disabledForegroundColor: const Color(0xFF98A2B3),
-                      side: const BorderSide(color: Color(0xFFD0D5DD)),
-                      shape: RoundedRectangleBorder(
-                        borderRadius: BorderRadius.circular(13),
-                      ),
-                    ),
-                    child: submitting
-                        ? const SizedBox.square(
-                            dimension: 18,
-                            child: CircularProgressIndicator(
-                              strokeWidth: 2,
-                              color: Colors.black,
-                            ),
-                          )
-                        : Text(
-                            'Submit rating',
-                            style: GoogleFonts.outfit(
-                              fontSize: 14,
-                              fontWeight: FontWeight.w500,
-                              color: Colors.black,
-                            ),
-                          ),
-                  ),
-                ),
-              ],
-            ),
-          ),
+  Future<void> _showRating(ConsultationCompletionModel receipt) =>
+      V2ConsultationRating.show(
+        context,
+        doctorName: receipt.doctorName,
+        onSubmit: (rating, review) => _repository.submitConsultationRating(
+          bookingId: receipt.bookingId,
+          rating: rating,
+          review: review,
         ),
-      ),
-    );
-    reviewController.dispose();
-  }
+      );
 
   String _message(Object error) => AppErrorMessage.from(error);
 
@@ -493,53 +343,33 @@ class _AppDialog extends StatelessWidget {
           color: Colors.white,
           borderRadius: BorderRadius.circular(24),
         ),
-        child: Column(
-          mainAxisSize: MainAxisSize.min,
-          children: [
-            CircleAvatar(
-              radius: 30,
-              backgroundColor: iconBackgroundColor,
-              child: AppIcon(icon, color: iconColor, size: 30),
-            ),
-            const SizedBox(height: 18),
-            Text(
-              title,
-              textAlign: TextAlign.center,
-              style: GoogleFonts.outfit(
-                fontSize: 20,
-                fontWeight: FontWeight.w500,
-                letterSpacing: -0.35,
-                color: const Color(0xFF101828),
+        child: SingleChildScrollView(
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              CircleAvatar(
+                radius: 30,
+                backgroundColor: iconBackgroundColor,
+                child: AppIcon(icon, color: iconColor, size: 30),
               ),
-            ),
-            const SizedBox(height: 10),
-            body,
-            const SizedBox(height: 22),
-            SizedBox(
-              width: double.infinity,
-              height: 48,
-              child: FilledButton(
-                onPressed: onPrimary,
-                style: FilledButton.styleFrom(
-                  elevation: 0,
-                  backgroundColor: Colors.white,
-                  foregroundColor: Colors.black,
-                  side: const BorderSide(color: Color(0xFFD0D5DD)),
-                  shape: RoundedRectangleBorder(
-                    borderRadius: BorderRadius.circular(13),
-                  ),
-                ),
-                child: Text(
-                  primaryLabel,
-                  style: GoogleFonts.outfit(
-                    fontSize: 14,
-                    fontWeight: FontWeight.w500,
-                    color: Colors.black,
-                  ),
+              const SizedBox(height: 18),
+              Text(
+                title,
+                textAlign: TextAlign.center,
+                style: v2Type(
+                  20,
+                  27,
+                  weight: FontWeight.w500,
+                  tracking: -0.35,
+                  color: V2Colors.ink,
                 ),
               ),
-            ),
-          ],
+              const SizedBox(height: 10),
+              body,
+              const SizedBox(height: 22),
+              V2PrimaryButton(label: primaryLabel, onPressed: onPrimary),
+            ],
+          ),
         ),
       ),
     );

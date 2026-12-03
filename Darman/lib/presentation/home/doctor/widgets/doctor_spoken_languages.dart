@@ -97,7 +97,9 @@ class DoctorSpokenLanguageChoices extends StatelessWidget {
 }
 
 class DoctorSpokenLanguagesEditor extends StatefulWidget {
-  const DoctorSpokenLanguagesEditor({super.key});
+  const DoctorSpokenLanguagesEditor({super.key, this.repository});
+
+  final DoctorSpokenLanguagesRepository? repository;
 
   @override
   State<DoctorSpokenLanguagesEditor> createState() =>
@@ -106,7 +108,7 @@ class DoctorSpokenLanguagesEditor extends StatefulWidget {
 
 class _DoctorSpokenLanguagesEditorState
     extends State<DoctorSpokenLanguagesEditor> {
-  final _repository = DoctorSpokenLanguagesRepository();
+  late final _repository = widget.repository ?? DoctorSpokenLanguagesRepository();
   Set<String>? _selection;
   bool _failed = false;
   bool _saving = false;
@@ -171,7 +173,7 @@ class _DoctorSpokenLanguagesEditorState
               ? null
               : (code) => setState(() {
                   _dirty = true;
-                  final next = {...selection};
+                  final next = {..._selection!};
                   if (!next.add(code)) next.remove(code);
                   _selection = next;
                 }),

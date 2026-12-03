@@ -1,3 +1,4 @@
+import 'package:darmaan/presentation/home/account/customer_support_screen.dart';
 import 'dart:io';
 import 'package:darmaan/core/models/user_model.dart';
 import 'package:darmaan/core/theme/app_colors.dart';
@@ -17,7 +18,6 @@ import 'package:image_cropper/image_cropper.dart';
 import 'package:image_picker/image_picker.dart';
 import 'package:darmaan/widgets/app_shimmer.dart';
 import 'package:cached_network_image/cached_network_image.dart';
-import 'package:url_launcher/url_launcher.dart';
 
 class PatientProfileScreen extends StatefulWidget {
   const PatientProfileScreen({
@@ -86,8 +86,12 @@ class _PatientProfileScreenState extends State<PatientProfileScreen> {
       isScrollControlled: true,
       backgroundColor: Colors.transparent,
       useSafeArea: true,
-      builder: (_) =>
-          _EditPatientSheet(patient: patient, repository: _repository),
+      barrierColor: V2Colors.portraitShade.withValues(alpha: .48),
+      builder: (_) => V2Localized(
+        child: V2Surface(
+          child: _EditPatientSheet(patient: patient, repository: _repository),
+        ),
+      ),
     );
     if (updated == true) await _load();
   }
@@ -114,23 +118,6 @@ class _PatientProfileScreenState extends State<PatientProfileScreen> {
         ),
       ),
     );
-  }
-
-  Future<void> _openWhatsAppSupport() async {
-    const phoneNumber = '923335540708';
-    final messenger = ScaffoldMessenger.of(context);
-    try {
-      final opened = await launchUrl(
-        Uri.parse('https://wa.me/$phoneNumber'),
-        mode: LaunchMode.externalApplication,
-      );
-      if (opened) return;
-    } catch (_) {}
-    if (mounted) {
-      messenger.showSnackBar(
-        const SnackBar(content: Text('Unable to open WhatsApp.')),
-      );
-    }
   }
 
   @override
@@ -179,7 +166,7 @@ class _PatientProfileScreenState extends State<PatientProfileScreen> {
                           title: strings['customerSupport'],
                           description: strings['supportDescription'],
                           icon: const V2Artwork('profile_support', width: 21),
-                          onTap: _openWhatsAppSupport,
+                          onTap: () => CustomerSupportScreen.open(context),
                           divider: V2LocaleHost.of(context) != null,
                         ),
                         if (V2LocaleHost.of(context) case final preference?)
@@ -214,7 +201,6 @@ class _PatientProfileScreenState extends State<PatientProfileScreen> {
     final initial =
         patient.name.trim().characters.firstOrNull?.toUpperCase() ?? '—';
     return V2Tap(
-      label: strings['editPersonalDetails'],
       onTap: _edit,
       radius: 22,
       child: Container(
@@ -300,15 +286,13 @@ class _PatientProfileScreenState extends State<PatientProfileScreen> {
               ),
             ),
             const SizedBox(width: 8),
-            Container(
-              width: 44,
-              height: 44,
-              alignment: Alignment.center,
-              decoration: const BoxDecoration(
-                color: V2Colors.surface,
-                shape: BoxShape.circle,
-              ),
-              child: const V2Artwork('profile_edit', width: 21),
+            V2IconAction(
+              label: strings['editPersonalDetails'],
+              extent: 48,
+              visualSize: 44,
+              fill: V2Colors.surface,
+              onPressed: _edit,
+              art: const V2Artwork('profile_edit', width: 21),
             ),
           ],
         ),
@@ -455,8 +439,6 @@ class _EditPatientSheetState extends State<_EditPatientSheet> {
   bool _saving = false;
   bool _cropping = false;
 
-  static const _genders = ['Male', 'Female'];
-
   @override
   void initState() {
     super.initState();
@@ -487,7 +469,7 @@ class _EditPatientSheetState extends State<_EditPatientSheet> {
       if (!mounted) return;
       ScaffoldMessenger.of(context).showSnackBar(
         SnackBar(
-          content: Text(AppErrorMessage.from(error)),
+          content: Text(V2Strings.of(context)['profileSaveError']),
           behavior: SnackBarBehavior.floating,
           backgroundColor: const Color(0xFFB42318),
         ),
@@ -498,6 +480,7 @@ class _EditPatientSheetState extends State<_EditPatientSheet> {
 
   Future<void> _pickAndCropPhoto() async {
     if (_cropping || _saving) return;
+    final cropTitle = V2Strings.of(context)['cropProfilePhoto'];
     final picked = await ImagePicker().pickImage(
       source: ImageSource.gallery,
       imageQuality: 82,
@@ -514,7 +497,7 @@ class _EditPatientSheetState extends State<_EditPatientSheet> {
         compressQuality: 82,
         uiSettings: [
           AndroidUiSettings(
-            toolbarTitle: 'Crop profile photo',
+            toolbarTitle: cropTitle,
             toolbarColor: AppColors.brand,
             toolbarWidgetColor: Colors.white,
             initAspectRatio: CropAspectRatioPreset.square,
@@ -522,7 +505,7 @@ class _EditPatientSheetState extends State<_EditPatientSheet> {
             cropStyle: CropStyle.circle,
           ),
           IOSUiSettings(
-            title: 'Crop profile photo',
+            title: cropTitle,
             aspectRatioLockEnabled: true,
             cropStyle: CropStyle.circle,
           ),
@@ -536,298 +519,252 @@ class _EditPatientSheetState extends State<_EditPatientSheet> {
     }
   }
 
-  InputDecoration _decoration(String label, IconData icon) {
-    return InputDecoration(
-      labelText: label,
-      labelStyle: GoogleFonts.outfit(
-        fontSize: 13,
-        color: AppColors.textSecondary,
-      ),
-      prefixIcon: AppIcon(icon, size: 19, color: AppColors.textSecondary),
-      filled: true,
-      fillColor: const Color(0xFFF6F7F9),
-      contentPadding: const EdgeInsets.symmetric(vertical: 16),
-      border: OutlineInputBorder(
-        borderRadius: BorderRadius.circular(14),
-        borderSide: BorderSide.none,
-      ),
-      focusedBorder: OutlineInputBorder(
-        borderRadius: BorderRadius.circular(14),
-        borderSide: BorderSide(color: AppColors.brand, width: 1.4),
-      ),
+  Future<void> _selectBirthDate() async {
+    final selected = await showDatePicker(
+      context: context,
+      locale: Localizations.localeOf(context),
+      initialDate: _dateOfBirth ?? DateTime(2000),
+      firstDate: DateTime(1900),
+      lastDate: DateTime.now(),
     );
+    if (selected != null && mounted) setState(() => _dateOfBirth = selected);
   }
 
   @override
   Widget build(BuildContext context) {
+    final strings = V2Strings.of(context);
+    final locale = Localizations.localeOf(context).languageCode;
+    final originalPhoto = widget.patient.profileImage?.trim();
+    final ImageProvider? photo = _croppedPhoto != null
+        ? FileImage(_croppedPhoto!)
+        : originalPhoto == null || originalPhoto.isEmpty
+        ? null
+        : CachedNetworkImageProvider(originalPhoto);
+    final editable = !_saving && !_cropping;
+    final date = _dateOfBirth;
     return Padding(
       padding: EdgeInsets.only(bottom: MediaQuery.viewInsetsOf(context).bottom),
-      child: Container(
-        padding: const EdgeInsets.fromLTRB(20, 10, 20, 20),
-        decoration: const BoxDecoration(
-          color: Colors.white,
-          borderRadius: BorderRadius.vertical(top: Radius.circular(24)),
-        ),
-        child: SingleChildScrollView(
-          child: Column(
-            mainAxisSize: MainAxisSize.min,
-            crossAxisAlignment: CrossAxisAlignment.start,
-            children: [
-              Center(
-                child: Container(
-                  width: 38,
-                  height: 4,
-                  decoration: BoxDecoration(
-                    color: const Color(0xFFD8DBDF),
-                    borderRadius: BorderRadius.circular(99),
+      child: Material(
+        color: V2Colors.surface,
+        borderRadius: const BorderRadius.vertical(top: Radius.circular(24)),
+        clipBehavior: Clip.antiAlias,
+        child: SafeArea(
+          top: false,
+          child: SingleChildScrollView(
+            padding: const EdgeInsets.only(top: 10, bottom: 24),
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Center(
+                  child: Container(
+                    width: 38,
+                    height: 4,
+                    decoration: BoxDecoration(
+                      borderRadius: BorderRadius.circular(99),
+                      color: const Color(0xffd8dbdf),
+                    ),
                   ),
                 ),
-              ),
-              const SizedBox(height: 20),
-              Text(
-                'Edit personal details',
-                style: GoogleFonts.outfit(
-                  fontSize: 19,
-                  fontWeight: FontWeight.w500,
-                  letterSpacing: -0.3,
-                  color: AppColors.textPrimary,
-                ),
-              ),
-              const SizedBox(height: 4),
-              Text(
-                'Keep your information accurate and up to date.',
-                style: GoogleFonts.outfit(
-                  fontSize: 12.5,
-                  color: AppColors.textSecondary,
-                ),
-              ),
-              const SizedBox(height: 20),
-              Center(
-                child: GestureDetector(
-                  onTap: _pickAndCropPhoto,
-                  child: Stack(
-                    clipBehavior: Clip.none,
+                const SizedBox(height: 20),
+                Padding(
+                  padding: const EdgeInsets.symmetric(horizontal: 20),
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    spacing: 3,
                     children: [
-                      Container(
-                        padding: const EdgeInsets.all(3),
-                        decoration: BoxDecoration(
-                          shape: BoxShape.circle,
-                          border: Border.all(color: const Color(0xFFE1E4E8)),
-                        ),
-                        child: CircleAvatar(
-                          radius: 42,
-                          backgroundColor: const Color(0xFFF1F3F5),
-                          backgroundImage: _croppedPhoto != null
-                              ? FileImage(_croppedPhoto!)
-                              : widget.patient.profileImage
-                                        ?.trim()
-                                        .isNotEmpty ==
-                                    true
-                              ? CachedNetworkImageProvider(
-                                  widget.patient.profileImage!,
-                                )
-                              : null,
-                          child: _cropping
-                              ? const CircularProgressIndicator(strokeWidth: 2)
-                              : (_croppedPhoto == null &&
-                                    widget.patient.profileImage
-                                            ?.trim()
-                                            .isNotEmpty !=
-                                        true)
-                              ? AppIcon(
-                                  Icons.person_rounded,
-                                  size: 34,
-                                  color: AppColors.textSecondary,
-                                )
-                              : null,
+                      Text(
+                        strings['editPersonalDetails'],
+                        style: v2Type(
+                          19,
+                          28,
+                          weight: FontWeight.w500,
+                          tracking: -.3,
                         ),
                       ),
-                      Positioned(
-                        right: -3,
-                        bottom: 1,
-                        child: Container(
-                          width: 30,
-                          height: 30,
-                          decoration: BoxDecoration(
-                            color: AppColors.brand,
-                            shape: BoxShape.circle,
-                            border: Border.all(color: Colors.white, width: 2),
-                          ),
-                          child: const AppIcon(
-                            Icons.photo_camera_rounded,
-                            size: 15,
-                            color: Colors.white,
-                          ),
+                      Text(
+                        strings['editProfileDetail'],
+                        style: v2Type(
+                          12.5,
+                          18,
+                          tracking: .25,
+                          color: V2Colors.secondaryInk,
                         ),
                       ),
                     ],
                   ),
                 ),
-              ),
-              const SizedBox(height: 8),
-
-              const SizedBox(height: 14),
-              TextField(
-                controller: _name,
-                textCapitalization: TextCapitalization.words,
-                style: GoogleFonts.outfit(fontSize: 14, color: Colors.black),
-                decoration: _decoration(
-                  'Full name',
-                  Icons.person_outline_rounded,
-                ),
-              ),
-              const SizedBox(height: 12),
-              Text(
-                'Gender',
-                style: GoogleFonts.outfit(
-                  fontSize: 12,
-                  fontWeight: FontWeight.w500,
-                  color: AppColors.textSecondary,
-                ),
-              ),
-              const SizedBox(height: 8),
-              Row(
-                children: _genders.map((value) {
-                  final selected = _gender == value;
-                  return Expanded(
-                    child: Padding(
-                      padding: EdgeInsets.only(
-                        right: value == _genders.last ? 0 : 8,
+                const SizedBox(height: 20),
+                Center(
+                  child: V2Tap(
+                    label: strings['changePhoto'],
+                    onTap: editable ? _pickAndCropPhoto : null,
+                    child: SizedBox.square(
+                      dimension: 92,
+                      child: Stack(
+                        children: [
+                          Center(child: V2Avatar(diameter: 84, image: photo)),
+                          if (_cropping)
+                            const Center(child: CircularProgressIndicator()),
+                          PositionedDirectional(
+                            end: 0,
+                            bottom: 1,
+                            child: DecoratedBox(
+                              decoration: const BoxDecoration(
+                                shape: BoxShape.circle,
+                                color: V2Colors.brand,
+                              ),
+                              child: const SizedBox.square(
+                                dimension: 30,
+                                child: Center(
+                                  child: V2Artwork(
+                                    'profile_photo_camera',
+                                    width: 15,
+                                  ),
+                                ),
+                              ),
+                            ),
+                          ),
+                        ],
                       ),
-                      child: GestureDetector(
-                        onTap: () => setState(() => _gender = value),
-                        child: AnimatedContainer(
-                          duration: const Duration(milliseconds: 150),
-                          height: 44,
-                          alignment: Alignment.center,
+                    ),
+                  ),
+                ),
+                const SizedBox(height: 18),
+                Padding(
+                  padding: const EdgeInsets.symmetric(horizontal: 24),
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      V2OnboardingInput(
+                        label: strings['fullName'],
+                        hint: strings['fullName'],
+                        controller: _name,
+                        enabled: editable,
+                        labelGap: 9,
+                      ),
+                      const SizedBox(height: 24),
+                      Text(strings['gender'], style: _fieldLabel),
+                      const SizedBox(height: 9),
+                      Row(
+                        spacing: 9,
+                        children: [
+                          for (final (value, key) in const [
+                            ('Male', 'male'),
+                            ('Female', 'female'),
+                          ])
+                            Expanded(
+                              child: _genderChoice(
+                                strings[key],
+                                value,
+                                editable,
+                              ),
+                            ),
+                        ],
+                      ),
+                      const SizedBox(height: 23),
+                      Text(strings['dateOfBirth'], style: _fieldLabel),
+                      const SizedBox(height: 9),
+                      V2Tap(
+                        label: strings['dateOfBirth'],
+                        radius: 15,
+                        onTap: editable ? _selectBirthDate : null,
+                        child: Container(
+                          constraints: const BoxConstraints(minHeight: 54),
+                          alignment: AlignmentDirectional.centerStart,
+                          padding: const EdgeInsets.symmetric(
+                            horizontal: 15,
+                            vertical: 12,
+                          ),
                           decoration: BoxDecoration(
-                            color: selected
-                                ? AppColors.brand.withValues(alpha: 0.1)
-                                : const Color(0xFFF6F7F9),
-                            borderRadius: BorderRadius.circular(12),
+                            color: V2Colors.neutral,
+                            borderRadius: BorderRadius.circular(15),
                           ),
                           child: Text(
-                            value,
-                            style: GoogleFonts.outfit(
-                              fontSize: 13,
-                              fontWeight: FontWeight.w500,
-                              color: selected
-                                  ? AppColors.brand
-                                  : AppColors.textSecondary,
+                            date == null
+                                ? strings['dateOfBirth']
+                                : DateFormat('d MMM yyyy', locale).format(date),
+                            style: v2Type(
+                              16,
+                              22,
+                              tracking: -.65,
+                              percent: true,
+                              color: date == null
+                                  ? V2Colors.secondaryInk
+                                  : V2Colors.ink,
                             ),
                           ),
                         ),
                       ),
-                    ),
-                  );
-                }).toList(),
-              ),
-              const SizedBox(height: 12),
-              GestureDetector(
-                onTap: () async {
-                  final picked = await showDatePicker(
-                    context: context,
-                    builder: (context, child) {
-                      final theme = Theme.of(context);
-                      return Theme(
-                        data: theme.copyWith(
-                          colorScheme: theme.colorScheme.copyWith(
-                            primary: AppColors.brand,
-                            onPrimary: Colors.white,
-                            onSurface: Colors.black,
-                          ),
-                        ),
-                        child: child!,
-                      );
-                    },
-                    initialDate: _dateOfBirth ?? DateTime(2000),
-                    firstDate: DateTime(1900),
-                    lastDate: DateTime.now(),
-                  );
-                  if (picked != null && mounted) {
-                    setState(() => _dateOfBirth = picked);
-                  }
-                },
-                child: Container(
-                  padding: const EdgeInsets.symmetric(
-                    horizontal: 16,
-                    vertical: 15,
-                  ),
-                  decoration: BoxDecoration(
-                    color: const Color(0xFFF6F7F9),
-                    borderRadius: BorderRadius.circular(14),
-                  ),
-                  child: Row(
-                    children: [
-                      AppIcon(
-                        Icons.cake_outlined,
-                        size: 19,
-                        color: AppColors.textSecondary,
-                      ),
-                      const SizedBox(width: 12),
-                      Text(
-                        _dateOfBirth == null
-                            ? 'Date of birth'
-                            : DateFormat('dd MMM yyyy').format(_dateOfBirth!),
-                        style: GoogleFonts.outfit(
-                          fontSize: 14,
-                          color: _dateOfBirth == null
-                              ? AppColors.textSecondary
-                              : Colors.black,
-                        ),
-                      ),
-                      const Spacer(),
-                      AppIcon(
-                        Icons.chevron_right_rounded,
-                        size: 20,
-                        color: AppColors.textSecondary.withValues(alpha: 0.6),
-                      ),
                     ],
                   ),
                 ),
-              ),
-              const SizedBox(height: 22),
-              SizedBox(
-                width: double.infinity,
-                height: 50,
-                child: FilledButton(
-                  onPressed: _saving ? null : _save,
-                  style: FilledButton.styleFrom(
-                    elevation: 0,
-                    backgroundColor: const Color(0xFFF2F4F6),
-                    disabledBackgroundColor: AppColors.brand.withValues(
-                      alpha: 0.5,
-                    ),
-                    shape: RoundedRectangleBorder(
-                      borderRadius: BorderRadius.circular(14),
-                    ),
-                  ),
+                const SizedBox(height: 43),
+                Padding(
+                  padding: const EdgeInsets.symmetric(horizontal: 39),
                   child: _saving
                       ? const SizedBox(
-                          width: 20,
-                          height: 20,
-                          child: CircularProgressIndicator(
-                            strokeWidth: 2,
-                            color: Colors.white,
-                          ),
+                          height: 50,
+                          child: Center(child: CircularProgressIndicator()),
                         )
-                      : Text(
-                          'Save changes',
-                          style: GoogleFonts.outfit(
-                            fontSize: 14.5,
-                            fontWeight: FontWeight.w500,
-                            color: Colors.black,
+                      : V2PrimaryButton(
+                          label: strings['saveChanges'],
+                          labelStyle: v2Type(
+                            19,
+                            25,
+                            weight: FontWeight.w500,
+                            tracking: -2.6,
+                            percent: true,
                           ),
+                          onPressed: editable ? _save : null,
                         ),
                 ),
-              ),
-            ],
+              ],
+            ),
+          ),
+        ),
+      ),
+    );
+  }
+
+  Widget _genderChoice(String label, String value, bool editable) {
+    final selected = _gender?.trim().toLowerCase() == value.toLowerCase();
+    return V2Tap(
+      label: label,
+      selected: selected,
+      radius: 15,
+      onTap: editable ? () => setState(() => _gender = value) : null,
+      child: Container(
+        constraints: const BoxConstraints(minHeight: 52),
+        padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 7),
+        decoration: BoxDecoration(
+          color: selected ? V2Colors.paleBlue : V2Colors.neutral,
+          borderRadius: BorderRadius.circular(15),
+        ),
+        alignment: Alignment.center,
+        child: Text(
+          label,
+          textAlign: TextAlign.center,
+          style: v2Type(
+            15,
+            20,
+            weight: FontWeight.w500,
+            tracking: -2.6,
+            percent: true,
+            color: selected ? V2Colors.brand : V2Colors.ink,
           ),
         ),
       ),
     );
   }
 }
+
+final _fieldLabel = v2Type(
+  14,
+  19,
+  weight: FontWeight.w500,
+  tracking: -2.6,
+  percent: true,
+);
 
 class _ProfileError extends StatelessWidget {
   const _ProfileError({required this.message, required this.onRetry});

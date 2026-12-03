@@ -1,3 +1,4 @@
+import 'package:darmaan/design_v2/rating.dart';
 import 'dart:async';
 import 'dart:io';
 
@@ -2201,192 +2202,15 @@ class _ChatRoomScreenState extends State<ChatRoomScreen>
   // RATING
   // ===========================================================================
 
-  Future<void> _showDoctorRating() async {
-    int rating = 0;
-
-    final reviewController = TextEditingController();
-
-    await showDialog<void>(
-      context: context,
-      barrierDismissible: false,
-      barrierColor: Colors.black.withValues(alpha: 0.50),
-      builder: (dialogContext) {
-        return StatefulBuilder(
-          builder: (context, setDialogState) {
-            return Dialog(
-              elevation: 0,
-              backgroundColor: Colors.transparent,
-              insetPadding: const EdgeInsets.symmetric(horizontal: 22),
-              child: Container(
-                width: double.infinity,
-                padding: const EdgeInsets.fromLTRB(22, 27, 22, 20),
-                decoration: BoxDecoration(
-                  color: Colors.white,
-                  borderRadius: BorderRadius.circular(24),
-                ),
-                child: Column(
-                  mainAxisSize: MainAxisSize.min,
-                  children: [
-                    Text(
-                      'How was your consultation?',
-                      textAlign: TextAlign.center,
-                      style: GoogleFonts.outfit(
-                        fontSize: 19,
-                        fontWeight: FontWeight.w500,
-                        color: AppColors.textPrimary,
-                        letterSpacing: -0.3,
-                      ),
-                    ),
-
-                    const SizedBox(height: 7),
-
-                    Text(
-                      'Your feedback helps other patients choose with confidence.',
-                      textAlign: TextAlign.center,
-                      style: GoogleFonts.outfit(
-                        fontSize: 12.2,
-                        height: 1.45,
-                        color: AppColors.textSecondary,
-                      ),
-                    ),
-
-                    const SizedBox(height: 20),
-
-                    Row(
-                      mainAxisAlignment: MainAxisAlignment.center,
-                      children: List.generate(5, (index) {
-                        final value = index + 1;
-
-                        return GestureDetector(
-                          onTap: () {
-                            HapticFeedback.selectionClick();
-
-                            setDialogState(() {
-                              rating = value;
-                            });
-                          },
-                          child: Padding(
-                            padding: const EdgeInsets.symmetric(horizontal: 4),
-                            child: AppIcon(
-                              value <= rating
-                                  ? Icons.star_rounded
-                                  : Icons.star_border_rounded,
-                              size: 36,
-                              color: const Color(0xFFFFB400),
-                            ),
-                          ),
-                        );
-                      }),
-                    ),
-
-                    const SizedBox(height: 20),
-
-                    TextField(
-                      controller: reviewController,
-                      minLines: 3,
-                      maxLines: 5,
-                      maxLength: 1000,
-                      textCapitalization: TextCapitalization.sentences,
-                      style: GoogleFonts.outfit(
-                        fontSize: 13,
-                        color: AppColors.textPrimary,
-                      ),
-                      decoration: InputDecoration(
-                        counterText: '',
-                        hintText:
-                            'Share a few words about your experience (optional)',
-                        hintStyle: GoogleFonts.outfit(
-                          fontSize: 12,
-                          color: AppColors.textSecondary,
-                        ),
-                        filled: true,
-                        fillColor: const Color(0xFFF7F8FA),
-                        contentPadding: const EdgeInsets.all(14),
-                        border: OutlineInputBorder(
-                          borderRadius: BorderRadius.circular(14),
-                          borderSide: BorderSide.none,
-                        ),
-                      ),
-                    ),
-
-                    const SizedBox(height: 18),
-
-                    SizedBox(
-                      width: double.infinity,
-                      height: 47,
-                      child: FilledButton(
-                        onPressed: rating == 0
-                            ? null
-                            : () async {
-                                try {
-                                  await _repository.submitConsultationRating(
-                                    bookingId: widget.bookingId,
-                                    rating: rating,
-                                    review: reviewController.text,
-                                  );
-
-                                  if (dialogContext.mounted) {
-                                    Navigator.pop(dialogContext);
-                                  }
-                                } catch (error) {
-                                  if (!dialogContext.mounted) {
-                                    return;
-                                  }
-
-                                  ScaffoldMessenger.of(
-                                    dialogContext,
-                                  ).showSnackBar(
-                                    SnackBar(
-                                      content: Text(_readableError(error)),
-                                    ),
-                                  );
-                                }
-                              },
-                        style: FilledButton.styleFrom(
-                          elevation: 0,
-                          backgroundColor: AppColors.brand,
-                          shape: RoundedRectangleBorder(
-                            borderRadius: BorderRadius.circular(12),
-                          ),
-                        ),
-                        child: Text(
-                          'Submit review',
-                          style: GoogleFonts.outfit(
-                            fontSize: 13.5,
-                            fontWeight: FontWeight.w500,
-                          ),
-                        ),
-                      ),
-                    ),
-
-                    SizedBox(
-                      width: double.infinity,
-                      height: 41,
-                      child: TextButton(
-                        onPressed: () {
-                          Navigator.pop(dialogContext);
-                        },
-                        child: Text(
-                          'Skip for now',
-                          style: GoogleFonts.outfit(
-                            fontSize: 12.5,
-                            fontWeight: FontWeight.w500,
-                            color: AppColors.textSecondary,
-                          ),
-                        ),
-                      ),
-                    ),
-                  ],
-                ),
-              ),
-            );
-          },
-        );
-      },
-    );
-
-    reviewController.dispose();
-  }
+  Future<void> _showDoctorRating() => V2ConsultationRating.show(
+    context,
+    allowSkip: true,
+    onSubmit: (rating, review) => _repository.submitConsultationRating(
+      bookingId: widget.bookingId,
+      rating: rating,
+      review: review,
+    ),
+  );
 
   // ===========================================================================
   // HELPERS
@@ -2546,16 +2370,16 @@ class _ChatRoomScreenState extends State<ChatRoomScreen>
                     _ActiveConsultationBar(
                       ending: _endingSession,
                       onEnd: _endSession,
-                      label: 'End consultation',
-                      endingLabel: 'Ending consultation…',
+                      label: strings['endConsultation'],
+                      endingLabel: strings['endingConsultation'],
                     ),
 
                   if (_isDoctor && _session?.isFollowUpOpen == true)
                     _ActiveConsultationBar(
                       ending: _endingSession,
                       onEnd: _endFollowUp,
-                      label: 'End follow-up',
-                      endingLabel: 'Ending follow-up…',
+                      label: strings['endFollowUp'],
+                      endingLabel: strings['endingFollowUp'],
                     ),
 
                   // ---------------------------------------------------------
@@ -2694,10 +2518,7 @@ class _ChatRoomScreenState extends State<ChatRoomScreen>
                       total: _messageCounterTotal!,
                     ),
                   if (_session?.isRefunded == true)
-                    const _ClosedNotice(
-                      message:
-                          'This consultation was refunded. Chat history is view-only.',
-                    )
+                    _ClosedNotice(message: strings['chatRefundReadOnly'])
                   else if (_session?.bookingStatus == 'pending')
                     _ClosedNotice(message: strings['waiting'])
                   else if (canCompose &&
@@ -2734,18 +2555,24 @@ class _ChatRoomScreenState extends State<ChatRoomScreen>
                     )
                   else if (_upcomingFollowUpLimitReached)
                     _ClosedNotice(
-                      message:
-                          'Waiting-period message limit reached. Follow-up chat fully opens on ${DateFormat('d MMMM yyyy').format(_session!.followUpDate!)}.',
+                      message: strings['chatFollowUpLimit'].replaceFirst(
+                        '{date}',
+                        MaterialLocalizations.of(
+                          context,
+                        ).formatFullDate(_session!.followUpDate!.toLocal()),
+                      ),
                     )
                   else if (_postConsultationLimitReached)
-                    const _ClosedNotice(
-                      message:
-                          'Post-consultation message limit reached. You can still view this chat from history.',
-                    )
+                    _ClosedNotice(message: strings['chatAftercareLimit'])
                   else
                     _ClosedNotice(
                       message: _session?.isFollowUpUpcoming == true
-                          ? 'You can send up to 5 messages before the follow-up date. Video call unlocks on ${DateFormat('d MMMM yyyy').format(_session!.followUpDate!)}.'
+                          ? strings['chatFollowUpWaiting'].replaceFirst(
+                              '{date}',
+                              MaterialLocalizations.of(context).formatFullDate(
+                                _session!.followUpDate!.toLocal(),
+                              ),
+                            )
                           : null,
                     ),
                 ],
@@ -4893,216 +4720,119 @@ class _EmptyChat extends StatelessWidget {
   final String peerName;
   final bool connected;
 
-  String get _doctorNameWithoutTitle => peerName
-      .trim()
-      .replaceFirst(RegExp(r'^dr\.?\s+', caseSensitive: false), '')
-      .trim();
-
   @override
   Widget build(BuildContext context) {
+    final strings = V2Strings.of(context);
     if (connected) {
-      return Column(
-        children: [
-          _DateDivider(date: DateTime.now()),
-          Expanded(
-            child: LayoutBuilder(
-              builder: (context, constraints) {
-                final compact = constraints.maxHeight < 280;
-                final verticalPadding = compact ? 8.0 : 0.0;
-                final minimumHeight =
-                    constraints.maxHeight > verticalPadding * 2
-                    ? constraints.maxHeight - verticalPadding * 2
-                    : 0.0;
-                final outerSize = compact ? 88.0 : 116.0;
-                final innerSize = compact ? 62.0 : 80.0;
-
-                return SingleChildScrollView(
-                  primary: false,
-                  keyboardDismissBehavior:
-                      ScrollViewKeyboardDismissBehavior.onDrag,
-                  padding: EdgeInsets.symmetric(
-                    horizontal: 32,
-                    vertical: verticalPadding,
-                  ),
-                  child: ConstrainedBox(
-                    constraints: BoxConstraints(minHeight: minimumHeight),
-                    child: Center(
-                      child: Padding(
-                        padding: EdgeInsets.only(bottom: compact ? 0 : 28),
-                        child: Semantics(
-                          label: 'Connected with Dr $_doctorNameWithoutTitle',
-                          child: Column(
-                            mainAxisSize: MainAxisSize.min,
-                            children: [
-                              Container(
-                                width: outerSize,
-                                height: outerSize,
-                                decoration: BoxDecoration(
-                                  color: AppColors.brand.withValues(
-                                    alpha: 0.07,
-                                  ),
-                                  shape: BoxShape.circle,
-                                ),
-                                alignment: Alignment.center,
-                                child: Stack(
-                                  clipBehavior: Clip.none,
-                                  children: [
-                                    Container(
-                                      width: innerSize,
-                                      height: innerSize,
-                                      decoration: BoxDecoration(
-                                        color: AppColors.brand,
-                                        shape: BoxShape.circle,
-                                        boxShadow: [
-                                          BoxShadow(
-                                            color: AppColors.brand.withValues(
-                                              alpha: 0.18,
-                                            ),
-                                            blurRadius: compact ? 12 : 16,
-                                            offset: Offset(0, compact ? 4 : 6),
-                                          ),
-                                        ],
-                                      ),
-                                      alignment: Alignment.center,
-                                      child: Icon(
-                                        Icons.chat_bubble_rounded,
-                                        size: compact ? 25 : 31,
-                                        color: Colors.white,
-                                      ),
-                                    ),
-                                    Positioned(
-                                      right: -2,
-                                      bottom: -2,
-                                      child: Container(
-                                        width: compact ? 22 : 25,
-                                        height: compact ? 22 : 25,
-                                        padding: const EdgeInsets.all(3),
-                                        decoration: const BoxDecoration(
-                                          color: Colors.white,
-                                          shape: BoxShape.circle,
-                                        ),
-                                        child: Container(
-                                          decoration: const BoxDecoration(
-                                            color: Color(0xFF18A957),
-                                            shape: BoxShape.circle,
-                                          ),
-                                          alignment: Alignment.center,
-                                          child: Icon(
-                                            Icons.check_rounded,
-                                            size: compact ? 11 : 13,
-                                            color: Colors.white,
-                                          ),
-                                        ),
-                                      ),
-                                    ),
-                                  ],
-                                ),
-                              ),
-                              SizedBox(height: compact ? 14 : 22),
-                              Text(
-                                "You're connected",
-                                textAlign: TextAlign.center,
-                                maxLines: 2,
-                                overflow: TextOverflow.ellipsis,
-                                style: GoogleFonts.outfit(
-                                  fontSize: compact ? 16 : 18,
-                                  height: 1.2,
-                                  fontWeight: FontWeight.w500,
-                                  color: AppColors.textPrimary,
-                                ),
-                              ),
-                              SizedBox(height: compact ? 5 : 8),
-                              Text(
-                                'Message Dr $_doctorNameWithoutTitle while you wait',
-                                textAlign: TextAlign.center,
-                                maxLines: 2,
-                                overflow: TextOverflow.ellipsis,
-                                style: GoogleFonts.outfit(
-                                  fontSize: compact ? 11.5 : 12.5,
-                                  height: 1.35,
-                                  fontWeight: FontWeight.w400,
-                                  color: AppColors.textSecondary,
-                                ),
-                              ),
-                            ],
+      return LayoutBuilder(
+        builder: (context, bounds) => SingleChildScrollView(
+          keyboardDismissBehavior: ScrollViewKeyboardDismissBehavior.onDrag,
+          padding: const EdgeInsets.fromLTRB(24, 18, 24, 18),
+          child: Column(
+            children: [
+              V2DateMarker(strings['today']),
+              SizedBox(height: (bounds.maxHeight * .29).clamp(18.0, 173.0)),
+              SizedBox.square(
+                dimension: 106,
+                child: Stack(
+                  alignment: Alignment.center,
+                  children: [
+                    const DecoratedBox(
+                      decoration: BoxDecoration(
+                        color: Color(0xffcadced),
+                        shape: BoxShape.circle,
+                      ),
+                      child: SizedBox.square(dimension: 106),
+                    ),
+                    const DecoratedBox(
+                      decoration: BoxDecoration(
+                        color: V2Colors.brand,
+                        shape: BoxShape.circle,
+                      ),
+                      child: SizedBox.square(
+                        dimension: 72,
+                        child: Center(
+                          child: V2Artwork('connected_chat', width: 31),
+                        ),
+                      ),
+                    ),
+                    PositionedDirectional(
+                      end: 0,
+                      bottom: 1,
+                      child: DecoratedBox(
+                        decoration: const BoxDecoration(
+                          color: V2Colors.surface,
+                          shape: BoxShape.circle,
+                        ),
+                        child: const SizedBox.square(
+                          dimension: 31,
+                          child: Center(
+                            child: V2Artwork('connected_check', width: 26),
                           ),
                         ),
                       ),
                     ),
-                  ),
-                );
-              },
-            ),
+                  ],
+                ),
+              ),
+              const SizedBox(height: 20),
+              Text(
+                strings['chatConnected'],
+                textAlign: TextAlign.center,
+                style: v2Type(
+                  22,
+                  28,
+                  weight: FontWeight.w500,
+                  tracking: -4,
+                  percent: true,
+                ),
+              ),
+            ],
           ),
-        ],
+        ),
       );
     }
 
     return Center(
-      child: Padding(
-        padding: const EdgeInsets.symmetric(horizontal: 42),
+      child: SingleChildScrollView(
+        padding: const EdgeInsets.all(24),
         child: Column(
           mainAxisSize: MainAxisSize.min,
+          spacing: 8,
           children: [
-            Container(
-              width: 66,
-              height: 66,
+            const DecoratedBox(
               decoration: BoxDecoration(
-                color: Colors.white.withValues(alpha: 0.9),
+                color: V2Colors.surface,
                 shape: BoxShape.circle,
               ),
-              child: AppIcon(
-                Icons.chat_bubble_outline_rounded,
-                size: 26,
-                color: AppColors.brand,
-              ),
-            ),
-
-            const SizedBox(height: 17),
-
-            Text(
-              'Start the conversation',
-              textAlign: TextAlign.center,
-              style: GoogleFonts.outfit(
-                fontSize: 16,
-                fontWeight: FontWeight.w500,
-                color: AppColors.textPrimary,
-              ),
-            ),
-
-            const SizedBox(height: 7),
-
-            Text(
-              'Share symptoms, reports or questions with $peerName here.',
-              textAlign: TextAlign.center,
-              style: GoogleFonts.outfit(
-                fontSize: 12.3,
-                height: 1.5,
-                color: AppColors.textSecondary,
-              ),
-            ),
-
-            const SizedBox(height: 13),
-
-            Row(
-              mainAxisSize: MainAxisSize.min,
-              children: [
-                AppIcon(
-                  Icons.lock_outline_rounded,
-                  size: 13,
-                  color: AppColors.textSecondary,
-                ),
-
-                const SizedBox(width: 5),
-
-                Text(
-                  'Private consultation chat',
-                  style: GoogleFonts.outfit(
-                    fontSize: 10.3,
-                    color: AppColors.textSecondary,
+              child: SizedBox.square(
+                dimension: 64,
+                child: Center(
+                  child: V2Artwork(
+                    'portrait_chat',
+                    width: 25,
+                    tint: V2Colors.brand,
                   ),
                 ),
-              ],
+              ),
+            ),
+            Text(
+              strings['startConversation'],
+              textAlign: TextAlign.center,
+              style: v2Type(18, 24, weight: FontWeight.w500),
+            ),
+            Text(
+              strings['startConversationDetail'].replaceFirst(
+                '{name}',
+                peerName,
+              ),
+              textAlign: TextAlign.center,
+              style: v2Type(14, 20, color: V2Colors.detail),
+            ),
+            Text(
+              strings['privateConsultationChat'],
+              textAlign: TextAlign.center,
+              style: v2Type(12, 16, color: V2Colors.detail),
             ),
           ],
         ),
@@ -5514,7 +5244,6 @@ class _ActiveConsultationBar extends StatelessWidget {
       color: Colors.white,
       padding: const EdgeInsets.fromLTRB(12, 8, 12, 8),
       child: SizedBox(
-        height: 46,
         width: double.infinity,
         child: TextButton.icon(
           onPressed: ending ? null : onEnd,
@@ -5540,10 +5269,7 @@ class _ActiveConsultationBar extends StatelessWidget {
               : const AppIcon(Icons.stop_circle_outlined, size: 20),
           label: Text(
             ending ? endingLabel : label,
-            style: GoogleFonts.outfit(
-              fontSize: 13,
-              fontWeight: FontWeight.w500,
-            ),
+            style: v2Type(13, 18, weight: FontWeight.w500),
           ),
         ),
       ),
@@ -5603,11 +5329,11 @@ class _MessageLimitNotice extends StatelessWidget {
 
                 Expanded(
                   child: Text(
-                    _messageText,
-                    style: GoogleFonts.outfit(
-                      fontSize: 11.5,
-                      height: 1.4,
-                      fontWeight: pending ? FontWeight.w500 : FontWeight.w400,
+                    _messageText(V2Strings.of(context)),
+                    style: v2Type(
+                      11.5,
+                      16,
+                      weight: pending ? FontWeight.w500 : FontWeight.w400,
                       color: pending
                           ? AppColors.textPrimary
                           : AppColors.textSecondary,
@@ -5623,7 +5349,7 @@ class _MessageLimitNotice extends StatelessWidget {
 
               SizedBox(
                 width: double.infinity,
-                height: 42,
+
                 child: FilledButton(
                   onPressed: busy ? null : onStart,
                   style: FilledButton.styleFrom(
@@ -5646,10 +5372,11 @@ class _MessageLimitNotice extends StatelessWidget {
                           ),
                         )
                       : Text(
-                          'Request consultation start',
-                          style: GoogleFonts.outfit(
-                            fontSize: 12.5,
-                            fontWeight: FontWeight.w500,
+                          V2Strings.of(context)['chatStartRequest'],
+                          style: v2Type(
+                            12.5,
+                            17,
+                            weight: FontWeight.w500,
                             color: AppColors.textPrimary,
                           ),
                         ),
@@ -5662,20 +5389,20 @@ class _MessageLimitNotice extends StatelessWidget {
     );
   }
 
-  String get _messageText {
+  String _messageText(V2Strings strings) {
     if (isDoctor) {
       if (pending) {
-        return 'Start request sent. Waiting for the patient to confirm.';
+        return strings['chatDoctorWaiting'];
       }
 
-      return 'Message limit reached. Start the consultation to continue.';
+      return strings['chatDoctorLimit'];
     }
 
     if (pending) {
-      return 'The doctor is ready to start your consultation.';
+      return strings['chatPatientReady'];
     }
 
-    return 'Message limit reached. The doctor needs to start the consultation to continue.';
+    return strings['chatPatientLimit'];
   }
 }
 
@@ -5691,12 +5418,12 @@ class _LimitedMessageCounter extends StatelessWidget {
 
     return Container(
       width: double.infinity,
-      height: 52,
+
       color: Colors.transparent,
       padding: const EdgeInsets.fromLTRB(14, 0, 20, 6),
       // padding: const EdgeInsets.fromLTRB(left, top, right, bottom)
       child: Align(
-        alignment: Alignment.centerRight,
+        alignment: AlignmentDirectional.centerEnd,
         child: DecoratedBox(
           decoration: BoxDecoration(
             color: Colors.white,
@@ -5713,11 +5440,14 @@ class _LimitedMessageCounter extends StatelessWidget {
           child: Padding(
             padding: const EdgeInsets.symmetric(horizontal: 15, vertical: 12),
             child: Text(
-              '$safeUsed/$total messages used',
-              style: GoogleFonts.outfit(
-                fontSize: 12,
-                height: 1.05,
-                fontWeight: FontWeight.w500,
+              V2Strings.of(context)['chatMessagesUsed'].replaceFirst(
+                '{count}',
+                '\u2066$safeUsed/$total\u2069',
+              ),
+              style: v2Type(
+                12,
+                16,
+                weight: FontWeight.w500,
                 color: AppColors.textSecondary,
               ),
             ),
@@ -5757,13 +5487,9 @@ class _ClosedNotice extends StatelessWidget {
 
             Flexible(
               child: Text(
-                message ??
-                    'This consultation has ended. Messages are now read-only.',
+                message ?? V2Strings.of(context)['chatReadOnly'],
                 textAlign: TextAlign.center,
-                style: GoogleFonts.outfit(
-                  fontSize: 11.5,
-                  color: AppColors.textSecondary,
-                ),
+                style: v2Type(11.5, 16, color: AppColors.textSecondary),
               ),
             ),
           ],

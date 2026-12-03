@@ -32,7 +32,7 @@ class AccountScreen extends StatelessWidget {
     }
     if (context.mounted) {
       messenger.showSnackBar(
-        const SnackBar(content: Text('Unable to open this page.')),
+        SnackBar(content: Text(V2Strings.of(context)['legalPageOpenError'])),
       );
     }
   }

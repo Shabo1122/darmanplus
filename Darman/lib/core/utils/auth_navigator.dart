@@ -24,8 +24,13 @@ class AuthNavigator {
   static Future<void> goToCorrectScreen(
     BuildContext context, {
     UserRole? preferredRole,
+    bool useV2RoleChoice = true,
   }) async {
-    final target = await resolveTarget(context, preferredRole: preferredRole);
+    final target = await resolveTarget(
+      context,
+      preferredRole: preferredRole,
+      useV2RoleChoice: useV2RoleChoice,
+    );
     if (target == null || !context.mounted) return;
     Navigator.pushAndRemoveUntil(
       context,
@@ -37,6 +42,7 @@ class AuthNavigator {
   static Future<Widget?> resolveTarget(
     BuildContext context, {
     UserRole? preferredRole,
+    bool useV2RoleChoice = true,
   }) async {
     UserModel? user;
     final prioritizingAcceptedCall =
@@ -80,7 +86,10 @@ class AuthNavigator {
     final Widget target;
 
     if (user == null) {
-      target = ChooseRoleScreen(preselectedRole: preferredRole);
+      target = ChooseRoleScreen(
+        preselectedRole: preferredRole,
+        useV2: useV2RoleChoice,
+      );
     } else if (user.isPatient && !_isPatientProfileComplete(user)) {
       target = const PatientProfileSetupScreen();
     } else if (user.isPatient) {

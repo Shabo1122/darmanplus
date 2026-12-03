@@ -5,7 +5,10 @@ import 'package:darmaan/core/services/offline_cache_service.dart';
 import 'package:supabase_flutter/supabase_flutter.dart';
 
 class DoctorProfileRepository {
-  final SupabaseClient _supabase = Supabase.instance.client;
+  DoctorProfileRepository({SupabaseClient? client})
+    : _supabase = client ?? Supabase.instance.client;
+
+  final SupabaseClient _supabase;
 
   String _safeFileExtension(File file, {required String fallback}) {
     final fileName = file.path.split(RegExp(r'[/\\]')).last;
@@ -19,8 +22,8 @@ class DoctorProfileRepository {
 
   Future<UserModel> getDoctorProfile() async {
     final authUser = _supabase.auth.currentUser;
-    final doctorId = authUser?.id ??
-        (await OfflineCacheService.instance.readLastUserId());
+    final doctorId =
+        authUser?.id ?? (await OfflineCacheService.instance.readLastUserId());
 
     if (doctorId == null) {
       throw Exception('No authenticated user found');
@@ -58,9 +61,11 @@ class DoctorProfileRepository {
     final fileName = '${DateTime.now().microsecondsSinceEpoch}.$extension';
     final storagePath = '$uid/$fileName';
 
-    await _supabase.storage.from(bucket).upload(
+    await _supabase.storage
+        .from(bucket)
+        .upload(
           storagePath,
-        file,
+          file,
           fileOptions: FileOptions(
             upsert: true,
             contentType: contentType,
@@ -172,9 +177,9 @@ class DoctorProfileRepository {
 
       if (previousIntroPath != null) {
         try {
-          await _supabase.storage
-              .from('doctor-intro-videos')
-              .remove([previousIntroPath]);
+          await _supabase.storage.from('doctor-intro-videos').remove([
+            previousIntroPath,
+          ]);
         } catch (_) {
           // The new introduction is already saved; cleanup can be retried later.
         }
@@ -192,7 +197,8 @@ class DoctorProfileRepository {
           profile[key]?.toString().trim().isNotEmpty == true;
       final fee = (profile['consultation_fee'] as num?)?.toDouble() ?? 0;
       final years = (profile['experience_years'] as num?)?.toInt() ?? 0;
-      final completed = hasText('profile_image') &&
+      final completed =
+          hasText('profile_image') &&
           hasText('specialization') &&
           hasText('title') &&
           years > 0 &&

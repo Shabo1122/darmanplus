@@ -1,6 +1,8 @@
 import 'package:darmaan/core/models/user_model.dart';
 import 'package:darmaan/core/helpers/push_notification_service.dart';
 import 'package:darmaan/core/theme/app_colors.dart';
+import 'package:darmaan/design_v2/foundation.dart';
+import 'package:darmaan/design_v2/localization.dart';
 import 'package:darmaan/presentation/auth/repository/register/user_repository.dart';
 import 'package:darmaan/presentation/auth/screens/register/patient_profile_setup_screen.dart';
 import 'package:flutter/material.dart';
@@ -12,8 +14,9 @@ import 'package:darmaan/widgets/auth_customer_care_button.dart';
 import 'doctor_document_screen.dart';
 
 class ChooseRoleScreen extends StatefulWidget {
-  const ChooseRoleScreen({super.key, this.preselectedRole});
+  const ChooseRoleScreen({super.key, this.preselectedRole, this.useV2 = true});
   final UserRole? preselectedRole;
+  final bool useV2;
 
   @override
   State<ChooseRoleScreen> createState() => _ChooseRoleScreenState();
@@ -26,7 +29,7 @@ class _ChooseRoleScreenState extends State<ChooseRoleScreen> {
 
   bool isLoading = false;
 
-  Future<void> _continue() async {
+  Future<void> _continue({String? localizedError}) async {
     if (selectedRole == null || isLoading) {
       return;
     }
@@ -36,9 +39,7 @@ class _ChooseRoleScreenState extends State<ChooseRoleScreen> {
     });
 
     try {
-      await _userRepository.createUser(
-        role: selectedRole!,
-      );
+      await _userRepository.createUser(role: selectedRole!);
 
       try {
         await PushNotificationService.instance.activateForSignedInUser();
@@ -52,18 +53,14 @@ class _ChooseRoleScreenState extends State<ChooseRoleScreen> {
         // A new patient completes their identity before entering the app.
         Navigator.pushAndRemoveUntil(
           context,
-          MaterialPageRoute(
-            builder: (_) => const PatientProfileSetupScreen(),
-          ),
+          MaterialPageRoute(builder: (_) => const PatientProfileSetupScreen()),
           (route) => false,
         );
       } else {
         // Doctor goes to document upload
         Navigator.push(
           context,
-          MaterialPageRoute(
-            builder: (_) => const DoctorDocumentScreen(),
-          ),
+          MaterialPageRoute(builder: (_) => const DoctorDocumentScreen()),
         );
       }
     } catch (e) {
@@ -82,8 +79,10 @@ class _ChooseRoleScreenState extends State<ChooseRoleScreen> {
             borderRadius: BorderRadius.circular(12.r),
           ),
           content: Text(
-            AppErrorMessage.from(e),
-            style: GoogleFonts.outfit(),
+            localizedError ?? AppErrorMessage.from(e),
+            style: localizedError == null
+                ? GoogleFonts.outfit()
+                : v2Type(14, 19),
           ),
         ),
       );
@@ -92,6 +91,11 @@ class _ChooseRoleScreenState extends State<ChooseRoleScreen> {
 
   @override
   Widget build(BuildContext context) {
+    if (widget.useV2) {
+      return V2Localized(
+        child: V2Surface(child: Builder(builder: _buildV2)),
+      );
+    }
     return Scaffold(
       backgroundColor: Colors.white,
       floatingActionButton: const AuthCustomerCareButton(),
@@ -126,10 +130,7 @@ class _ChooseRoleScreenState extends State<ChooseRoleScreen> {
                     _RoleCard(
                       title: 'I am a Patient',
                       icon: Icons.person_rounded,
-                      badgeColors: const [
-                        Color(0xFF34D399),
-                        Color(0xFF10B981),
-                      ],
+                      badgeColors: const [Color(0xFF34D399), Color(0xFF10B981)],
                       isSelected: selectedRole == UserRole.patient,
                       onTap: isLoading
                           ? () {}
@@ -145,10 +146,7 @@ class _ChooseRoleScreenState extends State<ChooseRoleScreen> {
                     _RoleCard(
                       title: 'I am a Doctor',
                       icon: Icons.local_hospital_rounded,
-                      badgeColors: const [
-                        AppColors.brand,
-                        AppColors.brandDark,
-                      ],
+                      badgeColors: const [AppColors.brand, AppColors.brandDark],
                       isSelected: selectedRole == UserRole.doctor,
                       onTap: isLoading
                           ? () {}
@@ -184,10 +182,9 @@ class _ChooseRoleScreenState extends State<ChooseRoleScreen> {
                   width: double.infinity,
                   height: 56.h,
                   child: ElevatedButton(
-                    onPressed:
-                        selectedRole == null || isLoading
-                            ? null
-                            : _continue,
+                    onPressed: selectedRole == null || isLoading
+                        ? null
+                        : _continue,
                     style: ElevatedButton.styleFrom(
                       backgroundColor: AppColors.brand,
                       disabledBackgroundColor: const Color(0xFFEEF1F5),
@@ -233,6 +230,86 @@ class _ChooseRoleScreenState extends State<ChooseRoleScreen> {
       ),
     );
   }
+
+  Widget _buildV2(BuildContext context) {
+    final strings = V2Strings.of(context);
+
+    Widget option(UserRole role, String label, String asset) {
+      final selected = selectedRole == role;
+      return V2Tap(
+        label: label,
+        selected: selected,
+        radius: V2Metrics.fieldRadius,
+        onTap: isLoading ? null : () => setState(() => selectedRole = role),
+        child: Container(
+          constraints: const BoxConstraints(minHeight: 56),
+          padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 12),
+          decoration: BoxDecoration(
+            color: selected ? V2Colors.selectedLanguage : V2Colors.field,
+            borderRadius: BorderRadius.circular(V2Metrics.fieldRadius),
+          ),
+          child: Row(
+            spacing: 12,
+            children: [
+              V2Artwork(asset, width: 24, tint: V2Colors.brand),
+              Expanded(
+                child: Text(
+                  label,
+                  style: v2Type(16, 22, weight: FontWeight.w500),
+                ),
+              ),
+              Icon(
+                selected
+                    ? Icons.radio_button_checked
+                    : Icons.radio_button_unchecked,
+                color: selected ? V2Colors.brand : V2Colors.muted,
+                size: 22,
+              ),
+            ],
+          ),
+        ),
+      );
+    }
+
+    return Scaffold(
+      floatingActionButton: const AuthCustomerCareButton(),
+      floatingActionButtonLocation: FloatingActionButtonLocation.endTop,
+      body: SafeArea(
+        minimum: const EdgeInsets.all(V2Metrics.edge),
+        child: Column(
+          children: [
+            Expanded(
+              child: ListView(
+                padding: const EdgeInsets.only(top: 48),
+                children: [
+                  Text(
+                    strings['chooseRole'],
+                    style: v2Type(24, 30, weight: FontWeight.w600),
+                  ),
+                  const SizedBox(height: 24),
+                  option(UserRole.patient, strings['choosePatient'], 'profile'),
+                  const SizedBox(height: 12),
+                  option(UserRole.doctor, strings['chooseDoctor'], 'doctors'),
+                ],
+              ),
+            ),
+            if (isLoading)
+              const Padding(
+                padding: EdgeInsets.all(12),
+                child: CircularProgressIndicator(),
+              )
+            else
+              V2PrimaryButton(
+                label: strings['continue'],
+                onPressed: selectedRole == null
+                    ? null
+                    : () => _continue(localizedError: strings['roleSaveError']),
+              ),
+          ],
+        ),
+      ),
+    );
+  }
 }
 
 class _RoleCard extends StatelessWidget {
@@ -260,7 +337,7 @@ class _RoleCard extends StatelessWidget {
         decoration: BoxDecoration(
           color: Colors.white,
           borderRadius: BorderRadius.circular(22.r),
-         
+
           boxShadow: [
             BoxShadow(
               color: Colors.black.withValues(alpha: 0.035),
@@ -289,11 +366,7 @@ class _RoleCard extends StatelessWidget {
                   ),
                 ],
               ),
-              child: Icon(
-                icon,
-                size: 22.sp,
-                color: Colors.white,
-              ),
+              child: Icon(icon, size: 22.sp, color: Colors.white),
             ),
 
             SizedBox(width: 16.w),
@@ -324,11 +397,7 @@ class _RoleCard extends StatelessWidget {
                 ),
               ),
               child: isSelected
-                  ? Icon(
-                      Icons.check_rounded,
-                      size: 14.sp,
-                      color: Colors.white,
-                    )
+                  ? Icon(Icons.check_rounded, size: 14.sp, color: Colors.white)
                   : null,
             ),
           ],

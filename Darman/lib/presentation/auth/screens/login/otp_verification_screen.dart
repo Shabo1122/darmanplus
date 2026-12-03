@@ -211,6 +211,7 @@ class _OtpVerificationScreenState extends State<OtpVerificationScreen> {
       await AuthNavigator.goToCorrectScreen(
         context,
         preferredRole: widget.preferredRole,
+        useV2RoleChoice: widget.useV2,
       );
     } catch (error) {
       if (!mounted) return;
@@ -230,6 +231,17 @@ class _OtpVerificationScreenState extends State<OtpVerificationScreen> {
 
   String _messageForError(Object error) {
     final code = error.toString().replaceFirst('Exception: ', '');
+    if (widget.useV2) {
+      return V2Strings.of(context)[switch (code) {
+        'otp_invalid' => 'otpInvalidError',
+        'otp_expired' => 'otpExpiredError',
+        'max_attempts_reached' => 'authRateLimitError',
+        'invalid_session' => 'otpSessionError',
+        'resend_too_soon' => 'authResendWaitError',
+        _ => 'otpVerificationError',
+      }];
+    }
+
     switch (code) {
       case 'otp_invalid':
         return 'The code is incorrect. Please try again.';

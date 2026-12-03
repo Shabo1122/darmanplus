@@ -197,6 +197,8 @@ class V2PrimaryButton extends StatelessWidget {
     this.fill = V2Colors.brand,
     this.foreground = V2Colors.surface,
     this.tracking = -3,
+    this.leading,
+    this.labelStyle,
   });
 
   final String label;
@@ -204,37 +206,58 @@ class V2PrimaryButton extends StatelessWidget {
   final Color fill;
   final Color foreground;
   final double tracking;
+  final Widget? leading;
+  final TextStyle? labelStyle;
 
   @override
-  Widget build(BuildContext context) => V2Tap(
-    label: label,
-    onTap: onPressed,
-    radius: 25,
-    child: Container(
-      alignment: Alignment.center,
-      constraints: const BoxConstraints(
-        minHeight: 50,
-        minWidth: double.infinity,
-      ),
-      padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 10),
-      decoration: BoxDecoration(
-        color: onPressed == null ? V2Colors.neutral : fill,
-        borderRadius: BorderRadius.circular(25),
-      ),
-      child: Text(
-        label,
-        textAlign: TextAlign.center,
-        style: v2Type(
-          19,
-          25,
-          weight: FontWeight.w700,
-          tracking: tracking,
-          percent: true,
-          color: onPressed == null ? V2Colors.detail : foreground,
+  Widget build(BuildContext context) {
+    final caption = Text(
+      label,
+      textAlign: TextAlign.center,
+      style:
+          (labelStyle ??
+                  v2Type(
+                    19,
+                    25,
+                    weight: FontWeight.w700,
+                    tracking: tracking,
+                    percent: true,
+                  ))
+              .copyWith(
+                color: onPressed == null ? V2Colors.detail : foreground,
+              ),
+    );
+    return V2Tap(
+      label: label,
+      onTap: onPressed,
+      radius: 25,
+      child: Container(
+        constraints: const BoxConstraints(
+          minHeight: 50,
+          minWidth: double.infinity,
+        ),
+        padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 10),
+        decoration: BoxDecoration(
+          color: onPressed == null ? V2Colors.neutral : fill,
+          borderRadius: BorderRadius.circular(25),
+        ),
+        child: Align(
+          heightFactor: 1,
+          child: leading == null
+              ? caption
+              : Row(
+                  mainAxisAlignment: MainAxisAlignment.center,
+                  mainAxisSize: MainAxisSize.min,
+                  spacing: 7,
+                  children: [
+                    leading!,
+                    Flexible(child: caption),
+                  ],
+                ),
         ),
       ),
-    ),
-  );
+    );
+  }
 }
 
 class V2Avatar extends StatelessWidget {

@@ -1,3 +1,5 @@
+import 'package:darmaan/design_v2/auth.dart';
+import 'package:darmaan/design_v2/foundation.dart';
 import 'dart:async';
 import 'dart:io';
 import 'package:darmaan/core/constants/specializations.dart';
@@ -57,91 +59,84 @@ class _EditDoctorProfileScreenState extends State<EditDoctorProfileScreen> {
   double _compressionProgress = 0;
   Subscription? _compressionSubscription;
 
-  static const Color _bg = Color(0xFFFAFBFD);
+  @override
+  void initState() {
+    super.initState();
 
- @override
-void initState() {
-  super.initState();
+    _compressionSubscription = VideoCompress.compressProgress$.subscribe((
+      progress,
+    ) {
+      if (!mounted || !_isCompressingVideo) return;
+      setState(() => _compressionProgress = progress.clamp(0, 100).toDouble());
+    });
 
-  _compressionSubscription =
-      VideoCompress.compressProgress$.subscribe((progress) {
-    if (!mounted || !_isCompressingVideo) return;
-    setState(() => _compressionProgress = progress.clamp(0, 100).toDouble());
-  });
+    _nameController = TextEditingController(text: widget.currentUser.name);
 
-  _nameController = TextEditingController(
-    text: widget.currentUser.name,
-  );
+    _feeController = TextEditingController(text: _initialFeeText());
 
-  _feeController = TextEditingController(
-    text: _initialFeeText(),
-  );
-
-  _experienceController = TextEditingController(
-    text: widget.currentUser.experienceYears?.toString() ?? '',
-  );
-
-  _qualificationOptions = [
-    'MBBS',
-    'BDS',
-    'DPT',
-    'Pharm-D',
-    'MD',
-    'MS',
-    'FCPS',
-    'MCPS',
-    'MRCP',
-    'MRCS',
-    'FRCS',
-    'MPhil',
-    'PhD',
-    'MPH',
-    'MSc',
-    'MDEH'
-  ];
-  final currentTitle = widget.currentUser.title?.trim();
-  if (currentTitle != null && currentTitle.isNotEmpty) {
-    _selectedQualifications.addAll(
-      currentTitle
-          .split(',')
-          .map((item) => item.trim())
-          .where((item) => item.isNotEmpty)
-          .take(2),
+    _experienceController = TextEditingController(
+      text: widget.currentUser.experienceYears?.toString() ?? '',
     );
-    for (final qualification in _selectedQualifications) {
-      if (!_qualificationOptions.contains(qualification)) {
-        _qualificationOptions.add(qualification);
+
+    _qualificationOptions = [
+      'MBBS',
+      'BDS',
+      'DPT',
+      'Pharm-D',
+      'MD',
+      'MS',
+      'FCPS',
+      'MCPS',
+      'MRCP',
+      'MRCS',
+      'FRCS',
+      'MPhil',
+      'PhD',
+      'MPH',
+      'MSc',
+      'MDEH',
+    ];
+    final currentTitle = widget.currentUser.title?.trim();
+    if (currentTitle != null && currentTitle.isNotEmpty) {
+      _selectedQualifications.addAll(
+        currentTitle
+            .split(',')
+            .map((item) => item.trim())
+            .where((item) => item.isNotEmpty)
+            .take(2),
+      );
+      for (final qualification in _selectedQualifications) {
+        if (!_qualificationOptions.contains(qualification)) {
+          _qualificationOptions.add(qualification);
+        }
+      }
+    }
+
+    _gender = widget.currentUser.gender;
+
+    _specializationOptions = List<DoctorSpecialization>.from(
+      kDoctorSpecializations,
+    );
+
+    final currentSpecialization = widget.currentUser.specialization?.trim();
+
+    if (currentSpecialization != null && currentSpecialization.isNotEmpty) {
+      _specialization = currentSpecialization;
+
+      final specializationExists = _specializationOptions.any(
+        (item) => item.name == currentSpecialization,
+      );
+
+      if (!specializationExists) {
+        _specializationOptions.add(
+          DoctorSpecialization(
+            name: currentSpecialization,
+            icon: Icons.medical_services_rounded,
+          ),
+        );
       }
     }
   }
-
-  _gender = widget.currentUser.gender;
-
-  _specializationOptions = List<DoctorSpecialization>.from(
-    kDoctorSpecializations,
-  );
-
-  final currentSpecialization = widget.currentUser.specialization?.trim();
-
-  if (currentSpecialization != null &&
-      currentSpecialization.isNotEmpty) {
-    _specialization = currentSpecialization;
-
-    final specializationExists = _specializationOptions.any(
-      (item) => item.name == currentSpecialization,
-    );
-
-    if (!specializationExists) {
-      _specializationOptions.add(
-        DoctorSpecialization(
-          name: currentSpecialization,
-          icon: Icons.medical_services_rounded,
-        ),
-      );
-    }
-  }
-}
-
 
   String _initialFeeText() {
     final fee = widget.currentUser.consultationFee;
@@ -260,9 +255,7 @@ void initState() {
         if (uploadVideo.path != source.path && await uploadVideo.exists()) {
           await uploadVideo.delete();
         }
-        throw Exception(
-          'Please choose a video smaller than 150 MB.',
-        );
+        throw Exception('Please choose a video smaller than 150 MB.');
       }
       if (!mounted) return;
       setState(() {
@@ -273,9 +266,7 @@ void initState() {
       });
     } catch (error) {
       if (mounted) {
-        _showSnack(
-          AppErrorMessage.from(error),
-        );
+        _showSnack(AppErrorMessage.from(error));
       }
     } finally {
       if (mounted) {
@@ -413,90 +404,83 @@ void initState() {
   }
 
   Future<void> _showProfileSavedDialog() {
-  return showDialog<void>(
-    context: context,
-    barrierDismissible: false,
-    builder: (dialogContext) => Dialog(
-      backgroundColor: Colors.transparent,
-      insetPadding: EdgeInsets.symmetric(horizontal: 48.w),
-      child: Container(
-        padding: EdgeInsets.fromLTRB(20.w, 18.h, 20.w, 14.h),
-        decoration: BoxDecoration(
-          color: Colors.white,
-          borderRadius: BorderRadius.circular(20.r),
-          boxShadow: const [
-            BoxShadow(
-              color: Color(0x1A0F172A),
-              blurRadius: 28,
-              offset: Offset(0, 12),
-            ),
-          ],
-        ),
-        child: Column(
-          mainAxisSize: MainAxisSize.min,
-          children: [
-            Container(
-              width: 48.r,
-              height: 48.r,
-              decoration: const BoxDecoration(
-                color: Color(0xFFEAF5FF),
-                shape: BoxShape.circle,
+    return showDialog<void>(
+      context: context,
+      barrierDismissible: false,
+      builder: (dialogContext) => Dialog(
+        backgroundColor: Colors.transparent,
+        insetPadding: EdgeInsets.symmetric(horizontal: 48.w),
+        child: Container(
+          padding: EdgeInsets.fromLTRB(20.w, 18.h, 20.w, 14.h),
+          decoration: BoxDecoration(
+            color: Colors.white,
+            borderRadius: BorderRadius.circular(20.r),
+            boxShadow: const [
+              BoxShadow(
+                color: Color(0x1A0F172A),
+                blurRadius: 28,
+                offset: Offset(0, 12),
               ),
-              child: Icon(
-                Icons.check_rounded,
-                color: AppColors.brand,
-                size: 26.r,
-              ),
-            ),
-            SizedBox(height: 12.h),
-            Text(
-              'Profile updated',
-              textAlign: TextAlign.center,
-              style: GoogleFonts.outfit(
-                fontSize: 17.sp,
-                fontWeight: FontWeight.w500,
-                color: const Color(0xFF111827),
-              ),
-            ),
-            SizedBox(height: 5.h),
-            Text(
-              'Your professional information has been saved successfully.',
-              textAlign: TextAlign.center,
-              style: GoogleFonts.outfit(
-                fontSize: 12.5.sp,
-                height: 1.4,
-                color: const Color(0xFF667085),
-              ),
-            ),
-            SizedBox(height: 16.h),
-            SizedBox(
-              width: double.infinity,
-              height: 42.h,
-              child: FilledButton(
-                onPressed: () => Navigator.pop(dialogContext),
-                style: FilledButton.styleFrom(
-                  backgroundColor: AppColors.brand,
-                  foregroundColor: Colors.white,
-                  shape: RoundedRectangleBorder(
-                    borderRadius: BorderRadius.circular(12.r),
-                  ),
+            ],
+          ),
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              Container(
+                width: 48.r,
+                height: 48.r,
+                decoration: const BoxDecoration(
+                  color: Color(0xFFEAF5FF),
+                  shape: BoxShape.circle,
                 ),
-                child: Text(
-                  'Done',
-                  style: GoogleFonts.outfit(
-                    fontSize: 14.sp,
-                    fontWeight: FontWeight.w500,
+                child: Icon(
+                  Icons.check_rounded,
+                  color: AppColors.brand,
+                  size: 26.r,
+                ),
+              ),
+              SizedBox(height: 12.h),
+              Text(
+                'Profile updated',
+                textAlign: TextAlign.center,
+                style: v2Type(
+                  17,
+                  23,
+                  weight: FontWeight.w500,
+                  color: const Color(0xFF111827),
+                ),
+              ),
+              SizedBox(height: 5.h),
+              Text(
+                'Your professional information has been saved successfully.',
+                textAlign: TextAlign.center,
+                style: v2Type(12.5, 17, color: const Color(0xFF667085)),
+              ),
+              SizedBox(height: 16.h),
+              SizedBox(
+                width: double.infinity,
+                height: 42.h,
+                child: FilledButton(
+                  onPressed: () => Navigator.pop(dialogContext),
+                  style: FilledButton.styleFrom(
+                    backgroundColor: AppColors.brand,
+                    foregroundColor: Colors.white,
+                    shape: RoundedRectangleBorder(
+                      borderRadius: BorderRadius.circular(12.r),
+                    ),
+                  ),
+                  child: Text(
+                    'Done',
+                    style: v2Type(14, 19, weight: FontWeight.w500),
                   ),
                 ),
               ),
-            ),
-          ],
+            ],
+          ),
         ),
       ),
-    ),
-  );
-}
-
+    );
+  }
 
   void _showSnack(String message) {
     ScaffoldMessenger.of(context).showSnackBar(
@@ -513,47 +497,24 @@ void initState() {
   }
 
   @override
-  Widget build(BuildContext context) {
+  Widget build(BuildContext context) => V2Localized(
+    child: V2Surface(child: Builder(builder: _build)),
+  );
+
+  Widget _build(BuildContext context) {
+    final strings = V2Strings.of(context);
+    final photo = widget.currentUser.profileImage?.trim();
     return Scaffold(
-      backgroundColor: _bg,
-      appBar: AppBar(
-        backgroundColor: Colors.white,
-        surfaceTintColor: Colors.white,
-        elevation: 0,
-        scrolledUnderElevation: 0.5,
-        centerTitle: true,
-        leading: Padding(
-          padding: EdgeInsets.only(left: 12.w),
-          child: InkWell(
-            onTap: isSaving ? null : () => Navigator.pop(context),
-            borderRadius: BorderRadius.circular(12.r),
-            child: Container(
-              padding: EdgeInsets.all(9.r),
-              decoration: BoxDecoration(
-                color: const Color(0xFFF4F6F8),
-                borderRadius: BorderRadius.circular(12.r),
-              ),
-              child: Icon(
-                Icons.arrow_back_ios_new_rounded,
-                size: 15.sp,
-                color: AppColors.textPrimary,
-              ),
-            ),
-          ),
-        ),
-        title: Text(
-          'Edit profile',
-          style: GoogleFonts.outfit(
-            fontSize: 17.sp,
-            fontWeight: FontWeight.w500,
-            color: AppColors.textPrimary,
-          ),
-        ),
-      ),
       body: SafeArea(
-        top: false,
         child: Column(
           children: [
+            V2AccountBar(
+              title: strings['doctorEditProfile'],
+              backLabel: strings['back'],
+              onBack: () {
+                if (!isSaving) Navigator.maybePop(context);
+              },
+            ),
             Expanded(
               child: SingleChildScrollView(
                 padding: EdgeInsets.fromLTRB(20.w, 20.h, 20.w, 24.h),
@@ -561,126 +522,65 @@ void initState() {
                   crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
                     Text(
-                      'Patients see this before booking with you.',
-                      style: GoogleFonts.outfit(
-                        fontSize: 13.sp,
-                        color: AppColors.textSecondary,
-                      ),
+                      strings['doctorEditDescription'],
+                      style: v2Type(13, 18, color: AppColors.textSecondary),
                     ),
 
                     SizedBox(height: 24.h),
 
-                    // Photo picker with crop
                     Center(
-                      child: GestureDetector(
+                      child: V2Tap(
+                        label: strings['changeProfilePhoto'],
                         onTap: isCropping ? null : _pickAndCropPhoto,
                         child: Stack(
-                          clipBehavior: Clip.none,
+                          alignment: AlignmentDirectional.bottomEnd,
                           children: [
-                            Container(
-                              width: 100.w,
-                              height: 100.w,
-                              decoration: BoxDecoration(
-                                shape: BoxShape.circle,
-                                color: AppColors.brand.withValues(
-                                  alpha: 0.08,
-                                ),
-                                image: _croppedPhoto != null
-                                    ? DecorationImage(
-                                        image: FileImage(_croppedPhoto!),
-                                        fit: BoxFit.cover,
-                                      )
-                                    : (widget.currentUser.profileImage !=
-                                            null
-                                        ? DecorationImage(
-                                            image: CachedNetworkImageProvider(
-                                              widget.currentUser.profileImage!,
-                                            ),
-                                            fit: BoxFit.cover,
-                                          )
-                                        : null),
-                              ),
-                              child: isCropping
-                                  ? const Center(
-                                      child: CircularProgressIndicator(
-                                        strokeWidth: 2,
-                                        color: AppColors.brand,
-                                      ),
-                                    )
-                                  : (_croppedPhoto == null &&
-                                        widget.currentUser.profileImage ==
-                                            null
-                                    ? Icon(
-                                        Icons.person_rounded,
-                                        size: 40.sp,
-                                        color: AppColors.brand,
-                                      )
-                                    : null),
-                            ),
-                            Positioned(
-                              right: -2.w,
-                              bottom: -2.w,
-                              child: Container(
-                                padding: EdgeInsets.all(7.r),
-                                decoration: BoxDecoration(
-                                  color: AppColors.brand,
-                                  shape: BoxShape.circle,
-                                  border: Border.all(
-                                    color: Colors.white,
-                                    width: 2.5,
-                                  ),
-                                  boxShadow: [
-                                    BoxShadow(
-                                      color: Colors.black.withValues(
-                                        alpha: 0.15,
-                                      ),
-                                      blurRadius: 6,
-                                      offset: const Offset(0, 2),
-                                    ),
-                                  ],
-                                ),
-                                child: Icon(
-                                  Icons.camera_alt_rounded,
-                                  size: 13.sp,
-                                  color: Colors.white,
-                                ),
+                            V2Avatar(
+                              diameter: 92,
+                              image: _croppedPhoto != null
+                                  ? FileImage(_croppedPhoto!)
+                                  : photo != null && photo.isNotEmpty
+                                  ? CachedNetworkImageProvider(photo)
+                                  : null,
+                              fallback: const V2Artwork(
+                                'profile',
+                                width: 32,
+                                tint: V2Colors.brand,
                               ),
                             ),
+                            if (isCropping)
+                              const Positioned.fill(
+                                child: Center(
+                                  child: CircularProgressIndicator(),
+                                ),
+                              )
+                            else
+                              const V2Artwork(
+                                'profile_photo_camera',
+                                width: 31,
+                              ),
                           ],
                         ),
                       ),
                     ),
-
-                    SizedBox(height: 10.h),
-
-                    Center(
-                      child: Text(
-                        'Tap to change and crop photo',
-                        style: GoogleFonts.outfit(
-                          fontSize: 12.sp,
-                          color: AppColors.textSecondary,
-                        ),
-                      ),
-                    ),
-
-                    SizedBox(height: 24.h),
+                    const SizedBox(height: 24),
 
                     _SectionCard(
                       children: [
-                        _FieldLabel('Full name *'),
+                        _FieldLabel(strings['fullName'] + " *"),
                         SizedBox(height: 8.h),
                         _TextField(
                           controller: _nameController,
-                          hint: 'e.g. Dr. Sarah Ahmed',
+                          hint: strings['fullName'],
                         ),
 
                         SizedBox(height: 18.h),
 
-                        _FieldLabel('Consultation fee *'),
+                        _FieldLabel(strings['doctorConsultationFee'] + " *"),
                         SizedBox(height: 8.h),
                         _TextField(
                           controller: _feeController,
-                          hint: 'e.g. 1500',
+                          hint: '1500',
                           keyboardType: const TextInputType.numberWithOptions(
                             decimal: true,
                           ),
@@ -694,7 +594,7 @@ void initState() {
 
                         SizedBox(height: 18.h),
 
-                        _FieldLabel('Specialization *'),
+                        _FieldLabel(strings['doctorSpecialization'] + " *"),
                         SizedBox(height: 8.h),
                         _SpecializationDropdown(
                           value: _specialization,
@@ -705,7 +605,7 @@ void initState() {
 
                         SizedBox(height: 18.h),
 
-                        _FieldLabel('Qualifications *'),
+                        _FieldLabel(strings['doctorQualifications'] + " *"),
                         SizedBox(height: 8.h),
                         _QualificationsPicker(
                           values: _selectedQualifications,
@@ -715,8 +615,9 @@ void initState() {
                               ..clear()
                               ..addAll(values.take(2));
                             for (final qualification in values) {
-                              if (!_qualificationOptions
-                                  .contains(qualification)) {
+                              if (!_qualificationOptions.contains(
+                                qualification,
+                              )) {
                                 _qualificationOptions.add(qualification);
                               }
                             }
@@ -725,37 +626,35 @@ void initState() {
 
                         SizedBox(height: 18.h),
 
-                        _FieldLabel('Experience (years) *'),
+                        _FieldLabel(strings['doctorExperienceYears'] + " *"),
                         SizedBox(height: 8.h),
                         _TextField(
                           controller: _experienceController,
-                          hint: 'e.g. 5',
+                          hint: '5',
                           keyboardType: TextInputType.number,
                           inputFormatters: [
                             FilteringTextInputFormatter.digitsOnly,
                             LengthLimitingTextInputFormatter(2),
                           ],
-                          suffixText: 'years',
                         ),
 
                         SizedBox(height: 18.h),
 
-                        _FieldLabel('Gender *'),
+                        _FieldLabel(strings['gender'] + " *"),
                         SizedBox(height: 8.h),
                         Row(
+                          spacing: 10,
                           children: [
                             _GenderChip(
-                              label: 'Male',
+                              label: strings['male'],
                               isSelected: _gender == 'male',
                               onTap: () => setState(() => _gender = 'male'),
                             ),
-                            SizedBox(width: 10.w),
                             _GenderChip(
-                              label: 'Female',
+                              label: strings['female'],
                               isSelected: _gender == 'female',
                               onTap: () => setState(() => _gender = 'female'),
                             ),
-                           
                           ],
                         ),
                       ],
@@ -764,37 +663,37 @@ void initState() {
                     SizedBox(height: 14.h),
 
                     const _SectionCard(
-                      children: [
-                        V2Localized(child: DoctorSpokenLanguagesEditor()),
-                      ],
+                      children: [DoctorSpokenLanguagesEditor()],
                     ),
                     const SizedBox(height: 14),
 
                     _SectionCard(
                       children: [
-                        _FieldLabel('Introduction'),
+                        _FieldLabel(strings['doctorIntroduction']),
                         SizedBox(height: 4.h),
                         Text(
-                          'Add a short video or audio introduction to help patients feel confident booking with you.',
-                          style: GoogleFonts.outfit(
-                            fontSize: 12.sp,
-                            color: AppColors.textSecondary,
-                          ),
+                          strings['doctorIntroductionDescription'],
+                          style: v2Type(12, 16, color: AppColors.textSecondary),
                         ),
                         SizedBox(height: 12.h),
                         _IntroMediaRow(
                           icon: Icons.videocam_outlined,
-                          title: 'Intro video',
+                          title: strings['doctorIntroVideo'],
                           subtitle: _videoSubtitle,
-                          isBusy: _isCompressingVideo ||
+                          isBusy:
+                              _isCompressingVideo ||
                               (_isUploadingIntro &&
                                   _pickedIntroMediaType == 'video'),
                           progress: _isCompressingVideo
                               ? _compressionProgress
                               : null,
                           busyLabel: _isCompressingVideo
-                              ? 'Preparing video… ${_compressionProgress.round()}%'
-                              : 'Uploading video…',
+                              ? strings['doctorIntroVideoPreparing']
+                                    .replaceFirst(
+                                      '{percent}',
+                                      _compressionProgress.round().toString(),
+                                    )
+                              : strings['doctorIntroVideoUploading'],
                           onTap: (_isCompressingVideo || isSaving)
                               ? null
                               : _pickVideo,
@@ -802,12 +701,13 @@ void initState() {
                         SizedBox(height: 10.h),
                         _IntroMediaRow(
                           icon: Icons.mic_none_rounded,
-                          title: 'Intro audio',
+                          title: strings['doctorIntroAudio'],
                           subtitle: _audioSubtitle,
-                          isBusy: _isUploadingIntro &&
+                          isBusy:
+                              _isUploadingIntro &&
                               _pickedIntroMediaType == 'audio',
                           progress: null,
-                          busyLabel: 'Uploading audio…',
+                          busyLabel: strings['doctorIntroAudioUploading'],
                           onTap: (_isCompressingVideo || isSaving)
                               ? null
                               : _pickAudio,
@@ -819,52 +719,17 @@ void initState() {
               ),
             ),
 
-            // Sticky save button
-            Container(
-              padding: EdgeInsets.fromLTRB(20.w, 14.h, 20.w, 14.h),
-              decoration: BoxDecoration(
-                color: Colors.white,
-                boxShadow: [
-                  BoxShadow(
-                    color: Colors.black.withValues(alpha: 0.04),
-                    blurRadius: 20,
-                    offset: const Offset(0, -6),
-                  ),
-                ],
-              ),
-              child: SizedBox(
-                width: double.infinity,
-                height: 52.h,
-                child: ElevatedButton(
-                  onPressed:
-                      isSaving || _isCompressingVideo ? null : _save,
-                  style: ElevatedButton.styleFrom(
-                    backgroundColor: AppColors.brand,
-                    foregroundColor: Colors.white,
-                    elevation: 0,
-                    shape: RoundedRectangleBorder(
-                      borderRadius: BorderRadius.circular(15.r),
+            Padding(
+              padding: const EdgeInsets.fromLTRB(24, 8, 24, 12),
+              child: isSaving
+                  ? const Padding(
+                      padding: EdgeInsets.all(12),
+                      child: CircularProgressIndicator(),
+                    )
+                  : V2PrimaryButton(
+                      label: strings['saveChanges'],
+                      onPressed: _isCompressingVideo ? null : _save,
                     ),
-                  ),
-                  child: isSaving
-                      ? SizedBox(
-                          width: 20.w,
-                          height: 20.w,
-                          child: const CircularProgressIndicator(
-                            strokeWidth: 2,
-                            color: Colors.white,
-                          ),
-                        )
-                      : Text(
-                          'Save changes',
-                          style: GoogleFonts.outfit(
-                            fontSize: 15.sp,
-                            fontWeight: FontWeight.w500,
-                            color: Colors.white,
-                          ),
-                        ),
-                ),
-              ),
             ),
           ],
         ),
@@ -884,15 +749,9 @@ class _SectionCard extends StatelessWidget {
       width: double.infinity,
       padding: EdgeInsets.all(16.w),
       decoration: BoxDecoration(
-        color: Colors.white,
-        borderRadius: BorderRadius.circular(18.r),
-        boxShadow: [
-          BoxShadow(
-            color: Colors.black.withValues(alpha: 0.035),
-            blurRadius: 16,
-            offset: const Offset(0, 4),
-          ),
-        ],
+        color: V2Colors.surface,
+        border: Border.all(color: V2Colors.neutral),
+        borderRadius: BorderRadius.circular(18),
       ),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
@@ -910,11 +769,7 @@ class _FieldLabel extends StatelessWidget {
   Widget build(BuildContext context) {
     return Text(
       text,
-      style: GoogleFonts.outfit(
-        fontSize: 12.5.sp,
-        fontWeight: FontWeight.w500,
-        color: AppColors.textPrimary,
-      ),
+      style: v2Type(12.5, 17, weight: FontWeight.w500, color: V2Colors.ink),
     );
   }
 }
@@ -949,7 +804,7 @@ class _IntroMediaRow extends StatelessWidget {
         width: double.infinity,
         padding: EdgeInsets.symmetric(horizontal: 14.w, vertical: 14.h),
         decoration: BoxDecoration(
-          color: const Color(0xFFFAFBFD),
+          color: V2Colors.field,
           borderRadius: BorderRadius.circular(14.r),
         ),
         child: Row(
@@ -958,7 +813,7 @@ class _IntroMediaRow extends StatelessWidget {
               width: 40.w,
               height: 40.w,
               decoration: BoxDecoration(
-                color: AppColors.brand.withValues(alpha: 0.08),
+                color: V2Colors.brand.withValues(alpha: 0.08),
                 borderRadius: BorderRadius.circular(12.r),
               ),
               child: isBusy
@@ -969,10 +824,10 @@ class _IntroMediaRow extends StatelessWidget {
                             ? progress! / 100
                             : null,
                         strokeWidth: 2.2,
-                        color: AppColors.brand,
+                        color: V2Colors.brand,
                       ),
                     )
-                  : Icon(icon, color: AppColors.brand, size: 20.sp),
+                  : Icon(icon, color: V2Colors.brand, size: 20.sp),
             ),
             SizedBox(width: 12.w),
             Expanded(
@@ -982,10 +837,11 @@ class _IntroMediaRow extends StatelessWidget {
                 children: [
                   Text(
                     title,
-                    style: GoogleFonts.outfit(
-                      fontSize: 14.sp,
-                      fontWeight: FontWeight.w500,
-                      color: AppColors.textPrimary,
+                    style: v2Type(
+                      14,
+                      19,
+                      weight: FontWeight.w500,
+                      color: V2Colors.ink,
                     ),
                   ),
                   SizedBox(height: 2.h),
@@ -993,10 +849,7 @@ class _IntroMediaRow extends StatelessWidget {
                     isBusy ? busyLabel : subtitle,
                     maxLines: 1,
                     overflow: TextOverflow.ellipsis,
-                    style: GoogleFonts.outfit(
-                      fontSize: 12.sp,
-                      color: AppColors.textSecondary,
-                    ),
+                    style: v2Type(12, 16, color: V2Colors.detail),
                   ),
                   if (isBusy) ...[
                     SizedBox(height: 8.h),
@@ -1007,10 +860,9 @@ class _IntroMediaRow extends StatelessWidget {
                         value: progress != null && progress! > 0
                             ? progress! / 100
                             : null,
-                        backgroundColor:
-                            AppColors.brand.withValues(alpha: .10),
+                        backgroundColor: V2Colors.brand.withValues(alpha: .10),
                         valueColor: const AlwaysStoppedAnimation<Color>(
-                          AppColors.brand,
+                          V2Colors.brand,
                         ),
                       ),
                     ),
@@ -1047,10 +899,19 @@ class _QualificationsPicker extends StatelessWidget {
       isScrollControlled: true,
       useSafeArea: true,
       backgroundColor: Colors.transparent,
-      barrierColor: Colors.black.withValues(alpha: .42),
-      builder: (_) => _QualificationsSearchSheet(
-        options: options,
-        selectedValues: values,
+      barrierColor: V2AuthSheet.scrim,
+      builder: (sheetContext) => Padding(
+        padding: EdgeInsets.only(
+          bottom: MediaQuery.viewInsetsOf(sheetContext).bottom,
+        ),
+        child: V2Localized(
+          child: V2Surface(
+            child: _QualificationsSearchSheet(
+              options: options,
+              selectedValues: values,
+            ),
+          ),
+        ),
       ),
     );
     if (selected != null) onChanged(selected);
@@ -1060,11 +921,11 @@ class _QualificationsPicker extends StatelessWidget {
   Widget build(BuildContext context) {
     final hasValue = values.isNotEmpty;
     return Material(
-      color: const Color(0xFFFAFBFD),
-      borderRadius: BorderRadius.circular(13.r),
+      color: V2Colors.field,
+      borderRadius: BorderRadius.circular(V2Metrics.fieldRadius),
       child: InkWell(
         onTap: () => _openPicker(context),
-        borderRadius: BorderRadius.circular(13.r),
+        borderRadius: BorderRadius.circular(V2Metrics.fieldRadius),
         child: Container(
           constraints: BoxConstraints(minHeight: 52.h),
           padding: EdgeInsets.symmetric(horizontal: 13.w, vertical: 10.h),
@@ -1074,13 +935,13 @@ class _QualificationsPicker extends StatelessWidget {
                 width: 32.w,
                 height: 32.w,
                 decoration: BoxDecoration(
-                  color: AppColors.brand.withValues(alpha: .09),
+                  color: V2Colors.brand.withValues(alpha: .09),
                   borderRadius: BorderRadius.circular(9.r),
                 ),
                 child: Icon(
                   Icons.workspace_premium_rounded,
                   size: 18.sp,
-                  color: AppColors.brand,
+                  color: V2Colors.brand,
                 ),
               ),
               SizedBox(width: 11.w),
@@ -1092,24 +953,21 @@ class _QualificationsPicker extends StatelessWidget {
                     Text(
                       hasValue
                           ? values.join(', ')
-                          : 'Select qualifications',
+                          : V2Strings.of(context)['selectQualifications'],
                       maxLines: 2,
                       overflow: TextOverflow.ellipsis,
-                      style: GoogleFonts.outfit(
-                        fontSize: 13.5.sp,
-                        color: hasValue
-                            ? AppColors.textPrimary
-                            : Colors.grey.shade400,
+                      style: v2Type(
+                        13.5,
+                        18,
+                        color: hasValue ? V2Colors.ink : Colors.grey.shade400,
                       ),
                     ),
                     if (values.length > 1) ...[
                       SizedBox(height: 2.h),
                       Text(
-                        '${values.length} qualifications selected',
-                        style: GoogleFonts.outfit(
-                          fontSize: 10.5.sp,
-                          color: AppColors.textSecondary,
-                        ),
+                        V2Strings.of(context)['qualificationsCount']
+                            .replaceFirst('{count}', values.length.toString()),
+                        style: v2Type(10.5, 14, color: V2Colors.detail),
                       ),
                     ],
                   ],
@@ -1118,7 +976,7 @@ class _QualificationsPicker extends StatelessWidget {
               Icon(
                 Icons.keyboard_arrow_down_rounded,
                 size: 21.sp,
-                color: AppColors.textSecondary,
+                color: V2Colors.detail,
               ),
             ],
           ),
@@ -1170,9 +1028,7 @@ class _QualificationsSearchSheetState
         !_options.any(
           (option) => option.toLowerCase() == query.toLowerCase(),
         ) &&
-        !_selected.any(
-          (option) => option.toLowerCase() == query.toLowerCase(),
-        );
+        !_selected.any((option) => option.toLowerCase() == query.toLowerCase());
   }
 
   void _toggle(String qualification) {
@@ -1210,8 +1066,8 @@ class _QualificationsSearchSheetState
       ..showSnackBar(
         SnackBar(
           content: Text(
-            'You can select up to 2 qualifications.',
-            style: GoogleFonts.outfit(),
+            V2Strings.of(context)['qualificationsLimit'],
+            style: v2Type(14, 19),
           ),
           behavior: SnackBarBehavior.floating,
           backgroundColor: const Color(0xFF20252B),
@@ -1255,11 +1111,12 @@ class _QualificationsSearchSheetState
                     children: [
                       Expanded(
                         child: Text(
-                          'Select qualifications',
-                          style: GoogleFonts.outfit(
-                            fontSize: 20.sp,
-                            fontWeight: FontWeight.w500,
-                            color: AppColors.textPrimary,
+                          V2Strings.of(context)['selectQualifications'],
+                          style: v2Type(
+                            20,
+                            27,
+                            weight: FontWeight.w500,
+                            color: V2Colors.ink,
                           ),
                         ),
                       ),
@@ -1270,15 +1127,21 @@ class _QualificationsSearchSheetState
                             vertical: 4.h,
                           ),
                           decoration: BoxDecoration(
-                            color: AppColors.brand.withValues(alpha: .09),
+                            color: V2Colors.brand.withValues(alpha: .09),
                             borderRadius: BorderRadius.circular(20.r),
                           ),
                           child: Text(
-                            '${_selected.length} selected',
-                            style: GoogleFonts.outfit(
-                              fontSize: 11.sp,
-                              fontWeight: FontWeight.w500,
-                              color: AppColors.brand,
+                            V2Strings.of(
+                              context,
+                            )['qualificationsCount'].replaceFirst(
+                              '{count}',
+                              _selected.length.toString(),
+                            ),
+                            style: v2Type(
+                              11,
+                              15,
+                              weight: FontWeight.w500,
+                              color: V2Colors.brand,
                             ),
                           ),
                         ),
@@ -1286,11 +1149,8 @@ class _QualificationsSearchSheetState
                   ),
                   SizedBox(height: 5.h),
                   Text(
-                    'Choose up to 2, or type a specific qualification.',
-                    style: GoogleFonts.outfit(
-                      fontSize: 12.5.sp,
-                      color: AppColors.textSecondary,
-                    ),
+                    V2Strings.of(context)['qualificationsLimit'],
+                    style: v2Type(12.5, 17, color: V2Colors.detail),
                   ),
                   SizedBox(height: 15.h),
                   TextField(
@@ -1298,18 +1158,13 @@ class _QualificationsSearchSheetState
                     autofocus: true,
                     textCapitalization: TextCapitalization.words,
                     onChanged: (value) => setState(() => _query = value),
-                    style: GoogleFonts.outfit(
-                      fontSize: 14.sp,
-                      color: AppColors.textPrimary,
-                    ),
+                    style: v2Type(14, 19, color: V2Colors.ink),
                     decoration: InputDecoration(
-                      hintText: 'Search or add qualification',
-                      hintStyle: GoogleFonts.outfit(
-                        color: AppColors.textSecondary,
-                      ),
+                      hintText: V2Strings.of(context)['qualificationsSearch'],
+                      hintStyle: v2Type(14, 19, color: V2Colors.detail),
                       prefixIcon: Icon(
                         Icons.search_rounded,
-                        color: AppColors.textSecondary,
+                        color: V2Colors.detail,
                         size: 21.sp,
                       ),
                       suffixIcon: _query.isEmpty
@@ -1322,11 +1177,11 @@ class _QualificationsSearchSheetState
                               icon: Icon(
                                 Icons.close_rounded,
                                 size: 19.sp,
-                                color: AppColors.textSecondary,
+                                color: V2Colors.detail,
                               ),
                             ),
                       filled: true,
-                      fillColor: const Color(0xFFF5F7FA),
+                      fillColor: V2Colors.field,
                       contentPadding: EdgeInsets.symmetric(vertical: 14.h),
                       border: OutlineInputBorder(
                         borderRadius: BorderRadius.circular(14.r),
@@ -1335,7 +1190,7 @@ class _QualificationsSearchSheetState
                       focusedBorder: OutlineInputBorder(
                         borderRadius: BorderRadius.circular(14.r),
                         borderSide: const BorderSide(
-                          color: AppColors.brand,
+                          color: V2Colors.brand,
                           width: 1.3,
                         ),
                       ),
@@ -1352,7 +1207,8 @@ class _QualificationsSearchSheetState
                 children: [
                   if (_canAddCustom)
                     _qualificationTile(
-                      label: 'Add “${_query.trim()}”',
+                      label: V2Strings.of(context)['qualificationAdd']
+                          .replaceFirst('{qualification}', _query.trim()),
                       selected: false,
                       icon: Icons.add_rounded,
                       onTap: _addCustom,
@@ -1370,11 +1226,8 @@ class _QualificationsSearchSheetState
                       padding: EdgeInsets.only(top: 50.h),
                       child: Center(
                         child: Text(
-                          'No qualification found',
-                          style: GoogleFonts.outfit(
-                            fontSize: 14.sp,
-                            color: AppColors.textSecondary,
-                          ),
+                          V2Strings.of(context)['qualificationEmpty'],
+                          style: v2Type(14, 19, color: V2Colors.detail),
                         ),
                       ),
                     ),
@@ -1395,19 +1248,16 @@ class _QualificationsSearchSheetState
                         : () => Navigator.pop(context, _selected.toList()),
                     style: FilledButton.styleFrom(
                       elevation: 0,
-                      backgroundColor: AppColors.brand,
+                      backgroundColor: V2Colors.brand,
                       shape: RoundedRectangleBorder(
                         borderRadius: BorderRadius.circular(14.r),
                       ),
                     ),
                     child: Text(
                       _selected.isEmpty
-                          ? 'Select qualifications'
-                          : 'Done (${_selected.length})',
-                      style: GoogleFonts.outfit(
-                        fontSize: 14.sp,
-                        fontWeight: FontWeight.w500,
-                      ),
+                          ? V2Strings.of(context)['selectQualifications']
+                          : V2Strings.of(context)['done'],
+                      style: v2Type(14, 19, weight: FontWeight.w500),
                     ),
                   ),
                 ),
@@ -1429,12 +1279,12 @@ class _QualificationsSearchSheetState
       padding: EdgeInsets.only(bottom: 3.h),
       child: Material(
         color: selected
-            ? AppColors.brand.withValues(alpha: .08)
+            ? V2Colors.brand.withValues(alpha: .08)
             : Colors.transparent,
-        borderRadius: BorderRadius.circular(13.r),
+        borderRadius: BorderRadius.circular(V2Metrics.fieldRadius),
         child: InkWell(
           onTap: onTap,
-          borderRadius: BorderRadius.circular(13.r),
+          borderRadius: BorderRadius.circular(V2Metrics.fieldRadius),
           child: Padding(
             padding: EdgeInsets.symmetric(horizontal: 12.w, vertical: 11.h),
             child: Row(
@@ -1443,20 +1293,20 @@ class _QualificationsSearchSheetState
                   width: 36.w,
                   height: 36.w,
                   decoration: BoxDecoration(
-                    color: AppColors.brand.withValues(alpha: .09),
+                    color: V2Colors.brand.withValues(alpha: .09),
                     borderRadius: BorderRadius.circular(10.r),
                   ),
-                  child: Icon(icon, size: 18.sp, color: AppColors.brand),
+                  child: Icon(icon, size: 18.sp, color: V2Colors.brand),
                 ),
                 SizedBox(width: 12.w),
                 Expanded(
                   child: Text(
                     label,
-                    style: GoogleFonts.outfit(
-                      fontSize: 13.5.sp,
-                      fontWeight:
-                          selected ? FontWeight.w500 : FontWeight.w400,
-                      color: AppColors.textPrimary,
+                    style: v2Type(
+                      13.5,
+                      18,
+                      weight: selected ? FontWeight.w500 : FontWeight.w400,
+                      color: V2Colors.ink,
                     ),
                   ),
                 ),
@@ -1465,9 +1315,7 @@ class _QualificationsSearchSheetState
                       ? Icons.check_circle_rounded
                       : Icons.radio_button_unchecked_rounded,
                   size: 20.sp,
-                  color: selected
-                      ? AppColors.brand
-                      : const Color(0xFFCBD2DC),
+                  color: selected ? V2Colors.brand : const Color(0xFFCBD2DC),
                 ),
               ],
             ),
@@ -1502,10 +1350,19 @@ class _SpecializationDropdown extends StatelessWidget {
       isScrollControlled: true,
       useSafeArea: true,
       backgroundColor: Colors.transparent,
-      barrierColor: Colors.black.withValues(alpha: .42),
-      builder: (_) => _SpecializationSearchSheet(
-        options: options,
-        selectedValue: value,
+      barrierColor: V2AuthSheet.scrim,
+      builder: (sheetContext) => Padding(
+        padding: EdgeInsets.only(
+          bottom: MediaQuery.viewInsetsOf(sheetContext).bottom,
+        ),
+        child: V2Localized(
+          child: V2Surface(
+            child: _SpecializationSearchSheet(
+              options: options,
+              selectedValue: value,
+            ),
+          ),
+        ),
       ),
     );
     if (selected != null) onChanged(selected);
@@ -1515,11 +1372,11 @@ class _SpecializationDropdown extends StatelessWidget {
   Widget build(BuildContext context) {
     final selected = _selectedOption;
     return Material(
-      color: const Color(0xFFFAFBFD),
-      borderRadius: BorderRadius.circular(13.r),
+      color: V2Colors.field,
+      borderRadius: BorderRadius.circular(V2Metrics.fieldRadius),
       child: InkWell(
         onTap: () => _openPicker(context),
-        borderRadius: BorderRadius.circular(13.r),
+        borderRadius: BorderRadius.circular(V2Metrics.fieldRadius),
         child: Container(
           height: 52.h,
           padding: EdgeInsets.symmetric(horizontal: 13.w),
@@ -1529,33 +1386,35 @@ class _SpecializationDropdown extends StatelessWidget {
                 width: 32.w,
                 height: 32.w,
                 decoration: BoxDecoration(
-                  color: AppColors.brand.withValues(alpha: .09),
+                  color: V2Colors.brand.withValues(alpha: .09),
                   borderRadius: BorderRadius.circular(9.r),
                 ),
                 child: Icon(
                   selected?.icon ?? Icons.medical_services_outlined,
                   size: 17.sp,
-                  color: AppColors.brand,
+                  color: V2Colors.brand,
                 ),
               ),
               SizedBox(width: 11.w),
               Expanded(
                 child: Text(
-                  selected?.name ?? 'Search specialization',
+                  selected?.name ??
+                      V2Strings.of(context)['specializationSearch'],
                   maxLines: 1,
                   overflow: TextOverflow.ellipsis,
-                  style: GoogleFonts.outfit(
-                    fontSize: 13.5.sp,
+                  style: v2Type(
+                    13.5,
+                    18,
                     color: selected == null
                         ? Colors.grey.shade400
-                        : AppColors.textPrimary,
+                        : V2Colors.ink,
                   ),
                 ),
               ),
               Icon(
                 Icons.keyboard_arrow_down_rounded,
                 size: 21.sp,
-                color: AppColors.textSecondary,
+                color: V2Colors.detail,
               ),
             ],
           ),
@@ -1625,38 +1484,31 @@ class _SpecializationSearchSheetState
                 crossAxisAlignment: CrossAxisAlignment.start,
                 children: [
                   Text(
-                    'Choose specialization',
-                    style: GoogleFonts.outfit(
-                      fontSize: 20.sp,
-                      fontWeight: FontWeight.w500,
-                      color: AppColors.textPrimary,
+                    V2Strings.of(context)['specializationChoose'],
+                    style: v2Type(
+                      20,
+                      27,
+                      weight: FontWeight.w500,
+                      color: V2Colors.ink,
                     ),
                   ),
                   SizedBox(height: 4.h),
                   Text(
-                    'Search and select your primary medical field.',
-                    style: GoogleFonts.outfit(
-                      fontSize: 12.5.sp,
-                      color: AppColors.textSecondary,
-                    ),
+                    V2Strings.of(context)['specializationDescription'],
+                    style: v2Type(12.5, 17, color: V2Colors.detail),
                   ),
                   SizedBox(height: 16.h),
                   TextField(
                     controller: _searchController,
                     autofocus: true,
                     onChanged: (value) => setState(() => _query = value),
-                    style: GoogleFonts.outfit(
-                      fontSize: 14.sp,
-                      color: AppColors.textPrimary,
-                    ),
+                    style: v2Type(14, 19, color: V2Colors.ink),
                     decoration: InputDecoration(
-                      hintText: 'Search specialization',
-                      hintStyle: GoogleFonts.outfit(
-                        color: AppColors.textSecondary,
-                      ),
+                      hintText: V2Strings.of(context)['specializationSearch'],
+                      hintStyle: v2Type(14, 19, color: V2Colors.detail),
                       prefixIcon: Icon(
                         Icons.search_rounded,
-                        color: AppColors.textSecondary,
+                        color: V2Colors.detail,
                         size: 21.sp,
                       ),
                       suffixIcon: _query.isEmpty
@@ -1669,11 +1521,11 @@ class _SpecializationSearchSheetState
                               icon: Icon(
                                 Icons.close_rounded,
                                 size: 19.sp,
-                                color: AppColors.textSecondary,
+                                color: V2Colors.detail,
                               ),
                             ),
                       filled: true,
-                      fillColor: const Color(0xFFF5F7FA),
+                      fillColor: V2Colors.field,
                       contentPadding: EdgeInsets.symmetric(vertical: 14.h),
                       border: OutlineInputBorder(
                         borderRadius: BorderRadius.circular(14.r),
@@ -1682,7 +1534,7 @@ class _SpecializationSearchSheetState
                       focusedBorder: OutlineInputBorder(
                         borderRadius: BorderRadius.circular(14.r),
                         borderSide: const BorderSide(
-                          color: AppColors.brand,
+                          color: V2Colors.brand,
                           width: 1.3,
                         ),
                       ),
@@ -1695,11 +1547,8 @@ class _SpecializationSearchSheetState
               child: results.isEmpty
                   ? Center(
                       child: Text(
-                        'No specialization found',
-                        style: GoogleFonts.outfit(
-                          fontSize: 14.sp,
-                          color: AppColors.textSecondary,
-                        ),
+                        V2Strings.of(context)['specializationEmpty'],
+                        style: v2Type(14, 19, color: V2Colors.detail),
                       ),
                     )
                   : ListView.separated(
@@ -1713,7 +1562,7 @@ class _SpecializationSearchSheetState
                         final selected = option.name == widget.selectedValue;
                         return Material(
                           color: selected
-                              ? AppColors.brand.withValues(alpha: .08)
+                              ? V2Colors.brand.withValues(alpha: .08)
                               : Colors.transparent,
                           borderRadius: BorderRadius.circular(14.r),
                           child: InkWell(
@@ -1730,26 +1579,28 @@ class _SpecializationSearchSheetState
                                     width: 38.w,
                                     height: 38.w,
                                     decoration: BoxDecoration(
-                                      color: AppColors.brand
-                                          .withValues(alpha: .09),
+                                      color: V2Colors.brand.withValues(
+                                        alpha: .09,
+                                      ),
                                       borderRadius: BorderRadius.circular(11.r),
                                     ),
                                     child: Icon(
                                       option.icon,
                                       size: 19.sp,
-                                      color: AppColors.brand,
+                                      color: V2Colors.brand,
                                     ),
                                   ),
                                   SizedBox(width: 12.w),
                                   Expanded(
                                     child: Text(
                                       option.name,
-                                      style: GoogleFonts.outfit(
-                                        fontSize: 13.5.sp,
-                                        fontWeight: selected
+                                      style: v2Type(
+                                        13.5,
+                                        18,
+                                        weight: selected
                                             ? FontWeight.w500
                                             : FontWeight.w400,
-                                        color: AppColors.textPrimary,
+                                        color: V2Colors.ink,
                                       ),
                                     ),
                                   ),
@@ -1757,7 +1608,7 @@ class _SpecializationSearchSheetState
                                     Icon(
                                       Icons.check_circle_rounded,
                                       size: 20.sp,
-                                      color: AppColors.brand,
+                                      color: V2Colors.brand,
                                     ),
                                 ],
                               ),
@@ -1777,64 +1628,50 @@ class _SpecializationSearchSheetState
 class _TextField extends StatelessWidget {
   final TextEditingController controller;
   final String hint;
-  final int maxLines;
   final TextInputType? keyboardType;
   final List<TextInputFormatter>? inputFormatters;
   final String? prefixText;
-  final String? suffixText;
 
   const _TextField({
     required this.controller,
     required this.hint,
-    this.maxLines = 1,
     this.keyboardType,
     this.inputFormatters,
     this.prefixText,
-    this.suffixText,
   });
 
   @override
   Widget build(BuildContext context) {
     return TextField(
       controller: controller,
-      maxLines: maxLines,
       keyboardType: keyboardType,
+      textDirection: keyboardType == null ? null : TextDirection.ltr,
       inputFormatters: inputFormatters,
-      style: GoogleFonts.outfit(fontSize: 13.5.sp, color: AppColors.textPrimary),
+      style: v2Type(13.5, 18, color: V2Colors.ink),
       decoration: InputDecoration(
         hintText: hint,
-        hintStyle: GoogleFonts.outfit(
-          fontSize: 13.sp,
-          color: Colors.grey.shade400,
-        ),
+        hintStyle: v2Type(13, 18, color: Colors.grey.shade400),
         prefixText: prefixText,
-        suffixText: suffixText,
-        suffixStyle: GoogleFonts.outfit(
-          fontSize: 12.5.sp,
-          color: AppColors.textSecondary,
-        ),
-        prefixStyle: GoogleFonts.outfit(
-          fontSize: 13.5.sp,
-          fontWeight: FontWeight.w500,
-          color: AppColors.textPrimary,
+        prefixStyle: v2Type(
+          13.5,
+          18,
+          weight: FontWeight.w500,
+          color: V2Colors.ink,
         ),
         filled: true,
-        fillColor: const Color(0xFFFAFBFD),
-        contentPadding: EdgeInsets.symmetric(
-          horizontal: 14.w,
-          vertical: 13.h,
-        ),
+        fillColor: V2Colors.field,
+        contentPadding: EdgeInsets.symmetric(horizontal: 14.w, vertical: 13.h),
         border: OutlineInputBorder(
-          borderRadius: BorderRadius.circular(13.r),
+          borderRadius: BorderRadius.circular(V2Metrics.fieldRadius),
           borderSide: BorderSide.none,
         ),
         enabledBorder: OutlineInputBorder(
-          borderRadius: BorderRadius.circular(13.r),
+          borderRadius: BorderRadius.circular(V2Metrics.fieldRadius),
           borderSide: BorderSide.none,
         ),
         focusedBorder: OutlineInputBorder(
-          borderRadius: BorderRadius.circular(13.r),
-          borderSide: const BorderSide(color: AppColors.brand, width: 1.6),
+          borderRadius: BorderRadius.circular(V2Metrics.fieldRadius),
+          borderSide: const BorderSide(color: V2Colors.brand, width: 1.6),
         ),
       ),
     );
@@ -1863,18 +1700,18 @@ class _GenderChip extends StatelessWidget {
           padding: EdgeInsets.symmetric(vertical: 12.h),
           decoration: BoxDecoration(
             color: isSelected
-                ? AppColors.brand.withValues(alpha: 0.1)
-                : const Color(0xFFFAFBFD),
+                ? V2Colors.brand.withValues(alpha: 0.1)
+                : V2Colors.field,
             borderRadius: BorderRadius.circular(12.r),
-           
           ),
           child: Text(
             label,
             textAlign: TextAlign.center,
-            style: GoogleFonts.outfit(
-              fontSize: 13.sp,
-              fontWeight: FontWeight.w500,
-              color: isSelected ? AppColors.brand : AppColors.textSecondary,
+            style: v2Type(
+              13,
+              18,
+              weight: FontWeight.w500,
+              color: isSelected ? V2Colors.brand : V2Colors.detail,
             ),
           ),
         ),
@@ -1883,11 +1720,7 @@ class _GenderChip extends StatelessWidget {
   }
 }
 
-
-
-
-
- class _IntroAudioRecorderDialog extends StatefulWidget {
+class _IntroAudioRecorderDialog extends StatefulWidget {
   const _IntroAudioRecorderDialog({required this.onUpload});
 
   final Future<void> Function(File audio) onUpload;
@@ -1897,8 +1730,7 @@ class _GenderChip extends StatelessWidget {
       _IntroAudioRecorderDialogState();
 }
 
-class _IntroAudioRecorderDialogState
-    extends State<_IntroAudioRecorderDialog> {
+class _IntroAudioRecorderDialogState extends State<_IntroAudioRecorderDialog> {
   final AudioRecorder _recorder = AudioRecorder();
   AudioPlayer _player = AudioPlayer();
   Timer? _timer;
@@ -2094,15 +1926,11 @@ class _IntroAudioRecorderDialogState
         width: 52.w,
         height: 52.w,
         decoration: BoxDecoration(
-          color: AppColors.brand.withValues(alpha: .14),
+          color: V2Colors.brand.withValues(alpha: .14),
           shape: BoxShape.circle,
         ),
         child: Center(
-          child: AppIcon(
-            Icons.mic_rounded,
-            color: AppColors.brand,
-            size: 26.sp,
-          ),
+          child: AppIcon(Icons.mic_rounded, color: V2Colors.brand, size: 26.sp),
         ),
       ),
     );
@@ -2111,7 +1939,7 @@ class _IntroAudioRecorderDialogState
       width: 84.w,
       height: 84.w,
       decoration: BoxDecoration(
-        color: AppColors.brand.withValues(alpha: .06),
+        color: V2Colors.brand.withValues(alpha: .06),
         shape: BoxShape.circle,
       ),
       alignment: Alignment.center,
@@ -2151,7 +1979,7 @@ class _IntroAudioRecorderDialogState
             child: Icon(
               Icons.auto_awesome_rounded,
               size: 11.sp,
-              color: AppColors.brand.withValues(alpha: .35),
+              color: V2Colors.brand.withValues(alpha: .35),
             ),
           ),
           Positioned(
@@ -2161,7 +1989,7 @@ class _IntroAudioRecorderDialogState
               width: 5.r,
               height: 5.r,
               decoration: BoxDecoration(
-                color: AppColors.brand.withValues(alpha: .25),
+                color: V2Colors.brand.withValues(alpha: .25),
                 shape: BoxShape.circle,
               ),
             ),
@@ -2206,7 +2034,7 @@ class _IntroAudioRecorderDialogState
                 width: 3.w,
                 height: h.h,
                 decoration: BoxDecoration(
-                  color: AppColors.brand.withValues(alpha: .25),
+                  color: V2Colors.brand.withValues(alpha: .25),
                   borderRadius: BorderRadius.circular(4.r),
                 ),
               ),
@@ -2221,7 +2049,7 @@ class _IntroAudioRecorderDialogState
     return Container(
       width: double.infinity,
       padding: EdgeInsets.fromLTRB(12.w, 10.h, 12.w, 8.h),
-     
+
       child: Stack(
         alignment: Alignment.center,
         children: [
@@ -2231,31 +2059,28 @@ class _IntroAudioRecorderDialogState
               child: StreamBuilder<Duration>(
                 stream: _player.positionStream,
                 builder: (context, snapshot) => Column(
-                mainAxisSize: MainAxisSize.min,
-                children: [
-                  _WaveformBars(
-                    active: _playing,
-                    level: _playing ? .55 : .12,
-                  ),
-                  Align(
-                    alignment: Alignment.centerRight,
-                    child: Text(
-                      _time,
-                      style: GoogleFonts.outfit(
-                        fontSize: 11.sp,
-                        color: AppColors.textSecondary,
+                  mainAxisSize: MainAxisSize.min,
+                  children: [
+                    _WaveformBars(
+                      active: _playing,
+                      level: _playing ? .55 : .12,
+                    ),
+                    Align(
+                      alignment: Alignment.centerRight,
+                      child: Text(
+                        _time,
+                        style: v2Type(11, 15, color: V2Colors.detail),
                       ),
                     ),
-                  ),
-                ],
-              ),
+                  ],
+                ),
               ),
             ),
           ),
           Align(
             alignment: Alignment.centerLeft,
             child: Material(
-              color: AppColors.brand,
+              color: V2Colors.brand,
               shape: const CircleBorder(),
               child: InkWell(
                 onTap: _uploading ? null : _togglePlayback,
@@ -2265,9 +2090,7 @@ class _IntroAudioRecorderDialogState
                   height: 42.w,
                   child: Center(
                     child: AppIcon(
-                      _playing
-                          ? Icons.pause_rounded
-                          : Icons.play_arrow_rounded,
+                      _playing ? Icons.pause_rounded : Icons.play_arrow_rounded,
                       color: Colors.white,
                       size: 23.sp,
                     ),
@@ -2291,16 +2114,14 @@ class _IntroAudioRecorderDialogState
     return Container(
       width: double.infinity,
       padding: EdgeInsets.fromLTRB(12.w, 10.h, 12.w, 8.h),
-      decoration: BoxDecoration(
-        borderRadius: BorderRadius.circular(16.r),
-      ),
+      decoration: BoxDecoration(borderRadius: BorderRadius.circular(16.r)),
       child: Row(
         children: [
           Container(
             width: 44.w,
             height: 44.w,
             decoration: const BoxDecoration(
-              color: AppColors.brand,
+              color: V2Colors.brand,
               shape: BoxShape.circle,
             ),
             child: Center(
@@ -2324,20 +2145,8 @@ class _IntroAudioRecorderDialogState
                 Row(
                   mainAxisAlignment: MainAxisAlignment.spaceBetween,
                   children: [
-                    Text(
-                      _time,
-                      style: GoogleFonts.outfit(
-                        fontSize: 11.sp,
-                        color: AppColors.textSecondary,
-                      ),
-                    ),
-                    Text(
-                      '5:00',
-                      style: GoogleFonts.outfit(
-                        fontSize: 11.sp,
-                        color: AppColors.textSecondary,
-                      ),
-                    ),
+                    Text(_time, style: v2Type(11, 15, color: V2Colors.detail)),
+                    Text('5:00', style: v2Type(11, 15, color: V2Colors.detail)),
                   ],
                 ),
               ],
@@ -2378,7 +2187,7 @@ class _IntroAudioRecorderDialogState
                     child: Icon(
                       Icons.close_rounded,
                       size: 16.sp,
-                      color: AppColors.textPrimary,
+                      color: V2Colors.ink,
                     ),
                   ),
                 ),
@@ -2387,10 +2196,11 @@ class _IntroAudioRecorderDialogState
               SizedBox(height: 4.h),
               Text(
                 _ready ? 'Introduction recorded' : 'Record introduction',
-                style: GoogleFonts.outfit(
-                  fontSize: 16.sp,
-                  fontWeight: FontWeight.w500,
-                  color: AppColors.textPrimary,
+                style: v2Type(
+                  16,
+                  22,
+                  weight: FontWeight.w500,
+                  color: V2Colors.ink,
                 ),
               ),
               SizedBox(height: 3.h),
@@ -2398,12 +2208,9 @@ class _IntroAudioRecorderDialogState
                 _recording
                     ? (_paused ? 'Recording paused' : 'Recording in progress')
                     : (_ready
-                        ? 'Your audio is ready to upload'
-                        : 'Speak clearly for your introduction'),
-                style: GoogleFonts.outfit(
-                  fontSize: 11.5.sp,
-                  color: AppColors.textSecondary,
-                ),
+                          ? 'Your audio is ready to upload'
+                          : 'Speak clearly for your introduction'),
+                style: v2Type(11.5, 16, color: V2Colors.detail),
               ),
               SizedBox(height: 10.h),
               if (_recording)
@@ -2431,111 +2238,110 @@ class _IntroAudioRecorderDialogState
                           IconButton.filled(
                             onPressed: _stop,
                             style: IconButton.styleFrom(
-                              backgroundColor: AppColors.brand,
+                              backgroundColor: V2Colors.brand,
                             ),
                             icon: const Icon(Icons.stop_rounded),
                           ),
                         ],
                       )
                     : !_ready
-                        ? SizedBox(
-                            width: double.infinity,
-                            height: 46.h,
-                            child: ElevatedButton.icon(
-                              onPressed: _start,
-                              icon: Icon(Icons.mic_rounded, size: 17.sp),
-                              label: Text(
-                                'Start recording',
-                                style: GoogleFonts.outfit(
-                                  fontSize: 14.sp,
-                                  fontWeight: FontWeight.w500,
-                                ),
-                              ),
-                              style: ElevatedButton.styleFrom(
-                                backgroundColor: AppColors.brand,
-                                foregroundColor: Colors.white,
-                                elevation: 0,
-                                shape: RoundedRectangleBorder(
-                                  borderRadius: BorderRadius.circular(26.r),
-                                ),
-                              ),
+                    ? SizedBox(
+                        width: double.infinity,
+                        height: 46.h,
+                        child: ElevatedButton.icon(
+                          onPressed: _start,
+                          icon: Icon(Icons.mic_rounded, size: 17.sp),
+                          label: Text(
+                            'Start recording',
+                            style: v2Type(14, 19, weight: FontWeight.w500),
+                          ),
+                          style: ElevatedButton.styleFrom(
+                            backgroundColor: V2Colors.brand,
+                            foregroundColor: Colors.white,
+                            elevation: 0,
+                            shape: RoundedRectangleBorder(
+                              borderRadius: BorderRadius.circular(26.r),
                             ),
-                          )
-                        : Row(
-                            children: [
-                              Expanded(
-                                child: SizedBox(
-                                  height: 44.h,
-                                  child: OutlinedButton.icon(
-                                    onPressed: _uploading ? null : _start,
-                                   
-                                    label: Text(
-                                      'Record again',
-                                      style: GoogleFonts.outfit(
-                                        fontSize: 13.sp,
-                                        fontWeight: FontWeight.w500,
-                                      ),
-                                    ),
-                                    style: OutlinedButton.styleFrom(
-                                      foregroundColor: AppColors.textPrimary,
-                                      side: BorderSide(
-                                          color: Colors.grey.shade300),
-                                      shape: RoundedRectangleBorder(
-                                        borderRadius:
-                                            BorderRadius.circular(26.r),
-                                      ),
-                                    ),
+                          ),
+                        ),
+                      )
+                    : Row(
+                        children: [
+                          Expanded(
+                            child: SizedBox(
+                              height: 44.h,
+                              child: OutlinedButton.icon(
+                                onPressed: _uploading ? null : _start,
+
+                                label: Text(
+                                  'Record again',
+                                  style: v2Type(
+                                    13,
+                                    18,
+                                    weight: FontWeight.w500,
+                                  ),
+                                ),
+                                style: OutlinedButton.styleFrom(
+                                  foregroundColor: V2Colors.ink,
+                                  side: BorderSide(color: Colors.grey.shade300),
+                                  shape: RoundedRectangleBorder(
+                                    borderRadius: BorderRadius.circular(26.r),
                                   ),
                                 ),
                               ),
-                              SizedBox(width: 8.w),
-                              Expanded(
-                                child: SizedBox(
-                                  height: 44.h,
-                                  child:ElevatedButton(
-  onPressed: _uploading ? null : _uploadRecording,
-  style: ElevatedButton.styleFrom(
-    backgroundColor: AppColors.brand,
-    foregroundColor: Colors.white,
-    elevation: 0,
-    shape: RoundedRectangleBorder(
-      borderRadius: BorderRadius.circular(26.r),
-    ),
-  ),
-  child: _uploading
-      ? Row(
-          mainAxisSize: MainAxisSize.min,
-          children: [
-            SizedBox(
-              width: 15.w,
-              height: 15.w,
-              child: const CircularProgressIndicator(
-                strokeWidth: 2,
-                color: Colors.white,
-              ),
-            ),
-            SizedBox(width: 8.w),
-            Text(
-              'Uploading…',
-              style: GoogleFonts.outfit(
-                fontSize: 13.sp,
-                fontWeight: FontWeight.w500,
-              ),
-            ),
-          ],
-        )
-      : Text(
-          'Use recording',
-          style: GoogleFonts.outfit(
-            fontSize: 13.sp,
-            fontWeight: FontWeight.w500,
-          ),
-        ),
-),
-                                ),
-                              ),
-                            ],
+                            ),
                           ),
+                          SizedBox(width: 8.w),
+                          Expanded(
+                            child: SizedBox(
+                              height: 44.h,
+                              child: ElevatedButton(
+                                onPressed: _uploading ? null : _uploadRecording,
+                                style: ElevatedButton.styleFrom(
+                                  backgroundColor: V2Colors.brand,
+                                  foregroundColor: Colors.white,
+                                  elevation: 0,
+                                  shape: RoundedRectangleBorder(
+                                    borderRadius: BorderRadius.circular(26.r),
+                                  ),
+                                ),
+                                child: _uploading
+                                    ? Row(
+                                        mainAxisSize: MainAxisSize.min,
+                                        children: [
+                                          SizedBox(
+                                            width: 15.w,
+                                            height: 15.w,
+                                            child:
+                                                const CircularProgressIndicator(
+                                                  strokeWidth: 2,
+                                                  color: Colors.white,
+                                                ),
+                                          ),
+                                          SizedBox(width: 8.w),
+                                          Text(
+                                            'Uploading…',
+                                            style: v2Type(
+                                              13,
+                                              18,
+                                              weight: FontWeight.w500,
+                                            ),
+                                          ),
+                                        ],
+                                      )
+                                    : Text(
+                                        'Use recording',
+                                        style: v2Type(
+                                          13,
+                                          18,
+                                          weight: FontWeight.w500,
+                                        ),
+                                      ),
+                              ),
+                            ),
+                          ),
+                        ],
+                      ),
               ),
               if (_uploadError != null) ...[
                 SizedBox(height: 8.h),
@@ -2544,10 +2350,7 @@ class _IntroAudioRecorderDialogState
                   textAlign: TextAlign.center,
                   maxLines: 2,
                   overflow: TextOverflow.ellipsis,
-                  style: GoogleFonts.outfit(
-                    fontSize: 11.sp,
-                    color: Colors.red.shade600,
-                  ),
+                  style: v2Type(11, 15, color: Colors.red.shade600),
                 ),
               ],
             ],
@@ -2557,6 +2360,7 @@ class _IntroAudioRecorderDialogState
     );
   }
 }
+
 class _WaveformBars extends StatelessWidget {
   final bool active;
   final double level;
@@ -2568,19 +2372,44 @@ class _WaveformBars extends StatelessWidget {
   });
 
   static const List<double> _heights = [
-    4, 6, 8, 10, 14, 10, 18, 26, 34, 26, 18, 14, 10, 8,
-    10, 14, 10, 8, 6, 4, 6, 8, 10, 8, 6,
+    4,
+    6,
+    8,
+    10,
+    14,
+    10,
+    18,
+    26,
+    34,
+    26,
+    18,
+    14,
+    10,
+    8,
+    10,
+    14,
+    10,
+    8,
+    6,
+    4,
+    6,
+    8,
+    10,
+    8,
+    6,
   ];
 
   @override
   Widget build(BuildContext context) {
-    final color =
-        active ? AppColors.brand : AppColors.brand.withValues(alpha: .35);
+    final color = active
+        ? V2Colors.brand
+        : V2Colors.brand.withValues(alpha: .35);
     return SizedBox(
       height: 40.h,
       child: Row(
-        mainAxisAlignment:
-            alignStart ? MainAxisAlignment.start : MainAxisAlignment.center,
+        mainAxisAlignment: alignStart
+            ? MainAxisAlignment.start
+            : MainAxisAlignment.center,
         children: _heights
             .map(
               (h) => Padding(

@@ -1,3 +1,4 @@
+import 'package:darmaan/design_v2/auth.dart';
 import 'dart:async';
 
 import 'package:darmaan/core/constants/images.dart';
@@ -10,7 +11,7 @@ import 'package:darmaan/presentation/home/chat/chat_room.dart';
 import 'package:darmaan/presentation/home/doctor/repository/doctor_appointments_repository.dart';
 import 'package:flutter/material.dart';
 import 'package:darmaan/design_v2/foundation.dart';
-import 'package:google_fonts/google_fonts.dart';
+import 'package:darmaan/design_v2/localization.dart';
 import 'package:cached_network_image/cached_network_image.dart';
 import 'package:darmaan/widgets/unread_message_badge.dart';
 import 'package:darmaan/widgets/app_icon.dart';
@@ -261,7 +262,11 @@ class _DoctorAppointmentsScreenState extends State<DoctorAppointmentsScreen>
     );
   }
 
-  Future<void> _acceptBooking(BookingModel booking) async {
+  Future<void> _acceptBooking(
+    BuildContext localized,
+    BookingModel booking,
+  ) async {
+    final strings = V2Strings.of(localized);
     final patient = _patientsById[booking.patientId];
 
     setState(() => _acceptingIds.add(booking.id));
@@ -277,7 +282,10 @@ class _DoctorAppointmentsScreenState extends State<DoctorAppointmentsScreen>
           SnackBar(
             behavior: SnackBarBehavior.floating,
             content: Text(
-              'Accepted appointment with ${patient?.name ?? 'the patient'}',
+              strings['acceptedAppointmentNotice'].replaceFirst(
+                '{name}',
+                patient?.name ?? strings['patientRole'],
+              ),
             ),
           ),
         );
@@ -292,7 +300,7 @@ class _DoctorAppointmentsScreenState extends State<DoctorAppointmentsScreen>
           SnackBar(
             behavior: SnackBarBehavior.floating,
             backgroundColor: Colors.red.shade700,
-            content: Text(_readableError(e)),
+            content: Text(strings['appointmentActionError']),
           ),
         );
 
@@ -304,91 +312,36 @@ class _DoctorAppointmentsScreenState extends State<DoctorAppointmentsScreen>
     }
   }
 
-  Future<void> _cancelBooking(BookingModel booking) async {
+  Future<void> _cancelBooking(
+    BuildContext localized,
+    BookingModel booking,
+  ) async {
+    final strings = V2Strings.of(localized);
     final patient = _patientsById[booking.patientId];
+    final descriptionKey = booking.status == BookingStatus.inProgress
+        ? 'cancelActiveAppointmentNotice'
+        : 'cancelAppointmentNotice';
     final confirmed = await showModalBottomSheet<bool>(
-      context: context,
-      backgroundColor: Colors.transparent,
+      context: localized,
       useSafeArea: true,
-      builder: (sheetContext) => Container(
-        padding: const EdgeInsets.fromLTRB(20, 12, 20, 22),
-        decoration: const BoxDecoration(
-          color: Colors.white,
-          borderRadius: BorderRadius.vertical(top: Radius.circular(22)),
-        ),
-        child: Column(
-          mainAxisSize: MainAxisSize.min,
-          children: [
-            Container(
-              width: 38,
-              height: 4,
-              decoration: BoxDecoration(
-                color: const Color(0xFFD8DBDF),
-                borderRadius: BorderRadius.circular(99),
-              ),
+      isScrollControlled: true,
+      backgroundColor: Colors.transparent,
+      barrierColor: V2AuthSheet.scrim,
+      builder: (sheetContext) => V2Localized(
+        child: V2Surface(
+          child: V2ConfirmationSheet(
+            title: strings['cancelAppointmentQuestion'],
+            description: strings[descriptionKey].replaceFirst(
+              '{name}',
+              patient?.name ?? strings['patientRole'],
             ),
-            const SizedBox(height: 20),
-            Text(
-              'Cancel appointment?',
-              style: GoogleFonts.outfit(
-                fontSize: 18,
-                fontWeight: FontWeight.w500,
-                color: AppColors.textPrimary,
-              ),
-            ),
-            const SizedBox(height: 7),
-            Text(
-              booking.status == BookingStatus.inProgress
-                  ? 'The active consultation with ${patient?.name ?? 'this patient'} will be cancelled. The full reserved fee will be returned and the patient will be notified.'
-                  : 'The appointment with ${patient?.name ?? 'this patient'} will be cancelled and the patient will be notified.',
-              textAlign: TextAlign.center,
-              style: GoogleFonts.outfit(
-                fontSize: 12.5,
-                height: 1.45,
-                color: AppColors.textSecondary,
-              ),
-            ),
-            const SizedBox(height: 20),
-            Row(
-              children: [
-                Expanded(
-                  child: TextButton(
-                    onPressed: () => Navigator.pop(sheetContext, true),
-                    style: TextButton.styleFrom(
-                      backgroundColor: const Color(0xFFF1F3F5),
-                      foregroundColor: const Color(0xFFB42318),
-                      padding: const EdgeInsets.symmetric(vertical: 13),
-                      shape: RoundedRectangleBorder(
-                        borderRadius: BorderRadius.circular(12),
-                      ),
-                    ),
-                    child: const Text(
-                      'Cancel appointment',
-                      style: TextStyle(fontSize: 13),
-                    ),
-                  ),
-                ),
-                const SizedBox(width: 10),
-                Expanded(
-                  child: TextButton(
-                    onPressed: () => Navigator.pop(sheetContext, false),
-                    style: TextButton.styleFrom(
-                      backgroundColor: const Color(0xFFF1F3F5),
-                      foregroundColor: AppColors.textPrimary,
-                      padding: const EdgeInsets.symmetric(vertical: 13),
-                      shape: RoundedRectangleBorder(
-                        borderRadius: BorderRadius.circular(12),
-                      ),
-                    ),
-                    child: const Text(
-                      'Keep appointment',
-                      style: TextStyle(fontSize: 13),
-                    ),
-                  ),
-                ),
-              ],
-            ),
-          ],
+            cancelLabel: strings['keepAppointment'],
+            confirmLabel: strings['cancelAppointmentConfirm'],
+            onCancel: () => Navigator.pop(sheetContext, false),
+            onConfirm: () => Navigator.pop(sheetContext, true),
+            icon: const V2Artwork('pending_schedule', width: 26),
+            destructive: true,
+          ),
         ),
       ),
     );
@@ -418,7 +371,10 @@ class _DoctorAppointmentsScreenState extends State<DoctorAppointmentsScreen>
                 const SizedBox(width: 10),
                 Expanded(
                   child: Text(
-                    'The appointment with ${patient?.name ?? 'the patient'} has been cancelled.',
+                    strings['cancelledAppointmentNotice'].replaceFirst(
+                      '{name}',
+                      patient?.name ?? strings['patientRole'],
+                    ),
                     style: TextStyle(color: Colors.white),
                   ),
                 ),
@@ -430,7 +386,7 @@ class _DoctorAppointmentsScreenState extends State<DoctorAppointmentsScreen>
       if (!mounted) return;
       ScaffoldMessenger.of(context).showSnackBar(
         SnackBar(
-          content: Text(_readableError(error)),
+          content: Text(strings['appointmentActionError']),
           behavior: SnackBarBehavior.floating,
         ),
       );
@@ -439,16 +395,17 @@ class _DoctorAppointmentsScreenState extends State<DoctorAppointmentsScreen>
     }
   }
 
-  void _openChat(BookingModel booking) {
+  void _openChat(BuildContext localized, BookingModel booking) {
+    final strings = V2Strings.of(localized);
     final patient = _patientsById[booking.patientId];
     Navigator.push(
       context,
       MaterialPageRoute(
         builder: (_) => ChatRoomScreen(
           bookingId: booking.id,
-          peerName: patient?.name ?? 'Patient',
+          peerName: patient?.name ?? strings['patientRole'],
           peerAvatarUrl: patient?.profileImage,
-          peerSubtitle: 'Patient',
+          peerSubtitle: strings['patientRole'],
           openFromHistory:
               booking.status == BookingStatus.completed ||
               booking.status == BookingStatus.cancelled,
@@ -462,11 +419,16 @@ class _DoctorAppointmentsScreenState extends State<DoctorAppointmentsScreen>
   }
 
   @override
-  Widget build(BuildContext context) {
-    if (widget.homeOnly) return _buildHome();
-    if (widget.historyOnly) return _buildHistoryScreen();
+  Widget build(BuildContext context) => V2Localized(
+    child: V2Surface(child: Builder(builder: _build)),
+  );
+
+  Widget _build(BuildContext context) {
+    final strings = V2Strings.of(context);
+    if (widget.homeOnly) return _buildHome(context);
+    if (widget.historyOnly) return _buildHistoryScreen(context);
     return Scaffold(
-      backgroundColor: const Color(0xFFF7F9FC),
+      backgroundColor: V2Colors.surface,
       body: Column(
         children: [
           _Header(),
@@ -475,7 +437,10 @@ class _DoctorAppointmentsScreenState extends State<DoctorAppointmentsScreen>
             child: _isLoading
                 ? const AppListShimmer(itemCount: 5, horizontalPadding: 16)
                 : _error != null
-                ? _ErrorState(message: _error!, onRetry: _load)
+                ? _ErrorState(
+                    message: strings['appointmentLoadError'],
+                    onRetry: _load,
+                  )
                 : TabBarView(
                     controller: _tabController,
                     children: [
@@ -485,12 +450,13 @@ class _DoctorAppointmentsScreenState extends State<DoctorAppointmentsScreen>
                         acceptingIds: _acceptingIds,
                         cancellingIds: _cancellingIds,
                         emptyIcon: Icons.event_available_outlined,
-                        emptyMessage:
-                            'No appointment requests right now.\nNew appointments will show up here.',
+                        emptyMessage: strings['noAppointmentRequests'],
                         onRefresh: _load,
-                        onAcceptBooking: _acceptBooking,
-                        onCancelBooking: _cancelBooking,
-                        onOpenChat: _openChat,
+                        onAcceptBooking: (booking) =>
+                            _acceptBooking(context, booking),
+                        onCancelBooking: (booking) =>
+                            _cancelBooking(context, booking),
+                        onOpenChat: (booking) => _openChat(context, booking),
                       ),
                       _AppointmentList(
                         bookings: _history,
@@ -499,12 +465,13 @@ class _DoctorAppointmentsScreenState extends State<DoctorAppointmentsScreen>
                         acceptingIds: _acceptingIds,
                         cancellingIds: _cancellingIds,
                         emptyIcon: Icons.history_rounded,
-                        emptyMessage:
-                            'Completed and cancelled appointments\nwill show up here.',
+                        emptyMessage: strings['noAppointmentHistory'],
                         onRefresh: _load,
-                        onAcceptBooking: _acceptBooking,
-                        onCancelBooking: _cancelBooking,
-                        onOpenChat: _openChat,
+                        onAcceptBooking: (booking) =>
+                            _acceptBooking(context, booking),
+                        onCancelBooking: (booking) =>
+                            _cancelBooking(context, booking),
+                        onOpenChat: (booking) => _openChat(context, booking),
                         historyStyle: true,
                       ),
                     ],
@@ -515,7 +482,8 @@ class _DoctorAppointmentsScreenState extends State<DoctorAppointmentsScreen>
     );
   }
 
-  Widget _buildHome() {
+  Widget _buildHome(BuildContext context) {
+    final strings = V2Strings.of(context);
     return Scaffold(
       backgroundColor: Colors.white,
       body: Column(
@@ -525,20 +493,25 @@ class _DoctorAppointmentsScreenState extends State<DoctorAppointmentsScreen>
             padding: const EdgeInsets.fromLTRB(20, 16, 20, 12),
             child: Row(
               children: [
-                Image.asset(
-                  logoHome,
-                  width: 125,
-                  height: 34,
-                  fit: BoxFit.contain,
-                  alignment: Alignment.centerLeft,
+                Flexible(
+                  child: Image.asset(
+                    logoHome,
+                    width: 125,
+                    height: 34,
+                    fit: BoxFit.contain,
+                    alignment: AlignmentDirectional.centerStart,
+                  ),
                 ),
+                const SizedBox(width: 12),
                 const Spacer(),
-                _OnlineStatusButton(
-                  isOnline: widget.isOnline,
-                  isUpdating: widget.isUpdatingAvailability,
-                  onTap: widget.onAvailabilityChanged == null
-                      ? null
-                      : () => widget.onAvailabilityChanged!(!widget.isOnline),
+                Flexible(
+                  child: _OnlineStatusButton(
+                    isOnline: widget.isOnline,
+                    isUpdating: widget.isUpdatingAvailability,
+                    onTap: widget.onAvailabilityChanged == null
+                        ? null
+                        : () => widget.onAvailabilityChanged!(!widget.isOnline),
+                  ),
                 ),
               ],
             ),
@@ -547,19 +520,23 @@ class _DoctorAppointmentsScreenState extends State<DoctorAppointmentsScreen>
             child: _isLoading
                 ? const AppListShimmer(itemCount: 5, horizontalPadding: 16)
                 : _error != null
-                ? _ErrorState(message: _error!, onRetry: _load)
+                ? _ErrorState(
+                    message: strings['appointmentLoadError'],
+                    onRetry: _load,
+                  )
                 : _AppointmentList(
                     bookings: _homeAppointments,
                     patientsById: _patientsById,
                     acceptingIds: _acceptingIds,
                     cancellingIds: _cancellingIds,
                     emptyIcon: Icons.event_available_outlined,
-                    emptyMessage:
-                        'No active appointments right now.\nNew patient requests will appear here.',
+                    emptyMessage: strings['noActiveAppointments'],
                     onRefresh: _load,
-                    onAcceptBooking: _acceptBooking,
-                    onCancelBooking: _cancelBooking,
-                    onOpenChat: _openChat,
+                    onAcceptBooking: (booking) =>
+                        _acceptBooking(context, booking),
+                    onCancelBooking: (booking) =>
+                        _cancelBooking(context, booking),
+                    onOpenChat: (booking) => _openChat(context, booking),
                   ),
           ),
         ],
@@ -567,121 +544,134 @@ class _DoctorAppointmentsScreenState extends State<DoctorAppointmentsScreen>
     );
   }
 
-  Widget _buildHistoryScreen() {
+  Widget _buildHistoryScreen(BuildContext context) {
+    final strings = V2Strings.of(context);
     return Scaffold(
-      backgroundColor: const Color(0xFFF7F9FC),
+      backgroundColor: V2Colors.surface,
       body: SafeArea(
         child: Column(
           children: [
-          _Header(
-            title: 'History',
-            showBackButton: widget.showBackButton,
-          ),
-          Container(
-            color: Colors.white,
-            padding: const EdgeInsets.fromLTRB(16, 8, 16, 18),
-            child: Column(
-              children: [
-                Row(
-                  children: List.generate(3, (index) {
-                    final selected = _historyPeriod == index;
-                    return Expanded(
-                      child: Padding(
-                        padding: const EdgeInsets.symmetric(horizontal: 4),
-                        child: Material(
-                          color: selected
-                              ? AppColors.brand
-                              : const Color(0xFFF3F4F6),
-                          borderRadius: BorderRadius.circular(12),
-                          child: InkWell(
-                            onTap: () => setState(() {
-                              _historyPeriod = index;
-                              _historyDate = DateTime.now();
-                            }),
+            _Header(
+              title: strings['consultationHistory'],
+              showBackButton: widget.showBackButton,
+            ),
+            Container(
+              color: Colors.white,
+              padding: const EdgeInsets.fromLTRB(16, 8, 16, 18),
+              child: Column(
+                children: [
+                  Row(
+                    children: List.generate(3, (index) {
+                      final selected = _historyPeriod == index;
+                      return Expanded(
+                        child: Padding(
+                          padding: const EdgeInsets.symmetric(horizontal: 4),
+                          child: Material(
+                            color: selected
+                                ? AppColors.brand
+                                : const Color(0xFFF3F4F6),
                             borderRadius: BorderRadius.circular(12),
-                            child: Padding(
-                              padding: const EdgeInsets.symmetric(vertical: 11),
-                              child: Text(
-                                ['Day', 'Week', 'Month'][index],
-                                textAlign: TextAlign.center,
-                                style: GoogleFonts.outfit(
-                                  fontSize: 13,
-                                  fontWeight: FontWeight.w500,
-                                  color: selected
-                                      ? Colors.white
-                                      : AppColors.textPrimary,
+                            child: InkWell(
+                              onTap: () => setState(() {
+                                _historyPeriod = index;
+                                _historyDate = DateTime.now();
+                              }),
+                              borderRadius: BorderRadius.circular(12),
+                              child: Padding(
+                                padding: const EdgeInsets.symmetric(
+                                  vertical: 11,
+                                ),
+                                child: Text(
+                                  strings[const [
+                                    'historyDay',
+                                    'historyWeek',
+                                    'historyMonth',
+                                  ][index]],
+                                  textAlign: TextAlign.center,
+                                  style: v2Type(
+                                    13,
+                                    17,
+                                    weight: FontWeight.w500,
+                                    color: selected
+                                        ? Colors.white
+                                        : AppColors.textPrimary,
+                                  ),
                                 ),
                               ),
                             ),
                           ),
                         ),
-                      ),
-                    );
-                  }),
-                ),
-                const SizedBox(height: 12),
-                Material(
-                  color: const Color(0xFFF3F4F6),
-                  borderRadius: BorderRadius.circular(12),
-                  child: InkWell(
-                    onTap: _pickHistoryDate,
+                      );
+                    }),
+                  ),
+                  const SizedBox(height: 12),
+                  Material(
+                    color: const Color(0xFFF3F4F6),
                     borderRadius: BorderRadius.circular(12),
-                    child: Padding(
-                      padding: const EdgeInsets.symmetric(
-                        horizontal: 13,
-                        vertical: 13,
-                      ),
-                      child: Row(
-                        children: [
-                          Icon(
-                            Icons.calendar_month_outlined,
-                            size: 18,
-                            color: AppColors.textSecondary,
-                          ),
-                          const SizedBox(width: 9),
-                          Expanded(
-                            child: Text(
-                              _historyDateLabel,
-                              style: GoogleFonts.outfit(
-                                fontSize: 13,
-                                fontWeight: FontWeight.w500,
-                                color: Colors.black,
+                    child: InkWell(
+                      onTap: _pickHistoryDate,
+                      borderRadius: BorderRadius.circular(12),
+                      child: Padding(
+                        padding: const EdgeInsets.symmetric(
+                          horizontal: 13,
+                          vertical: 13,
+                        ),
+                        child: Row(
+                          children: [
+                            Icon(
+                              Icons.calendar_month_outlined,
+                              size: 18,
+                              color: AppColors.textSecondary,
+                            ),
+                            const SizedBox(width: 9),
+                            Expanded(
+                              child: Text(
+                                _historyDateLabel,
+                                style: v2Type(
+                                  13,
+                                  17,
+                                  weight: FontWeight.w500,
+                                  color: Colors.black,
+                                ),
                               ),
                             ),
-                          ),
-                          const Icon(
-                            Icons.expand_more_rounded,
-                            color: Colors.black,
-                          ),
-                        ],
+                            const Icon(
+                              Icons.expand_more_rounded,
+                              color: Colors.black,
+                            ),
+                          ],
+                        ),
                       ),
                     ),
                   ),
-                ),
-              ],
+                ],
+              ),
             ),
-          ),
-          Expanded(
-            child: _isLoading
-                ? const AppListShimmer(itemCount: 5, horizontalPadding: 16)
-                : _error != null
-                ? _ErrorState(message: _error!, onRetry: _load)
-                : _AppointmentList(
-                    bookings: _filteredHistory,
-                    patientsById: _patientsById,
-                    ratingsByBookingId: _ratingsByBookingId,
-                    acceptingIds: _acceptingIds,
-                    cancellingIds: _cancellingIds,
-                    emptyIcon: Icons.history_rounded,
-                    emptyMessage:
-                        'No consultation history found for this period.',
-                    onRefresh: _load,
-                    onAcceptBooking: _acceptBooking,
-                    onCancelBooking: _cancelBooking,
-                    onOpenChat: _openChat,
-                    historyStyle: true,
-                  ),
-          ),
+            Expanded(
+              child: _isLoading
+                  ? const AppListShimmer(itemCount: 5, horizontalPadding: 16)
+                  : _error != null
+                  ? _ErrorState(
+                      message: strings['appointmentLoadError'],
+                      onRetry: _load,
+                    )
+                  : _AppointmentList(
+                      bookings: _filteredHistory,
+                      patientsById: _patientsById,
+                      ratingsByBookingId: _ratingsByBookingId,
+                      acceptingIds: _acceptingIds,
+                      cancellingIds: _cancellingIds,
+                      emptyIcon: Icons.history_rounded,
+                      emptyMessage: strings['noHistoryPeriod'],
+                      onRefresh: _load,
+                      onAcceptBooking: (booking) =>
+                          _acceptBooking(context, booking),
+                      onCancelBooking: (booking) =>
+                          _cancelBooking(context, booking),
+                      onOpenChat: (booking) => _openChat(context, booking),
+                      historyStyle: true,
+                    ),
+            ),
           ],
         ),
       ),
@@ -700,82 +690,44 @@ class _OnlineStatusButton extends StatelessWidget {
   final bool isUpdating;
   final VoidCallback? onTap;
 
-  static const Color _onlineColor = AppColors.brand;
-  static const Color _offlineColor = Color(0xFFE5E7EB);
-
   @override
   Widget build(BuildContext context) {
-    final backgroundColor = isOnline ? _onlineColor : _offlineColor;
-    final foregroundColor = isOnline ? Colors.white : const Color(0xFF4B5563);
-    final dotColor = isOnline ? Colors.white : const Color(0xFF9CA3AF);
-
-    return Semantics(
-      button: true,
-      toggled: isOnline,
-      label: isOnline ? 'Doctor is online' : 'Doctor is offline',
-      child: Material(
-        color: backgroundColor,
-        borderRadius: BorderRadius.circular(20),
-        child: InkWell(
-          onTap: isUpdating ? null : onTap,
-          borderRadius: BorderRadius.circular(20),
-          child: AnimatedContainer(
-            duration: const Duration(milliseconds: 200),
-            curve: Curves.easeOut,
-            height: 42, 
-            constraints: const BoxConstraints(minWidth: 102),
-            padding: const EdgeInsets.symmetric(horizontal: 14),
-            decoration: BoxDecoration(
-              color: backgroundColor,
-              borderRadius: BorderRadius.circular(20),
-              boxShadow: isOnline
-                  ? [
-                      BoxShadow(
-                        color: _onlineColor.withValues(alpha: 0.2),
-                        blurRadius: 14,
-                        offset: const Offset(0, 6),
-                      ),
-                    ]
-                  : null,
-            ),
-            child: Row(
-              mainAxisSize: MainAxisSize.min,
-              mainAxisAlignment: MainAxisAlignment.center,
-              children: [
-                if (isUpdating)
-                  SizedBox(
-                    width: 12,
-                    height: 12,
-                    child: CircularProgressIndicator(
-                      strokeWidth: 2,
-                      color: foregroundColor,
-                    ),
-                  )
-                else
-                  Container(
-                    width: 9,
-                    height: 9,
-                    decoration: BoxDecoration(
-                      color: dotColor,
-                      shape: BoxShape.circle,
-                    ),
-                  ),
-                const SizedBox(width: 7),
-                AnimatedSwitcher(
-                  duration: const Duration(milliseconds: 160),
-                  child: Text(
-                    isOnline ? 'Online' : 'Offline',
-                    key: ValueKey(isOnline),
-                    style: GoogleFonts.outfit(
-                      fontSize: 14,
-                      fontWeight: FontWeight.w500,
-                      color: foregroundColor,
-                    ),
-                  ),
+    final strings = V2Strings.of(context);
+    final label = strings[isOnline ? 'onlineStatus' : 'offlineStatus'];
+    final foreground = isOnline ? V2Colors.brand : V2Colors.detail;
+    return V2Tap(
+      label: label,
+      selected: isOnline,
+      onTap: isUpdating ? null : onTap,
+      child: Container(
+        padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
+        constraints: const BoxConstraints(minHeight: V2Metrics.touch),
+        decoration: BoxDecoration(
+          color: isOnline ? V2Colors.paleBlue : V2Colors.neutral,
+          borderRadius: BorderRadius.circular(25),
+        ),
+        child: Row(
+          mainAxisSize: MainAxisSize.min,
+          spacing: 6,
+          children: [
+            if (isUpdating)
+              SizedBox.square(
+                dimension: 12,
+                child: CircularProgressIndicator(
+                  strokeWidth: 2,
+                  color: foreground,
                 ),
-              ],
+              )
+            else
+              Icon(
+                Icons.circle,
+                size: 9,
+                color: isOnline ? V2Colors.available : V2Colors.muted,
+              ),
+            Flexible(
+              child: Text(label, style: v2Type(14, 19, color: foreground)),
             ),
-          ),
+          ],
         ),
       ),
     );
@@ -787,11 +739,8 @@ class _OnlineStatusButton extends StatelessWidget {
 // ---------------------------------------------------------------------------
 
 class _Header extends StatelessWidget {
-  const _Header({
-    this.title = 'Appointments',
-    this.showBackButton = false,
-  });
-  final String title;
+  const _Header({this.title, this.showBackButton = false});
+  final String? title;
   final bool showBackButton;
   @override
   Widget build(BuildContext context) {
@@ -814,19 +763,25 @@ class _Header extends StatelessWidget {
             IconButton(
               onPressed: () => Navigator.pop(context),
               padding: EdgeInsets.zero,
-              constraints: const BoxConstraints.tightFor(
-                width: 38,
-                height: 38,
+              constraints: const BoxConstraints.tightFor(width: 38, height: 38),
+              icon: const V2Artwork(
+                'header_back',
+                width: 22,
+                directional: true,
               ),
-              icon: const V2Artwork('header_back', width: 22, directional: true),
             ),
             const SizedBox(width: 8),
           ],
           Expanded(
             child: Text(
-              title,
-              style: v2Type(20, 26, weight: FontWeight.w500,
-                tracking: -4, percent: true),
+              title ?? V2Strings.of(context)['appointments'],
+              style: v2Type(
+                20,
+                26,
+                weight: FontWeight.w500,
+                tracking: -4,
+                percent: true,
+              ),
             ),
           ),
         ],
@@ -842,27 +797,32 @@ class _TabBarSection extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final strings = V2Strings.of(context);
     return Container(
       color: Colors.white,
       padding: const EdgeInsets.fromLTRB(20, 0, 20, 4),
       child: TabBar(
         controller: controller,
         isScrollable: false,
-        labelColor: AppColors.brand,
-        unselectedLabelColor: AppColors.textSecondary,
-        indicatorColor: AppColors.brand,
+        labelColor: V2Colors.brand,
+        unselectedLabelColor: V2Colors.detail,
+        indicatorColor: V2Colors.brand,
         indicatorSize: TabBarIndicatorSize.label,
-        labelStyle: GoogleFonts.outfit(
-          fontSize: 13.5,
-          fontWeight: FontWeight.w500,
-        ),
-        unselectedLabelStyle: GoogleFonts.outfit(
-          fontSize: 13.5,
-          fontWeight: FontWeight.w500,
-        ),
-        tabs: const [
-          Tab(text: 'Upcoming'),
-          Tab(text: 'History'),
+        labelStyle: v2Type(14, 19, weight: FontWeight.w500),
+        unselectedLabelStyle: v2Type(14, 19, weight: FontWeight.w500),
+        tabs: [
+          Tab(
+            child: Text(
+              strings['appointmentUpcoming'],
+              textAlign: TextAlign.center,
+            ),
+          ),
+          Tab(
+            child: Text(
+              strings['consultationHistory'],
+              textAlign: TextAlign.center,
+            ),
+          ),
         ],
       ),
     );
@@ -970,11 +930,11 @@ class _EmptyState extends StatelessWidget {
           Text(
             message,
             textAlign: TextAlign.center,
-            style: GoogleFonts.outfit(
-              fontSize: 13.5,
-              fontWeight: FontWeight.w500,
+            style: v2Type(
+              13.5,
+              18,
+              weight: FontWeight.w500,
               color: AppColors.textSecondary,
-              height: 1.5,
             ),
           ),
         ],
@@ -1006,11 +966,11 @@ class _ErrorState extends StatelessWidget {
             Text(
               message,
               textAlign: TextAlign.center,
-              style: GoogleFonts.outfit(
-                fontSize: 13.5,
-                fontWeight: FontWeight.w500,
+              style: v2Type(
+                13.5,
+                18,
+                weight: FontWeight.w500,
                 color: AppColors.textSecondary,
-                height: 1.5,
               ),
             ),
             const SizedBox(height: 16),
@@ -1018,7 +978,7 @@ class _ErrorState extends StatelessWidget {
               onPressed: onRetry,
               child: Text(
                 'Try again',
-                style: GoogleFonts.outfit(fontWeight: FontWeight.w500),
+                style: v2Type(14, 19, weight: FontWeight.w500),
               ),
             ),
           ],
@@ -1135,9 +1095,10 @@ class _DoctorHistoryCardState extends State<_DoctorHistoryCard> {
                             patient?.name ?? 'Patient unavailable',
                             maxLines: 1,
                             overflow: TextOverflow.ellipsis,
-                            style: GoogleFonts.outfit(
-                              fontSize: 15.5,
-                              fontWeight: FontWeight.w500,
+                            style: v2Type(
+                              15.5,
+                              20,
+                              weight: FontWeight.w500,
                               color: AppColors.textPrimary,
                             ),
                           ),
@@ -1148,8 +1109,9 @@ class _DoctorHistoryCardState extends State<_DoctorHistoryCard> {
                                 : 'Patient consultation',
                             maxLines: 1,
                             overflow: TextOverflow.ellipsis,
-                            style: GoogleFonts.outfit(
-                              fontSize: 12,
+                            style: v2Type(
+                              12,
+                              16,
                               color: AppColors.textSecondary,
                             ),
                           ),
@@ -1172,9 +1134,10 @@ class _DoctorHistoryCardState extends State<_DoctorHistoryCard> {
                       ),
                       child: Text(
                         completed ? 'Completed' : 'Cancelled',
-                        style: GoogleFonts.outfit(
-                          fontSize: 11.5,
-                          fontWeight: FontWeight.w500,
+                        style: v2Type(
+                          11.5,
+                          15,
+                          weight: FontWeight.w500,
                           color: statusColor,
                         ),
                       ),
@@ -1182,10 +1145,7 @@ class _DoctorHistoryCardState extends State<_DoctorHistoryCard> {
                     const Spacer(),
                     Text(
                       _formatDate(date),
-                      style: GoogleFonts.outfit(
-                        fontSize: 12,
-                        color: AppColors.textSecondary,
-                      ),
+                      style: v2Type(12, 16, color: AppColors.textSecondary),
                     ),
                     const SizedBox(width: 5),
                     Icon(
@@ -1239,7 +1199,7 @@ class _DoctorHistoryCardState extends State<_DoctorHistoryCard> {
                           value: _formatDate(date, time: true),
                         ),
                         const SizedBox(height: 10),
-                        _HistoryDetailRow( 
+                        _HistoryDetailRow(
                           label: 'Consultation fee',
                           value:
                               'Rs. ${booking.consultationFee.toStringAsFixed(0)}',
@@ -1267,16 +1227,19 @@ class _DoctorHistoryCardState extends State<_DoctorHistoryCard> {
                               ),
                               label: Text(
                                 'View chat',
-                                style: GoogleFonts.outfit(
-                                  fontSize: 12.5,
-                                  fontWeight: FontWeight.w500,
+                                style: v2Type(
+                                  12.5,
+                                  16,
+                                  weight: FontWeight.w500,
                                 ),
                               ),
                               style: OutlinedButton.styleFrom(
                                 foregroundColor: AppColors.brand,
                                 backgroundColor: Colors.white,
                                 side: BorderSide(
-                                  color: AppColors.brand.withValues(alpha: 0.25),
+                                  color: AppColors.brand.withValues(
+                                    alpha: 0.25,
+                                  ),
                                 ),
                                 padding: const EdgeInsets.symmetric(
                                   horizontal: 14,
@@ -1315,10 +1278,7 @@ class _HistoryDetailRow extends StatelessWidget {
       Expanded(
         child: Text(
           label,
-          style: GoogleFonts.outfit(
-            fontSize: 12,
-            color: AppColors.textSecondary,
-          ),
+          style: v2Type(12, 16, color: AppColors.textSecondary),
         ),
       ),
       const SizedBox(width: 16),
@@ -1326,9 +1286,10 @@ class _HistoryDetailRow extends StatelessWidget {
         child: Text(
           value,
           textAlign: TextAlign.right,
-          style: GoogleFonts.outfit(
-            fontSize: 12.5,
-            fontWeight: FontWeight.w500,
+          style: v2Type(
+            12.5,
+            16,
+            weight: FontWeight.w500,
             color: AppColors.textPrimary,
           ),
         ),
@@ -1364,16 +1325,13 @@ class _HistoryMetaPill extends StatelessWidget {
         const SizedBox(width: 5),
         Text(
           text,
-          style: GoogleFonts.outfit(
-            fontSize: 11,
-            fontWeight: FontWeight.w500,
-            color: color,
-          ),
+          style: v2Type(11, 15, weight: FontWeight.w500, color: color),
         ),
       ],
     ),
   );
 }
+
 class _AppointmentTile extends StatelessWidget {
   final BookingModel booking;
   final UserModel? patient;
@@ -1408,26 +1366,10 @@ class _AppointmentTile extends StatelessWidget {
       booking.status == BookingStatus.inProgress ||
       booking.isFollowUpOpen;
 
-  String get _subtitle {
-    if (booking.hasScheduledFollowUp) return 'Follow-up Consultation';
-    switch (booking.status) {
-      case BookingStatus.pending:
-        return 'Consultation Request';
-      case BookingStatus.accepted:
-        return 'In consultation';
-      case BookingStatus.inProgress:
-        return 'In progress';
-      case BookingStatus.completed:
-        return 'Completed';
-      case BookingStatus.cancelled:
-        return 'Cancelled';
-    }
-  }
-
-  ({String label, Color color, Color bg}) get _pill {
+  ({String label, Color color, Color bg}) _pill(V2Strings strings) {
     if (booking.hasScheduledFollowUp) {
       return (
-        label: 'Follow-up',
+        label: strings['followUp'],
         color: const Color(0xFF175CD3),
         bg: const Color(0xFFEAF3FF),
       );
@@ -1435,19 +1377,19 @@ class _AppointmentTile extends StatelessWidget {
     switch (booking.status) {
       case BookingStatus.pending:
         return (
-          label: 'NEW',
+          label: strings['appointmentNew'],
           color: const Color(0xFFB54708),
           bg: const Color(0xFFFEF0E1),
         );
       case BookingStatus.accepted:
         return (
-          label: 'In consultation',
+          label: strings['inConsultation'],
           color: const Color(0xFF16834A),
           bg: const Color(0xFFE7F6EC),
         );
       case BookingStatus.inProgress:
         return (
-          label: 'In progress',
+          label: strings['inProgress'],
           color: const Color(0xFF16834A),
           bg: const Color(0xFFE7F6EC),
         );
@@ -1455,41 +1397,36 @@ class _AppointmentTile extends StatelessWidget {
       case BookingStatus.cancelled:
         return (
           label: booking.status == BookingStatus.completed
-              ? 'Completed'
-              : 'Cancelled',
+              ? strings['completed']
+              : strings['cancelled'],
           color: AppColors.textSecondary,
           bg: const Color(0xFFF1F3F5),
         );
     }
   }
 
-  static const _months = [
-    'Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun',
-    'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec',
-  ];
-
-  String _formatDateTime(DateTime dateTime) {
-    final local = dateTime.toLocal();
-    final month = _months[local.month - 1];
-    final hour12 = local.hour % 12 == 0 ? 12 : local.hour % 12;
-    final minute = local.minute.toString().padLeft(2, '0');
-    final period = local.hour >= 12 ? 'PM' : 'AM';
-    return '$month ${local.day}, ${local.year} · $hour12:$minute $period';
-  }
-
   @override
   Widget build(BuildContext context) {
-    final pill = _pill;
-    final timeLabel = booking.hasScheduledFollowUp
-        ? _formatDateTime(booking.followUpDate!)
-        : _formatDateTime(booking.createdAt);
+    final strings = V2Strings.of(context);
+    final pill = _pill(strings);
+    final date = booking.hasScheduledFollowUp
+        ? booking.followUpDate!
+        : booking.createdAt;
+    final local = date.toLocal();
+    final material = MaterialLocalizations.of(context);
+    final time = TimeOfDay.fromDateTime(local);
+    final timeLabel =
+        '${material.formatShortDate(local)} · ${material.formatTimeOfDay(time)}';
 
     final showSecondary = _canCancel;
-    final secondaryLabel =
-        booking.status == BookingStatus.pending ? 'Decline' : 'Cancel';
+    final secondaryLabel = booking.status == BookingStatus.pending
+        ? strings['declineRequest']
+        : strings['cancel'];
 
     final showPrimary = _canAccept || _canChat;
-    final primaryLabel = _canAccept ? 'Accept' : 'Message';
+    final primaryLabel = _canAccept
+        ? strings['acceptRequest']
+        : strings['message'];
     final primaryIcon = _canAccept
         ? Icons.check_rounded
         : Icons.chat_bubble_outline_rounded;
@@ -1498,15 +1435,8 @@ class _AppointmentTile extends StatelessWidget {
 
     return Container(
       decoration: BoxDecoration(
-        color: Colors.white,
-        borderRadius: BorderRadius.circular(16),
-        boxShadow: [
-          BoxShadow(
-            color: Colors.black.withValues(alpha: 0.05),
-            blurRadius: 14,
-            offset: const Offset(0, 5),
-          ),
-        ],
+        color: V2Colors.neutral,
+        borderRadius: BorderRadius.circular(18),
       ),
       padding: const EdgeInsets.fromLTRB(13, 13, 13, 12),
       child: Column(
@@ -1515,23 +1445,19 @@ class _AppointmentTile extends StatelessWidget {
           Row(
             crossAxisAlignment: CrossAxisAlignment.center,
             children: [
-              CircleAvatar(
-                radius: 21,
-                backgroundColor: const Color(0xFFF1F3F5),
-                backgroundImage: _hasImage
+              V2Avatar(
+                diameter: 44,
+                background: V2Colors.surface,
+                image: _hasImage
                     ? CachedNetworkImageProvider(patient!.profileImage!)
                     : null,
-                child: _hasImage
-                    ? null
-                    : AppIcon(
-                        Icons.person_rounded,
-                        size: 20,
-                        color: AppColors.textSecondary,
-                      ),
+                fallback: const V2Artwork(
+                  'profile',
+                  width: 21,
+                  tint: V2Colors.detail,
+                ),
               ),
               const SizedBox(width: 11),
-              // Name, subtitle, and time all live in ONE column so their
-              // left edges align automatically — no manual pixel math.
               Expanded(
                 child: Column(
                   crossAxisAlignment: CrossAxisAlignment.start,
@@ -1541,12 +1467,13 @@ class _AppointmentTile extends StatelessWidget {
                       children: [
                         Expanded(
                           child: Text(
-                            patient?.name ?? 'Patient unavailable',
+                            patient?.name ?? strings['patientUnavailable'],
                             maxLines: 1,
                             overflow: TextOverflow.ellipsis,
-                            style: GoogleFonts.outfit(
-                              fontSize: 15.5,
-                              fontWeight: FontWeight.w500,
+                            style: v2Type(
+                              15.5,
+                              20,
+                              weight: FontWeight.w500,
                               color: AppColors.textPrimary,
                             ),
                           ),
@@ -1563,9 +1490,10 @@ class _AppointmentTile extends StatelessWidget {
                           ),
                           child: Text(
                             pill.label,
-                            style: GoogleFonts.outfit(
-                              fontSize: 10,
-                              fontWeight: FontWeight.w500,
+                            style: v2Type(
+                              10,
+                              13,
+                              weight: FontWeight.w500,
                               color: pill.color,
                             ),
                           ),
@@ -1573,8 +1501,7 @@ class _AppointmentTile extends StatelessWidget {
                       ],
                     ),
                     const SizedBox(height: 2),
-                   
-                   
+
                     Row(
                       children: [
                         AppIcon(
@@ -1588,8 +1515,9 @@ class _AppointmentTile extends StatelessWidget {
                             timeLabel,
                             maxLines: 1,
                             overflow: TextOverflow.ellipsis,
-                            style: GoogleFonts.outfit(
-                              fontSize: 11.5,
+                            style: v2Type(
+                              11.5,
+                              15,
                               color: AppColors.textSecondary,
                             ),
                           ),
@@ -1666,22 +1594,23 @@ class _PillActionButton extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    return SizedBox(
-      height: 40,
+    return ConstrainedBox(
+      constraints: const BoxConstraints(minHeight: V2Metrics.touch),
       child: TextButton(
         onPressed: busy ? null : onTap,
         style: TextButton.styleFrom(
-          backgroundColor: filled ? AppColors.brand : Colors.transparent,
-          foregroundColor: filled ? Colors.white : const Color(0xFF9CA3AF),
+          textStyle: v2Type(14, 19, weight: FontWeight.w500),
+          backgroundColor: filled ? V2Colors.brand : V2Colors.surface,
+          foregroundColor: filled ? Colors.white : V2Colors.ink,
           disabledBackgroundColor: filled
               ? AppColors.brand.withValues(alpha: .6)
               : Colors.transparent,
           disabledForegroundColor: filled
               ? Colors.white
               : const Color(0xFF9CA3AF),
-          padding: EdgeInsets.zero,
+          padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 9),
           shape: RoundedRectangleBorder(
-            borderRadius: BorderRadius.circular(12),
+            borderRadius: BorderRadius.circular(25),
             side: filled
                 ? BorderSide.none
                 : const BorderSide(color: Color(0xFFE9EBEE), width: 1),
@@ -1710,20 +1639,15 @@ class _PillActionButton extends StatelessWidget {
                       ),
                       // Explicit color overrides the white foregroundColor
                       // this button would otherwise pass down via IconTheme.
-                      child: iconWidget ??
+                      child:
+                          iconWidget ??
                           (icon != null
                               ? AppIcon(icon, size: 13, color: AppColors.brand)
                               : const SizedBox.shrink()),
                     ),
                     const SizedBox(width: 7),
                   ],
-                  Text(
-                    label,
-                    style: GoogleFonts.outfit(
-                      fontSize: filled ? 13.5 : 13,
-                      fontWeight: filled ? FontWeight.w500 : FontWeight.w500,
-                    ),
-                  ),
+                  Flexible(child: Text(label, textAlign: TextAlign.center)),
                 ],
               ),
       ),

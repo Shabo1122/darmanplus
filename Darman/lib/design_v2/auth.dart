@@ -136,6 +136,7 @@ class V2AccountBar extends StatelessWidget {
     required this.onBack,
     this.titleStyle,
     this.separatorColor,
+    this.separatorGap = 0,
   });
 
   final String title;
@@ -143,6 +144,7 @@ class V2AccountBar extends StatelessWidget {
   final VoidCallback onBack;
   final TextStyle? titleStyle;
   final Color? separatorColor;
+  final double separatorGap;
 
   @override
   Widget build(BuildContext context) => Column(
@@ -180,6 +182,7 @@ class V2AccountBar extends StatelessWidget {
           ],
         ),
       ),
+      SizedBox(height: separatorGap),
       SizedBox(
         width: double.infinity,
         height: 1,
@@ -482,6 +485,7 @@ class V2OnboardingInput extends StatelessWidget {
     this.focusNode,
     this.error,
     this.enabled = true,
+    this.labelGap = 6,
   });
 
   final String label;
@@ -490,6 +494,7 @@ class V2OnboardingInput extends StatelessWidget {
   final FocusNode? focusNode;
   final String? error;
   final bool enabled;
+  final double labelGap;
 
   @override
   Widget build(BuildContext context) => Column(
@@ -505,7 +510,7 @@ class V2OnboardingInput extends StatelessWidget {
           percent: true,
         ),
       ),
-      const SizedBox(height: 6),
+      SizedBox(height: labelGap),
       Container(
         constraints: const BoxConstraints(minHeight: 54),
         alignment: AlignmentDirectional.centerStart,

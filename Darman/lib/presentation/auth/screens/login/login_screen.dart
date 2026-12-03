@@ -794,6 +794,16 @@ class _LoginScreenState extends State<LoginScreen>
   String _messageForError(Object error) {
     final code = error.toString().replaceFirst('Exception: ', '');
 
+    if (widget.modal) {
+      return V2Strings.of(context)[switch (code) {
+        'phone_not_registered_whatsapp' => 'authPhoneWhatsAppError',
+        'max_attempts_reached' => 'authRateLimitError',
+        'resend_too_soon' => 'authResendWaitError',
+        'invalid_phone' || 'invalid_phone_format' => 'authPhoneInvalidError',
+        _ => 'authSendError',
+      }];
+    }
+
     switch (code) {
       case 'phone_not_registered_whatsapp':
         return 'This number is not available on WhatsApp.';
@@ -820,7 +830,9 @@ class _LoginScreenState extends State<LoginScreen>
         bottomSheetHeight: MediaQuery.of(context).size.height * 0.65,
         borderRadius: const BorderRadius.vertical(top: Radius.circular(20)),
         inputDecoration: InputDecoration(
-          labelText: 'Search country or code',
+          labelText: widget.modal
+              ? V2Strings.of(context)['countrySearch']
+              : 'Search country or code',
           prefixIcon: const Icon(Icons.search, size: 20),
           filled: true,
           fillColor: const Color(0xFFF2F4F7),
@@ -869,7 +881,8 @@ class _LoginScreenState extends State<LoginScreen>
             onEditNumber: () => setState(() => _pendingOtpPhone = null),
           ),
           null => V2AuthSheet(
-            title: strings[_doctorRegistration ? 'register' : 'signIn'],
+            title:
+                strings[_doctorRegistration ? 'registerDoctorTitle' : 'signIn'],
             phoneLabel: strings['phone'],
             countryLabel: strings['country'],
             countryCode: '+${_selectedCountry.phoneCode}',
@@ -883,7 +896,10 @@ class _LoginScreenState extends State<LoginScreen>
               LengthLimitingTextInputFormatter(_maxInputLength),
             ],
             sendLabel: strings['sendCode'],
-            registerLabel: strings[_doctorRegistration ? 'signIn' : 'register'],
+            registerLabel:
+                strings[_doctorRegistration
+                    ? 'registerPatientLogin'
+                    : 'register'],
             closeLabel: strings['dismiss'],
             busy: isLoading,
             error: _errorText,

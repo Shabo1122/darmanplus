@@ -247,129 +247,161 @@ class _DoctorDocumentScreenState extends State<DoctorDocumentScreen> {
       floatingActionButton: const AuthCustomerCareButton(),
       floatingActionButtonLocation: FloatingActionButtonLocation.endTop,
       body: SafeArea(
-        child: Center(
-          child: ConstrainedBox(
-            constraints: const BoxConstraints(maxWidth: 480),
-            child: V2SheetSurface(
-              child: SingleChildScrollView(
-                keyboardDismissBehavior:
-                    ScrollViewKeyboardDismissBehavior.onDrag,
-                child: Column(
-                  mainAxisSize: MainAxisSize.min,
-                  children: [
-                    V2AuthSheetHeading(
-                      title: strings['verifyProfile'],
-                      closeLabel: strings['dismiss'],
-                      onClose: Navigator.canPop(context) && !isSubmitting
-                          ? () => Navigator.pop(context)
-                          : null,
-                    ),
-                    Padding(
-                      padding: const EdgeInsets.fromLTRB(24, 0, 24, 24),
-                      child: Column(
-                        crossAxisAlignment: CrossAxisAlignment.stretch,
-                        children: [
-                          Text(
-                            strings['verifyProfileDetail'],
-                            style: v2Type(
-                              15,
-                              21,
-                              tracking: -1,
-                              percent: true,
-                              color: V2Colors.ink.withValues(alpha: .69),
-                            ),
-                          ),
-                          const SizedBox(height: 16),
-                          V2OnboardingInput(
-                            label: strings['fullName'],
-                            hint: strings['enterFullName'],
-                            controller: _nameController,
-                            focusNode: _nameFocus,
-                            enabled: !isSubmitting,
-                            error: _nameError == null
-                                ? null
-                                : strings['enterFullName'],
-                          ),
-                          const SizedBox(height: 20),
-                          V2OnboardingAction(
-                            title:
-                                strings[_profilePhoto == null
-                                    ? 'addPhoto'
-                                    : 'changePhoto'],
-                            leading: V2Avatar(
-                              diameter: 45,
-                              image: _profilePhoto == null
-                                  ? null
-                                  : FileImage(_profilePhoto!),
-                              background: V2Colors.surface,
-                              fallback: const V2Artwork('profile', width: 20),
-                            ),
-                            onTap: isSubmitting || _isPickingPhoto
-                                ? null
-                                : _pickProfilePhoto,
-                          ),
-                          if (_photoError != null)
-                            V2FormError(strings['photoRequired']),
-                          const SizedBox(height: 22),
-                          DoctorSpokenLanguageChoices(
-                            selection: _languageSelection,
-                            onChange: isSubmitting
-                                ? null
-                                : (code) => setState(() {
-                                    _languagesTouched = true;
-                                    if (!_languageSelection.add(code))
-                                      _languageSelection.remove(code);
-                                  }),
-                          ),
-                          const SizedBox(height: 25),
-                          V2OnboardingAction(
-                            title:
-                                strings[hasDocument
-                                    ? 'changeLicence'
-                                    : 'uploadLicence'],
-                            leading: const SizedBox.square(
-                              dimension: 27,
-                              child: Center(
-                                child: V2Artwork(
-                                  'onboarding_upload',
-                                  width: 22,
-                                ),
-                              ),
-                            ),
-                            onTap: isSubmitting ? null : _pickDocument,
-                          ),
-                          for (final (index, document)
-                              in doctorDocuments.indexed)
-                            ListTile(
-                              contentPadding: EdgeInsets.zero,
-                              title: Text(document.name, style: v2Type(13, 18)),
-                              trailing: V2IconAction(
-                                label: strings['removeDocument'],
-                                onPressed: isSubmitting
-                                    ? null
-                                    : () => _removeDocument(index),
-                                art: const V2Artwork('auth_close', width: 20),
-                              ),
-                            ),
-                          const SizedBox(height: 28),
-                          if (isSubmitting)
-                            const SizedBox(
-                              height: 50,
-                              child: Center(child: CircularProgressIndicator()),
-                            )
-                          else
-                            V2PrimaryButton(
-                              label: strings['submitVerification'],
-                              onPressed: _canSubmit ? _submitDocuments : null,
-                            ),
-                        ],
-                      ),
-                    ),
-                  ],
+        child: Stack(
+          fit: StackFit.expand,
+          children: [
+            Align(
+              alignment: Alignment.topCenter,
+              child: ExcludeSemantics(
+                child: IgnorePointer(
+                  child: V2AccountBar(
+                    title: strings['profile'],
+                    backLabel: strings['back'],
+                    onBack: () {},
+                  ),
                 ),
               ),
             ),
-          ),
+            ColoredBox(color: V2AuthSheet.scrim),
+            Align(
+              alignment: Alignment.bottomCenter,
+              child: ConstrainedBox(
+                constraints: const BoxConstraints(maxWidth: 480),
+                child: V2SheetSurface(
+                  child: SingleChildScrollView(
+                    keyboardDismissBehavior:
+                        ScrollViewKeyboardDismissBehavior.onDrag,
+                    child: Column(
+                      mainAxisSize: MainAxisSize.min,
+                      children: [
+                        V2AuthSheetHeading(
+                          title: strings['verifyProfile'],
+                          closeLabel: strings['dismiss'],
+                          onClose: Navigator.canPop(context) && !isSubmitting
+                              ? () => Navigator.pop(context)
+                              : null,
+                        ),
+                        Padding(
+                          padding: const EdgeInsets.fromLTRB(24, 0, 24, 24),
+                          child: Column(
+                            crossAxisAlignment: CrossAxisAlignment.stretch,
+                            children: [
+                              Text(
+                                strings['verifyProfileDetail'],
+                                style: v2Type(
+                                  15,
+                                  21,
+                                  tracking: -1,
+                                  percent: true,
+                                  color: V2Colors.ink.withValues(alpha: .69),
+                                ),
+                              ),
+                              const SizedBox(height: 16),
+                              V2OnboardingInput(
+                                label: strings['fullName'],
+                                hint: strings['enterFullName'],
+                                controller: _nameController,
+                                focusNode: _nameFocus,
+                                enabled: !isSubmitting,
+                                error: _nameError == null
+                                    ? null
+                                    : strings['enterFullName'],
+                              ),
+                              const SizedBox(height: 20),
+                              V2OnboardingAction(
+                                title:
+                                    strings[_profilePhoto == null
+                                        ? 'addPhoto'
+                                        : 'changePhoto'],
+                                leading: V2Avatar(
+                                  diameter: 45,
+                                  image: _profilePhoto == null
+                                      ? null
+                                      : FileImage(_profilePhoto!),
+                                  background: V2Colors.surface,
+                                  fallback: const V2Artwork(
+                                    'profile',
+                                    width: 20,
+                                  ),
+                                ),
+                                onTap: isSubmitting || _isPickingPhoto
+                                    ? null
+                                    : _pickProfilePhoto,
+                              ),
+                              if (_photoError != null)
+                                V2FormError(strings['photoRequired']),
+                              const SizedBox(height: 22),
+                              DoctorSpokenLanguageChoices(
+                                selection: _languageSelection,
+                                onChange: isSubmitting
+                                    ? null
+                                    : (code) => setState(() {
+                                        _languagesTouched = true;
+                                        if (!_languageSelection.add(code))
+                                          _languageSelection.remove(code);
+                                      }),
+                              ),
+                              const SizedBox(height: 25),
+                              V2OnboardingAction(
+                                title:
+                                    strings[hasDocument
+                                        ? 'changeLicence'
+                                        : 'uploadLicence'],
+                                leading: const SizedBox.square(
+                                  dimension: 27,
+                                  child: Center(
+                                    child: V2Artwork(
+                                      'onboarding_upload',
+                                      width: 22,
+                                    ),
+                                  ),
+                                ),
+                                onTap: isSubmitting ? null : _pickDocument,
+                              ),
+                              for (final (index, document)
+                                  in doctorDocuments.indexed)
+                                ListTile(
+                                  contentPadding: EdgeInsets.zero,
+                                  title: Text(
+                                    document.name,
+                                    style: v2Type(13, 18),
+                                  ),
+                                  trailing: V2IconAction(
+                                    label: strings['removeDocument'],
+                                    onPressed: isSubmitting
+                                        ? null
+                                        : () => _removeDocument(index),
+                                    art: const V2Artwork(
+                                      'auth_close',
+                                      width: 20,
+                                    ),
+                                  ),
+                                ),
+                              const SizedBox(height: 28),
+                              if (isSubmitting)
+                                const SizedBox(
+                                  height: 50,
+                                  child: Center(
+                                    child: CircularProgressIndicator(),
+                                  ),
+                                )
+                              else
+                                V2PrimaryButton(
+                                  label: strings['submitVerification'],
+                                  onPressed: _canSubmit
+                                      ? _submitDocuments
+                                      : null,
+                                ),
+                            ],
+                          ),
+                        ),
+                      ],
+                    ),
+                  ),
+                ),
+              ),
+            ),
+          ],
         ),
       ),
     );

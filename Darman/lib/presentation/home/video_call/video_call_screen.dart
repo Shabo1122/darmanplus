@@ -1,3 +1,5 @@
+import 'package:darmaan/design_v2/foundation.dart';
+import 'package:darmaan/design_v2/localization.dart';
 import 'dart:async';
 import 'dart:math' as math;
 
@@ -60,7 +62,7 @@ class _VideoCallScreenState extends State<VideoCallScreen> {
   bool _permissionPermanentlyDenied = false;
   bool _localVideoReady = false;
 
-  String _status = 'Preparing secure video call…';
+  String _statusKey = 'callPreparing';
   String? _error;
   Offset? _previewOffset;
 
@@ -102,7 +104,7 @@ class _VideoCallScreenState extends State<VideoCallScreen> {
       setState(() {
         _error = null;
         _permissionPermanentlyDenied = false;
-        _status = 'Connecting…';
+        _statusKey = 'callConnecting';
         _isReconnecting = false;
         _joinedChannel = false;
         _remoteUid = null;
@@ -228,7 +230,8 @@ class _VideoCallScreenState extends State<VideoCallScreen> {
   }
 
   void _registerEngineEvents(RtcEngine engine) {
-    bool isCurrentEngine() => mounted && identical(_engine, engine) && !_leaving;
+    bool isCurrentEngine() =>
+        mounted && identical(_engine, engine) && !_leaving;
 
     engine.registerEventHandler(
       RtcEngineEventHandler(
@@ -239,9 +242,9 @@ class _VideoCallScreenState extends State<VideoCallScreen> {
           setState(() {
             _isReconnecting = false;
             _error = null;
-            _status = _remoteUid == null
-                ? 'Waiting for ${widget.peerName}…'
-                : (_remoteVideoReady ? 'Connected' : 'Connecting video…');
+            _statusKey = _remoteUid == null
+                ? 'callWaitingPeer'
+                : (_remoteVideoReady ? 'callConnected' : 'callConnectingVideo');
           });
           try {
             await _repository.markJoined(widget.bookingId);
@@ -256,7 +259,7 @@ class _VideoCallScreenState extends State<VideoCallScreen> {
             _remoteVideoReady = false;
             _remoteVideoMuted = false;
             _remoteAudioMuted = false;
-            _status = 'Connecting video…';
+            _statusKey = 'callConnectingVideo';
           });
           _startCallTimer();
           _watchForRemoteVideo(engine, uid);
@@ -276,7 +279,7 @@ class _VideoCallScreenState extends State<VideoCallScreen> {
           } else if (state == RemoteVideoState.remoteVideoStateStarting) {
             setState(() {
               _remoteVideoReady = false;
-              _status = 'Connecting video…';
+              _statusKey = 'callConnectingVideo';
             });
             _watchForRemoteVideo(engine, uid);
           } else if (reason ==
@@ -284,22 +287,24 @@ class _VideoCallScreenState extends State<VideoCallScreen> {
             setState(() {
               _remoteVideoMuted = true;
               _remoteVideoReady = false;
-              _status = '${widget.peerName} turned off their camera';
+              _statusKey = 'callPeerCameraOff';
             });
           } else if (reason ==
               RemoteVideoStateReason.remoteVideoStateReasonAudioFallback) {
             setState(() {
               _remoteVideoReady = false;
-              _status = 'Video paused to keep the call connected';
+              _statusKey = 'callVideoPaused';
             });
             _showPoorConnection();
           } else if (state == RemoteVideoState.remoteVideoStateFrozen ||
-              reason == RemoteVideoStateReason.remoteVideoStateReasonNetworkCongestion) {
+              reason ==
+                  RemoteVideoStateReason
+                      .remoteVideoStateReasonNetworkCongestion) {
             _showPoorConnection();
           } else if (state == RemoteVideoState.remoteVideoStateFailed) {
             setState(() {
               _remoteVideoReady = false;
-              _status = 'Video unavailable · Audio is still connected';
+              _statusKey = 'callVideoUnavailable';
             });
           }
         },
@@ -317,9 +322,9 @@ class _VideoCallScreenState extends State<VideoCallScreen> {
             _remoteVideoMuted = muted;
             if (muted) {
               _remoteVideoReady = false;
-              _status = '${widget.peerName} turned off their camera';
+              _statusKey = 'callPeerCameraOff';
             } else {
-              _status = 'Connecting video…';
+              _statusKey = 'callConnectingVideo';
             }
           });
           if (!muted) _watchForRemoteVideo(engine, uid);
@@ -336,9 +341,9 @@ class _VideoCallScreenState extends State<VideoCallScreen> {
             _remoteVideoReady = false;
             _remoteVideoMuted = false;
             _remoteAudioMuted = false;
-            _status = reason == UserOfflineReasonType.userOfflineDropped
-                ? '${widget.peerName} is reconnecting…'
-                : 'Waiting for ${widget.peerName}…';
+            _statusKey = reason == UserOfflineReasonType.userOfflineDropped
+                ? 'callPeerReconnecting'
+                : 'callWaitingPeer';
           });
           _remoteVideoWatchdog?.cancel();
         },
@@ -354,10 +359,11 @@ class _VideoCallScreenState extends State<VideoCallScreen> {
               !_cameraOff) {
             setState(() {
               _localVideoReady = false;
-              _status = reason ==
+              _statusKey =
+                  reason ==
                       LocalVideoStreamReason.localVideoStreamReasonDeviceBusy
-                  ? 'Camera is being used by another app'
-                  : 'Audio connected · Camera unavailable';
+                  ? 'callCameraBusy'
+                  : 'callCameraUnavailable';
             });
           } else if (state ==
                   LocalVideoStreamState.localVideoStreamStateStopped &&
@@ -377,7 +383,7 @@ class _VideoCallScreenState extends State<VideoCallScreen> {
               if (_joinedChannel) {
                 _beginAgoraReconnect();
               } else {
-                setState(() => _status = 'Connecting…');
+                setState(() => _statusKey = 'callConnecting');
               }
               break;
             case ConnectionStateType.connectionStateConnected:
@@ -385,9 +391,11 @@ class _VideoCallScreenState extends State<VideoCallScreen> {
               setState(() {
                 _isReconnecting = false;
                 _error = null;
-                _status = _remoteUid == null
-                    ? 'Waiting for ${widget.peerName}…'
-                    : (_remoteVideoReady ? 'Connected' : 'Connecting video…');
+                _statusKey = _remoteUid == null
+                    ? 'callWaitingPeer'
+                    : (_remoteVideoReady
+                          ? 'callConnected'
+                          : 'callConnectingVideo');
               });
               break;
             case ConnectionStateType.connectionStateReconnecting:
@@ -435,7 +443,7 @@ class _VideoCallScreenState extends State<VideoCallScreen> {
       _remoteVideoReady = true;
       _remoteVideoMuted = false;
       _poorConnection = false;
-      _status = 'Connected';
+      _statusKey = 'callConnected';
     });
   }
 
@@ -458,7 +466,7 @@ class _VideoCallScreenState extends State<VideoCallScreen> {
         );
       } catch (_) {}
       if (mounted && _remoteUid == uid && !_remoteVideoReady) {
-        setState(() => _status = 'Audio connected · Waiting for video…');
+        setState(() => _statusKey = 'callWaitingVideo');
         _showPoorConnection();
       }
     });
@@ -484,9 +492,12 @@ class _VideoCallScreenState extends State<VideoCallScreen> {
       case ConnectionChangedReasonType.connectionChangedBannedByServer:
       case ConnectionChangedReasonType.connectionChangedSameUidLogin:
       case ConnectionChangedReasonType.connectionChangedTooManyBroadcasters:
-      case ConnectionChangedReasonType.connectionChangedLicenseValidationFailure:
-      case ConnectionChangedReasonType.connectionChangedCertificationVeryfyFailure:
-      case ConnectionChangedReasonType.connectionChangedStreamChannelNotAvailable:
+      case ConnectionChangedReasonType
+          .connectionChangedLicenseValidationFailure:
+      case ConnectionChangedReasonType
+          .connectionChangedCertificationVeryfyFailure:
+      case ConnectionChangedReasonType
+          .connectionChangedStreamChannelNotAvailable:
         _showFatalCallError(
           'The video call could not be joined. Please retry the call.',
         );
@@ -556,7 +567,7 @@ class _VideoCallScreenState extends State<VideoCallScreen> {
     if (!mounted || _leaving) return;
     setState(() {
       _isReconnecting = true;
-      _status = 'Reconnecting…';
+      _statusKey = 'callReconnecting';
       _error = null;
     });
   }
@@ -610,15 +621,19 @@ class _VideoCallScreenState extends State<VideoCallScreen> {
         : '$minutes:$seconds';
   }
 
-  String get _statusText {
-    if (_isReconnecting) return 'Reconnecting…';
-    if (_remoteUid != null) return _callTime;
-    return _status;
+  String _localizedStatus(V2Strings strings, String key) =>
+      strings[key].replaceFirst('{name}', widget.peerName);
+
+  String _statusText(V2Strings strings) {
+    if (_isReconnecting) return strings['callReconnecting'];
+    if (_remoteUid != null) return '\u2066$_callTime\u2069';
+    return _localizedStatus(strings, _statusKey);
   }
 
   void _scheduleTokenRenewal(VideoCallAccess access) {
     _tokenTimer?.cancel();
-    final duration = access.expiresAt.difference(DateTime.now().toUtc()) -
+    final duration =
+        access.expiresAt.difference(DateTime.now().toUtc()) -
         const Duration(minutes: 2);
     _tokenTimer = Timer(
       duration.isNegative ? Duration.zero : duration,
@@ -667,19 +682,19 @@ class _VideoCallScreenState extends State<VideoCallScreen> {
   }
 
   ChatRoomScreen _buildChatScreen({required bool callActive}) => ChatRoomScreen(
-        bookingId: widget.bookingId,
-        peerName: widget.peerName,
-        peerAvatarUrl: widget.peerAvatarUrl,
-        peerSubtitle: widget.peerSubtitle.isEmpty
-            ? (widget.isDoctor ? 'Patient' : 'Doctor')
-            : widget.peerSubtitle,
-        peerVerified: widget.peerVerified,
-        onReturnToCall: callActive
-            ? () {
-                if (mounted) Navigator.pop(context);
-              }
-            : null,
-      );
+    bookingId: widget.bookingId,
+    peerName: widget.peerName,
+    peerAvatarUrl: widget.peerAvatarUrl,
+    peerSubtitle: widget.peerSubtitle.isEmpty
+        ? (widget.isDoctor ? 'Patient' : 'Doctor')
+        : widget.peerSubtitle,
+    peerVerified: widget.peerVerified,
+    onReturnToCall: callActive
+        ? () {
+            if (mounted) Navigator.pop(context);
+          }
+        : null,
+  );
 
   Future<void> _openChatDuringCall() async {
     if (_leaving || _chatOpening || !mounted) return;
@@ -804,7 +819,12 @@ class _VideoCallScreenState extends State<VideoCallScreen> {
   }
 
   @override
-  Widget build(BuildContext context) {
+  Widget build(BuildContext context) => V2Localized(
+    child: V2Surface(child: Builder(builder: _build)),
+  );
+
+  Widget _build(BuildContext context) {
+    final strings = V2Strings.of(context);
     return PopScope(
       canPop: false,
       onPopInvokedWithResult: (didPop, _) {
@@ -827,10 +847,10 @@ class _VideoCallScreenState extends State<VideoCallScreen> {
               : LayoutBuilder(
                   builder: (context, constraints) => Stack(
                     children: [
-                      Positioned.fill(child: _mainStage()),
+                      Positioned.fill(child: _mainStage(strings)),
                       if (_engine != null && _access != null)
-                        _localPreview(constraints),
-                      _topBar(),
+                        _localPreview(constraints, strings),
+                      _topBar(strings),
                       if (_isReconnecting || _poorConnection)
                         Positioned(
                           top: 82,
@@ -842,7 +862,7 @@ class _VideoCallScreenState extends State<VideoCallScreen> {
                             ),
                           ),
                         ),
-                      _bottomControls(),
+                      _bottomControls(strings),
                     ],
                   ),
                 ),
@@ -851,8 +871,9 @@ class _VideoCallScreenState extends State<VideoCallScreen> {
     );
   }
 
-  Widget _mainStage() {
-    final canRenderRemote = _engine != null &&
+  Widget _mainStage(V2Strings strings) {
+    final canRenderRemote =
+        _engine != null &&
         _access != null &&
         _remoteUid != null &&
         _remoteConnection != null;
@@ -878,7 +899,7 @@ class _VideoCallScreenState extends State<VideoCallScreen> {
           _PeerPlaceholder(
             name: widget.peerName,
             avatarUrl: widget.peerAvatarUrl,
-            status: _placeholderStatus,
+            status: _placeholderStatus(strings),
             showProgress: !_remoteVideoMuted,
           ),
         if (canRenderRemote && _remoteVideoReady)
@@ -895,15 +916,15 @@ class _VideoCallScreenState extends State<VideoCallScreen> {
     );
   }
 
-  String get _placeholderStatus {
-    if (_remoteVideoMuted) return 'Camera is off';
-    if (_isReconnecting) return 'Reconnecting…';
-    if (_remoteUid != null) return _status;
-    if (_joinedChannel) return 'Waiting for ${widget.peerName}…';
-    return _status;
+  String _placeholderStatus(V2Strings strings) {
+    if (_remoteVideoMuted) return strings['callCameraOff'];
+    if (_isReconnecting) return strings['callReconnecting'];
+    if (_remoteUid == null && _joinedChannel)
+      return _localizedStatus(strings, 'callWaitingPeer');
+    return _localizedStatus(strings, _statusKey);
   }
 
-  Widget _topBar() {
+  Widget _topBar(V2Strings strings) {
     return Positioned(
       top: 8,
       left: 8,
@@ -911,7 +932,7 @@ class _VideoCallScreenState extends State<VideoCallScreen> {
       child: Row(
         children: [
           _TopButton(
-            tooltip: 'Return to chat',
+            tooltip: strings['callReturnChat'],
             icon: Icons.keyboard_arrow_down_rounded,
             onTap: _openChatDuringCall,
           ),
@@ -927,20 +948,17 @@ class _VideoCallScreenState extends State<VideoCallScreen> {
                         widget.peerName,
                         maxLines: 1,
                         overflow: TextOverflow.ellipsis,
-                        style: const TextStyle(
+                        style: v2Type(
+                          16,
+                          21,
                           color: Colors.white,
-                          fontSize: 16,
-                          fontWeight: FontWeight.w500,
+                          weight: FontWeight.w500,
                         ),
                       ),
                     ),
                     if (widget.peerVerified) ...[
                       const SizedBox(width: 5),
-                      const AppIcon(
-                        Icons.verified_rounded,
-                        size: 16,
-                        color: Color(0xFF64B5F6),
-                      ),
+                      V2VerificationBadge(label: strings['verified']),
                     ],
                   ],
                 ),
@@ -958,14 +976,11 @@ class _VideoCallScreenState extends State<VideoCallScreen> {
                     Flexible(
                       child: Text(
                         _remoteAudioMuted
-                            ? '${widget.peerName} is muted'
-                            : _statusText,
+                            ? _localizedStatus(strings, 'callPeerMuted')
+                            : _statusText(strings),
                         maxLines: 1,
                         overflow: TextOverflow.ellipsis,
-                        style: const TextStyle(
-                          color: Colors.white70,
-                          fontSize: 12,
-                        ),
+                        style: v2Type(12, 16, color: Colors.white70),
                       ),
                     ),
                   ],
@@ -975,7 +990,7 @@ class _VideoCallScreenState extends State<VideoCallScreen> {
           ),
           const SizedBox(width: 8),
           _TopButton(
-            tooltip: 'Open chat',
+            tooltip: strings['openConversation'],
             icon: Icons.chat_bubble_rounded,
             onTap: _chatOpening ? null : _openChatDuringCall,
           ),
@@ -984,7 +999,7 @@ class _VideoCallScreenState extends State<VideoCallScreen> {
     );
   }
 
-  Widget _bottomControls() {
+  Widget _bottomControls(V2Strings strings) {
     return Positioned(
       left: 12,
       right: 12,
@@ -1008,7 +1023,7 @@ class _VideoCallScreenState extends State<VideoCallScreen> {
           children: [
             _CallControl(
               icon: _muted ? Icons.mic_off_rounded : Icons.mic_rounded,
-              label: _muted ? 'Unmute' : 'Mute',
+              label: _muted ? strings['callUnmute'] : strings['callMute'],
               selected: _muted,
               onTap: _toggleMute,
             ),
@@ -1016,13 +1031,15 @@ class _VideoCallScreenState extends State<VideoCallScreen> {
               icon: _cameraOff
                   ? Icons.videocam_off_rounded
                   : Icons.videocam_rounded,
-              label: _cameraOff ? 'Start video' : 'Video',
+              label: _cameraOff
+                  ? strings['callStartVideo']
+                  : strings['callVideo'],
               selected: _cameraOff,
               onTap: _toggleCamera,
             ),
             _CallControl(
               icon: Icons.cameraswitch_rounded,
-              label: 'Flip',
+              label: strings['callFlip'],
               disabled: _cameraOff,
               onTap: _switchCamera,
             ),
@@ -1030,13 +1047,13 @@ class _VideoCallScreenState extends State<VideoCallScreen> {
               icon: _speaker
                   ? Icons.volume_up_rounded
                   : Icons.phone_in_talk_rounded,
-              label: _speaker ? 'Speaker' : 'Phone',
+              label: _speaker ? strings['callSpeaker'] : strings['callPhone'],
               selected: _speaker,
               onTap: _toggleSpeaker,
             ),
             _CallControl(
               icon: Icons.call_end_rounded,
-              label: 'End',
+              label: strings['callEnd'],
               destructive: true,
               onTap: _hangUp,
             ),
@@ -1072,7 +1089,7 @@ class _VideoCallScreenState extends State<VideoCallScreen> {
     );
   }
 
-  Widget _localPreview(BoxConstraints constraints) {
+  Widget _localPreview(BoxConstraints constraints, V2Strings strings) {
     const width = 106.0;
     const height = 150.0;
     final fallback = Offset(constraints.maxWidth - width - 14, 74);
@@ -1101,9 +1118,7 @@ class _VideoCallScreenState extends State<VideoCallScreen> {
               color: Colors.white.withValues(alpha: 0.5),
               width: 1.2,
             ),
-            boxShadow: const [
-              BoxShadow(color: Colors.black54, blurRadius: 14),
-            ],
+            boxShadow: const [BoxShadow(color: Colors.black54, blurRadius: 14)],
           ),
           clipBehavior: Clip.antiAlias,
           child: Stack(
@@ -1136,8 +1151,8 @@ class _VideoCallScreenState extends State<VideoCallScreen> {
                     borderRadius: BorderRadius.circular(10),
                   ),
                   child: Text(
-                    _muted ? 'You · muted' : 'You',
-                    style: const TextStyle(color: Colors.white, fontSize: 10),
+                    _muted ? strings['callYouMuted'] : strings['callYou'],
+                    style: v2Type(10, 13, color: Colors.white),
                   ),
                 ),
               ),
@@ -1197,10 +1212,11 @@ class _PeerPlaceholder extends StatelessWidget {
                           name.trim().isEmpty
                               ? '?'
                               : name.trim()[0].toUpperCase(),
-                          style: const TextStyle(
+                          style: v2Type(
+                            42,
+                            56,
                             color: Colors.white,
-                            fontSize: 42,
-                            fontWeight: FontWeight.w500,
+                            weight: FontWeight.w500,
                           ),
                         ),
                 ),
@@ -1211,10 +1227,11 @@ class _PeerPlaceholder extends StatelessWidget {
                 maxLines: 2,
                 overflow: TextOverflow.ellipsis,
                 textAlign: TextAlign.center,
-                style: const TextStyle(
+                style: v2Type(
+                  24,
+                  32,
                   color: Colors.white,
-                  fontSize: 24,
-                  fontWeight: FontWeight.w500,
+                  weight: FontWeight.w500,
                 ),
               ),
               const SizedBox(height: 10),
@@ -1243,10 +1260,7 @@ class _PeerPlaceholder extends StatelessWidget {
                     child: Text(
                       status,
                       textAlign: TextAlign.center,
-                      style: const TextStyle(
-                        color: Colors.white70,
-                        fontSize: 14,
-                      ),
+                      style: v2Type(14, 19, color: Colors.white70),
                     ),
                   ),
                 ],
@@ -1269,9 +1283,7 @@ class _ConnectionPill extends StatelessWidget {
     return Container(
       padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
       decoration: BoxDecoration(
-        color: reconnecting
-            ? const Color(0xE6B46B12)
-            : const Color(0xE63A4650),
+        color: reconnecting ? const Color(0xE6B46B12) : const Color(0xE63A4650),
         borderRadius: BorderRadius.circular(18),
       ),
       child: Row(
@@ -1294,12 +1306,10 @@ class _ConnectionPill extends StatelessWidget {
             ),
           const SizedBox(width: 7),
           Text(
-            reconnecting ? 'Reconnecting…' : 'Poor connection',
-            style: const TextStyle(
-              color: Colors.white,
-              fontSize: 12,
-              fontWeight: FontWeight.w500,
-            ),
+            reconnecting
+                ? V2Strings.of(context)['callReconnecting']
+                : V2Strings.of(context)['callPoorConnection'],
+            style: v2Type(12, 16, color: Colors.white, weight: FontWeight.w500),
           ),
         ],
       ),
@@ -1363,9 +1373,11 @@ class _CallControl extends StatelessWidget {
     return Expanded(
       child: Opacity(
         opacity: disabled ? 0.38 : 1,
-        child: InkWell(
+        child: V2Tap(
+          label: label,
+          selected: selected,
           onTap: disabled ? null : onTap,
-          borderRadius: BorderRadius.circular(16),
+          radius: 16,
           child: Padding(
             padding: const EdgeInsets.symmetric(horizontal: 2),
             child: Column(
@@ -1394,9 +1406,10 @@ class _CallControl extends StatelessWidget {
                   label,
                   maxLines: 1,
                   overflow: TextOverflow.ellipsis,
-                  style: TextStyle(
+                  style: v2Type(
+                    9.5,
+                    13,
                     color: Colors.white.withValues(alpha: 0.82),
-                    fontSize: 9.5,
                   ),
                 ),
               ],
@@ -1427,6 +1440,7 @@ class _CallErrorState extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final strings = V2Strings.of(context);
     final hasAvatar = avatarUrl?.trim().isNotEmpty == true;
     return Center(
       child: SingleChildScrollView(
@@ -1446,27 +1460,24 @@ class _CallErrorState extends StatelessWidget {
                       peerName.trim().isEmpty
                           ? '?'
                           : peerName.trim()[0].toUpperCase(),
-                      style: const TextStyle(color: Colors.white, fontSize: 32),
+                      style: v2Type(32, 43, color: Colors.white),
                     ),
             ),
             const SizedBox(height: 24),
-            const Text(
-              'Call interrupted',
-              style: TextStyle(
+            Text(
+              strings['callInterrupted'],
+              style: v2Type(
+                23,
+                31,
                 color: Colors.white,
-                fontSize: 23,
-                fontWeight: FontWeight.w500,
+                weight: FontWeight.w500,
               ),
             ),
             const SizedBox(height: 9),
             Text(
               message,
               textAlign: TextAlign.center,
-              style: const TextStyle(
-                color: Colors.white70,
-                fontSize: 14,
-                height: 1.5,
-              ),
+              style: v2Type(14, 21, color: Colors.white70),
             ),
             const SizedBox(height: 26),
             SizedBox(
@@ -1474,8 +1485,8 @@ class _CallErrorState extends StatelessWidget {
               child: FilledButton.icon(
                 onPressed: retry,
                 style: FilledButton.styleFrom(
-                  backgroundColor: const Color(0xFF21C978),
-                  foregroundColor: const Color(0xFF071C13),
+                  backgroundColor: V2Colors.brand,
+                  foregroundColor: V2Colors.surface,
                   padding: const EdgeInsets.symmetric(vertical: 14),
                 ),
                 icon: AppIcon(
@@ -1484,15 +1495,17 @@ class _CallErrorState extends StatelessWidget {
                       : Icons.refresh_rounded,
                 ),
                 label: Text(
-                  permissionDenied ? 'Open settings' : 'Reconnect',
+                  strings[permissionDenied
+                      ? 'callSettings'
+                      : 'callReconnectAction'],
                 ),
               ),
             ),
             const SizedBox(height: 10),
             TextButton(
               onPressed: endCall,
-              child: const Text(
-                'End call',
+              child: Text(
+                strings['callEnd'],
                 style: TextStyle(color: Color(0xFFFF7C76)),
               ),
             ),
