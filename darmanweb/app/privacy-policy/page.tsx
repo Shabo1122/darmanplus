@@ -1,7 +1,7 @@
 import type { Metadata } from "next";
 import Link from "next/link";
 import { Callout, LegalHero, LegalLayout, LegalSection, type TocItem } from "../_components/legal";
-import { LEGAL_EFFECTIVE_DATE, SUPPORT_EMAIL } from "../lib/site";
+import { SUPPORT_EMAIL } from "../lib/site";
 
 export const metadata: Metadata = {
   title: "Privacy Policy",
@@ -12,6 +12,7 @@ const toc: TocItem[] = [
   { id: "scope", label: "Scope" },
   { id: "overview", label: "Data safety overview" },
   { id: "information", label: "Information we collect" },
+  { id: "wallet-receipts", label: "Wallet top-up receipts" },
   { id: "use", label: "How we use information" },
   { id: "sharing", label: "How we share information" },
   { id: "permissions", label: "Device permissions" },
@@ -29,7 +30,7 @@ export default function PrivacyPolicyPage() {
         label="Your information"
         title="Privacy Policy"
         intro="This policy explains what Darman collects, how we use and protect it, when it may be shared, and how you can control, export, or delete your information."
-        effectiveDate={LEGAL_EFFECTIVE_DATE}
+        effectiveDate="December 4, 2026"
       />
       <LegalLayout toc={toc}>
         <Callout tone="green">
@@ -37,7 +38,7 @@ export default function PrivacyPolicyPage() {
         </Callout>
 
         <LegalSection id="scope" title="1. Scope and who we are">
-          <p>Darman is a product of <strong>FindUs (Private) Limited</strong>. This Privacy Policy applies to the Darman mobile application, this website, and related patient, doctor, consultation, communication, and support services. FindUs (Private) Limited operates these services and is who we're referring to throughout this policy.</p>
+          <p>Darman is a product of <strong>FindUs (Private) Limited</strong>. This Privacy Policy applies to the Darman mobile application, this website, and related patient, doctor, consultation, communication, and support services. FindUs (Private) Limited operates these services and is who we&apos;re referring to throughout this policy.</p>
           <p>You can learn more about FindUs (Private) Limited at <a href="https://findus.com.pk" target="_blank" rel="noopener noreferrer">findus.com.pk</a>.</p>
           <p>Darman connects patients with healthcare professionals. While we verify doctor credentials before they appear on Darman, the professional advice, diagnosis, and treatment a doctor provides are their own responsibility, and doctors remain subject to any additional legal duties that apply to medical records and patient confidentiality in their profession.</p>
         </LegalSection>
@@ -45,9 +46,9 @@ export default function PrivacyPolicyPage() {
         <LegalSection id="overview" title="2. Data safety overview">
           <p>Health-related information is sensitive. Here is a short summary before the full details below:</p>
           <div className="definition-grid">
-            <div><strong>What we collect</strong><p>Account details, doctor verification data, booking and consultation content, communications and media you send, payment records, and basic device/usage data.</p></div>
+            <div><strong>What we collect</strong><p>Account details, doctor verification data, booking and consultation content, communications and media you send, payment records and Wallet receipts you upload, and basic device/usage data.</p></div>
             <div><strong>Why</strong><p>To operate accounts, verify doctors, run bookings and consultations, process payments, provide support, and keep the Services safe and reliable.</p></div>
-            <div><strong>Who it's shared with</strong><p>The doctor or patient in your consultation, service providers who help us run the Services, and parties required by law — never sold, and never shared for ad targeting.</p></div>
+            <div><strong>Who it&apos;s shared with</strong><p>The doctor or patient in your consultation, service providers who help us run the Services, and parties required by law — never sold, and never shared for ad targeting.</p></div>
             <div><strong>Encryption</strong><p>Data is encrypted in transit. Sensitive data is encrypted at rest where our infrastructure providers support it.</p></div>
             <div><strong>Your control</strong><p>You can request access, correction, export, or deletion of your data at any time. See “Your rights and choices” below.</p></div>
             <div><strong>Advertising</strong><p>We do not use an advertising ID, and we do not build advertising profiles from your health or account data.</p></div>
@@ -61,8 +62,11 @@ export default function PrivacyPolicyPage() {
             <li><strong>Doctor profile and verification data:</strong> professional title, specialization, qualifications, licence or registration number, experience, consultation fee, biography, introduction media, identity or credential documents, verification status, availability, ratings, and reviews.</li>
             <li><strong>Consultation and booking data (sensitive health information):</strong> doctor and patient details, appointment date and time, booking status, consultation notes or information you choose to share, and service history. Treat this as health information under applicable law; we apply additional care to how it is stored, accessed, and shared.</li>
             <li><strong>Communications and media:</strong> chat messages, images, videos, voice messages, files, call metadata, reports, reviews, and support correspondence. Audio or video calls are transmitted to enable the consultation; Darman does not intentionally record call content unless users are clearly notified and any required consent is obtained.</li>
-            <li><strong>Payment and wallet data:</strong> consultation charges, wallet balances, reserved amounts, refunds, and transaction records. Payment providers may collect payment credentials directly under their own policies; Darman does not store full card numbers.</li>
+            <li><strong>Payment and wallet data:</strong> consultation charges, wallet balances, reserved amounts, refunds, transaction records, and receipts you upload for manual Wallet top-ups. Payment providers may collect payment credentials directly under their own policies.</li>
           </ul>
+          <h3 id="wallet-receipts">Wallet top-up receipts</h3>
+          <p>When you top up by bank or mobile-wallet transfer, the payment takes place through your bank or wallet provider. You can upload the receipt to Darman for manual review. The image may show the payer&apos;s name, bank or wallet details, the amount and currency, the date, and a transaction reference. Upload only the relevant payment confirmation. Cover unrelated transactions, full card numbers, and other information that is unnecessary for review. Keep passwords, PINs, security codes, and one-time verification codes out of the upload.</p>
+          <p>We link the receipt to your Darman account and record the selected payment method, submission time, review status, and any approved credit. An authorized reviewer verifies the receipt and records approved Wallet credits in Pakistani rupees (PKR). We use these records to verify payments, reconcile Wallet balances, prevent duplicate credits, and handle support requests or disputes.</p>
           <h3>Information collected automatically</h3>
           <ul>
             <li><strong>Device and app data:</strong> device identifiers, push-notification tokens, operating system, app version, language, IP address, timestamps, diagnostic logs, crash information, and security events.</li>
@@ -91,6 +95,7 @@ export default function PrivacyPolicyPage() {
           <ul>
             <li><strong>Between patients and doctors:</strong> profile, booking, consultation, availability, rating, and communication information needed to arrange and deliver care.</li>
             <li><strong>Service providers (processors):</strong> infrastructure, authentication, storage, notifications, calls, messaging, verification, diagnostics, support, and payment services. Current technology providers may include Supabase, Google Firebase, Agora, and Twilio. They may only use information to provide these services to us and process it under contractual confidentiality and security obligations.</li>
+            <li><strong>Wallet receipt review:</strong> Receipts uploaded through the Wallet are kept in restricted storage with Supabase. Authorized staff review them through Darman Admin, which is hosted by Vercel. Review alerts may use Resend or Discord and include your contact details and a reference to the request or receipt.</li>
             <li><strong>Safety and legal compliance:</strong> authorities, courts, regulators, professional bodies, or affected parties when reasonably necessary to comply with law, protect life or safety, investigate misconduct, enforce our Terms, or defend legal rights.</li>
             <li><strong>Business changes:</strong> a successor or adviser in connection with a merger, financing, reorganisation, or sale, subject to appropriate confidentiality and continued protection.</li>
             <li><strong>With your direction:</strong> another person or service when you ask us to share information or clearly consent.</li>
@@ -101,9 +106,9 @@ export default function PrivacyPolicyPage() {
         <LegalSection id="permissions" title="6. Device permissions">
           <p>Darman requests device permissions only when a specific feature needs them, and each permission can be turned off at any time in your device settings.</p>
           <div className="definition-grid">
-            <div><strong>Camera</strong><p>Profile photos, doctor verification, chat media, and video consultations.</p></div>
+            <div><strong>Camera</strong><p>Profile photos, doctor verification, chat media, Wallet receipts, and video consultations.</p></div>
             <div><strong>Microphone</strong><p>Voice messages and audio or video consultations.</p></div>
-            <div><strong>Photos &amp; files</strong><p>Choosing and sending profile, credential, consultation, or chat media.</p></div>
+            <div><strong>Photos &amp; files</strong><p>Choosing and sending profile, credential, consultation, or chat media and uploading Wallet receipts.</p></div>
             <div><strong>Notifications</strong><p>Messages, incoming calls, appointments, status changes, and service alerts.</p></div>
             <div><strong>Nearby audio devices</strong><p>Connecting supported Bluetooth headsets during calls on relevant Android versions.</p></div>
           </div>
@@ -112,6 +117,7 @@ export default function PrivacyPolicyPage() {
 
         <LegalSection id="retention" title="7. Retention and deletion">
           <p>We keep information only for as long as needed to provide the Services, maintain account and transaction integrity, resolve disputes, protect users, enforce agreements, and meet medical, professional, tax, accounting, or other legal obligations. Retention periods vary by record type and applicable law.</p>
+          <p>We retain Wallet receipts and related transaction records for as long as needed for payment verification, reconciliation, dispute resolution, and applicable accounting or legal requirements.</p>
           <p>When information is no longer required, we delete it, anonymise it, or securely isolate it until deletion is possible. Encrypted backups may retain residual copies for a limited period before routine overwrite. Anonymised information that can no longer identify you may be retained for service analysis.</p>
           <p>You can request account deletion at any time through our <Link href="/delete-account">account-deletion page</Link>. This removes your account and associated personal data, subject to the legal retention exceptions above. Deleting the app from a device does not delete the account.</p>
         </LegalSection>
