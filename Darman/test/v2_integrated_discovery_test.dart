@@ -11,9 +11,11 @@ import 'package:darmaan/design_v2/localization.dart';
 import 'package:darmaan/design_v2/profile.dart';
 import 'package:darmaan/design_v2/splash.dart';
 import 'package:darmaan/presentation/auth/screens/login/splash_screen.dart';
+import 'package:darmaan/presentation/auth/screens/register/doctor_document_screen.dart';
 import 'package:darmaan/presentation/auth/screens/register/doctor_verification_screen.dart';
 import 'package:darmaan/presentation/home/patient/repository/doctor_discovery_filter.dart';
 import 'package:darmaan/presentation/home/patient/screens/patient_home_screen.dart';
+import 'package:darmaan/widgets/auth_customer_care_button.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/rendering.dart';
 import 'package:flutter/services.dart';
@@ -105,6 +107,69 @@ void main() {
       ['fa'],
     );
     expect(UserModel.fromMap({}).spokenLanguageCodes, isEmpty);
+  });
+
+  testWidgets('new catalogue specialties appear and can be filtered', (
+    tester,
+  ) async {
+    final incoming = UserModel(
+      uid: 'synthetic-radiologist',
+      name: 'Dr. Radiology Example',
+      role: UserRole.doctor,
+      specialization: 'Radiologist',
+      spokenLanguageCodes: ['en', 'ur', 'bal'],
+    );
+    var catalogue = _doctors;
+    await tester.pumpWidget(
+      MaterialApp(
+        home: PatientHomeScreen(loadGuestCatalogue: () async => catalogue),
+      ),
+    );
+    await tester.pumpAndSettle();
+    await tester.tap(find.bySemanticsLabel('Search...'));
+    await tester.pumpAndSettle();
+    final specialty = find.byKey(const ValueKey('specialty:radiologist'));
+    expect(specialty, findsNothing);
+
+    catalogue = [..._doctors, incoming];
+    await tester
+        .widget<RefreshIndicator>(find.byType(RefreshIndicator))
+        .onRefresh();
+    await tester.pumpAndSettle();
+    expect(specialty, findsOneWidget);
+    await tester.ensureVisible(specialty);
+    await tester.tap(specialty);
+    await tester.pumpAndSettle();
+    expect(find.text('Dr. Radiology Example'), findsOneWidget);
+    expect(find.text('Dr. Sara Example'), findsNothing);
+
+    final persian = find.byKey(const ValueKey('fa'));
+    await tester.ensureVisible(persian);
+    await tester.tap(persian);
+    await tester.pumpAndSettle();
+    expect(find.text('Dr. Radiology Example'), findsNothing);
+    expect(find.text('0 results'), findsOneWidget);
+  });
+
+  testWidgets('doctor verification is an unobstructed V2 form', (tester) async {
+    tester.view.physicalSize = const Size(320, 640);
+    tester.view.devicePixelRatio = 1;
+    addTearDown(tester.view.reset);
+    await tester.pumpWidget(const MaterialApp(home: DoctorDocumentScreen()));
+    await tester.pumpAndSettle();
+    expect(find.text('Verify your profile'), findsOneWidget);
+    expect(find.byType(V2AccountBar), findsNothing);
+    expect(find.byType(AuthCustomerCareButton), findsNothing);
+    expect(find.text('Select all the languages you speak.'), findsOneWidget);
+    final language = find.bySemanticsLabel('بلوچی');
+    await tester.ensureVisible(language);
+    await tester.tap(language);
+    await tester.pumpAndSettle();
+    expect(
+      tester.getSemantics(language).hasFlag(ui.SemanticsFlag.isSelected),
+      isTrue,
+    );
+    expect(tester.takeException(), isNull);
   });
 
   testWidgets(

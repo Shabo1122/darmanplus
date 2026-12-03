@@ -45,6 +45,7 @@ class _OtpVerificationScreenState extends State<OtpVerificationScreen> {
   );
 
   bool _verifying = false;
+  bool _otpVerified = false;
   bool _resending = false;
   int _resendCooldown = 60;
   String? _inlineError;
@@ -154,7 +155,7 @@ class _OtpVerificationScreenState extends State<OtpVerificationScreen> {
   // ── Resend OTP ────────────────────────────────────────────────────────
 
   Future<void> _resendOtp() async {
-    if (_resending || _resendCooldown > 0) return;
+    if (_otpVerified || _resending || _resendCooldown > 0) return;
     setState(() {
       _resending = true;
       _inlineError = null;
@@ -196,7 +197,7 @@ class _OtpVerificationScreenState extends State<OtpVerificationScreen> {
 
   Future<void> _verifyOtp() async {
     if (_verifying) return;
-    if (_currentOtp.length != _otpLength) return;
+    if (!_otpVerified && _currentOtp.length != _otpLength) return;
 
     setState(() {
       _verifying = true;
@@ -205,7 +206,13 @@ class _OtpVerificationScreenState extends State<OtpVerificationScreen> {
     FocusScope.of(context).unfocus();
 
     try {
-      await _repo.verifyOtp(phoneNumber: widget.phoneNumber, otp: _currentOtp);
+      if (!_otpVerified) {
+        await _repo.verifyOtp(
+          phoneNumber: widget.phoneNumber,
+          otp: _currentOtp,
+        );
+        _otpVerified = true;
+      }
 
       if (!mounted) return;
       await AuthNavigator.goToCorrectScreen(
@@ -215,6 +222,14 @@ class _OtpVerificationScreenState extends State<OtpVerificationScreen> {
       );
     } catch (error) {
       if (!mounted) return;
+      if (_otpVerified) {
+        setState(
+          () => _inlineError = widget.useV2
+              ? V2Strings.of(context)['authSetupError']
+              : 'Your code was verified. Tap Retry to continue setup.',
+        );
+        return;
+      }
 
       String code = error.toString();
       while (code.startsWith('Exception: ')) {
@@ -436,7 +451,14 @@ class _OtpVerificationScreenState extends State<OtpVerificationScreen> {
             const SizedBox(height: 8),
 
             // ── Resend ────────────────────────────────────────────────
-            Center(child: _buildResendButton()),
+            Center(
+              child: _otpVerified
+                  ? TextButton(
+                      onPressed: _verifying ? null : _verifyOtp,
+                      child: const Text('Retry'),
+                    )
+                  : _buildResendButton(),
+            ),
 
             const Spacer(),
           ],
@@ -486,7 +508,9 @@ class _OtpVerificationScreenState extends State<OtpVerificationScreen> {
                       ),
                       V2Tap(
                         label: strings['editNumber'],
-                        onTap: busy ? null : widget.onEditNumber,
+                        onTap: busy || _otpVerified
+                            ? null
+                            : widget.onEditNumber,
                         child: ConstrainedBox(
                           constraints: const BoxConstraints(minHeight: 44),
                           child: Center(
@@ -544,13 +568,15 @@ class _OtpVerificationScreenState extends State<OtpVerificationScreen> {
                     )
                   else
                     V2PrimaryButton(
-                      label: strings['continue'],
-                      onPressed: complete ? _verifyOtp : null,
+                      label: strings[_otpVerified ? 'retry' : 'continue'],
+                      onPressed: complete || _otpVerified ? _verifyOtp : null,
                     ),
                   const SizedBox(height: 16),
                   V2Tap(
                     label: strings['resendCode'],
-                    onTap: busy || _resendCooldown > 0 ? null : _resendOtp,
+                    onTap: busy || _otpVerified || _resendCooldown > 0
+                        ? null
+                        : _resendOtp,
                     child: ConstrainedBox(
                       constraints: const BoxConstraints(minHeight: 44),
                       child: Center(

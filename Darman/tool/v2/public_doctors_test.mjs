@@ -8,10 +8,10 @@ const doctor = (uid, values = {}) => ({
   phone: 'private fixture', doctor_documents: ['private fixture'], ...values,
 })
 
-function fixture({ missingSchema = false, brokenAudience = false } = {}) {
+function fixture({ missingSchema = false, brokenAudience = false, extraDoctors = [] } = {}) {
   const rows = {
     users: [doctor('public'), doctor('restricted'), doctor('unverified', { is_doctor_verified: false }),
-      doctor('undecided'), doctor('non-doctor', { role: 'patient' })],
+      doctor('undecided'), doctor('non-doctor', { role: 'patient' }), ...extraDoctors],
     doctor_catalogue_audience: [{ doctor_id: 'restricted', patient_id: 'allowed-patient' }],
     doctor_spoken_language_preferences: [
       { doctor_id: 'public', language_codes: ['en', 'fa'], source: 'doctor_selected' },
@@ -26,6 +26,8 @@ function fixture({ missingSchema = false, brokenAudience = false } = {}) {
       from(table) {
         const filters = []
         let columns
+        let start = 0
+        let end
         const query = {
           select(value) { columns = value.split(',').map(name => name.trim()).filter(Boolean); return query },
           eq(key, value) { filters.push(row => row[key] === value); return query },
@@ -36,7 +38,7 @@ function fixture({ missingSchema = false, brokenAudience = false } = {}) {
             filters.push(row => values.includes(row[key])); return query
           },
           order() { return query },
-          limit() { return query },
+          range(from, to) { start = from; end = to + 1; return query },
           then(resolve) {
             if (table === 'doctor_catalogue_audience' && brokenAudience) {
               return resolve({ error: { message: 'isolated test' } })
@@ -45,6 +47,7 @@ function fixture({ missingSchema = false, brokenAudience = false } = {}) {
               return resolve({ error: { code: 'PGRST205' } })
             }
             return resolve({ data: rows[table].filter(row => filters.every(check => check(row)))
+              .slice(start, end)
               .map(row => Object.fromEntries(columns.filter(key => key in row).map(key => [key, row[key]]))) })
           },
         }
@@ -77,6 +80,18 @@ test('projects explicit languages and requests preferences only for visible doct
 test('entitled audience sees stored defaults, without inferred Persian', async () => {
   const { doctors } = await (await fetchDirectory(fixture(), {}, 'allowed')).json()
   assert.deepEqual(doctors.find(doc => doc.uid === 'restricted').spoken_language_codes, ['en', 'ur', 'bal'])
+})
+
+test('later catalogue pages can contribute new specialties without exposing restricted doctors', async () => {
+  const extraDoctors = Array.from({ length: 105 }, (_, index) => doctor(`extra-${index}`))
+  extraDoctors.push(doctor('last', { specialization: 'Radiologist' }))
+  const setup = fixture({ extraDoctors })
+  const { doctors } = await (await fetchDirectory(setup)).json()
+  assert.equal(doctors.length, 108)
+  assert.equal(doctors.at(-1).specialization, 'Radiologist')
+  assert.equal(doctors.some(doc => doc.uid === 'restricted'), false)
+  assert.deepEqual(setup.requestedPreferences.map(ids => ids.length), [100, 8])
+  assert.deepEqual(doctors.at(-1).spoken_language_codes, [])
 })
 
 test('supports the earlier schema and fails closed when audience rules are unavailable', async () => {

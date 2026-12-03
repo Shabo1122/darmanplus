@@ -64,6 +64,8 @@ const _specialtyAliases = {
 final _wordBreaks = RegExp(r'[^\p{L}\p{N}\p{M}]+', unicode: true);
 final _arabicMarks = RegExp('[\u0640\u064b-\u065f\u0670]');
 
+typedef DoctorSpecialtyOption = ({String code, String? label});
+
 class DoctorDiscoveryFilter {
   DoctorDiscoveryFilter(String query, {this.specialty, this.language})
     : query = normalize(query);
@@ -83,13 +85,54 @@ class DoctorDiscoveryFilter {
       .replaceAll(_wordBreaks, ' ')
       .trim();
 
+  static const _specificPrefix = 'specialty:';
+
+  static bool _matchesGroup(String specialization, String group) =>
+      _specialtyAliases[specialization] == group ||
+      (_registeredSpecialties[group]?.contains(specialization) ?? false);
+
+  static List<DoctorSpecialtyOption> specialtiesFrom(
+    Iterable<UserModel> doctors, {
+    DoctorSpecialtyOption? selected,
+  }) {
+    final groups = <String>{};
+    final specialties = <String, String>{};
+    for (final doctor in doctors) {
+      final label = doctor.specialization?.trim() ?? '';
+      final normalized = normalize(label);
+      if (normalized.isEmpty) continue;
+      final known = _registeredSpecialties.keys.where(
+        (group) => _matchesGroup(normalized, group),
+      );
+      if (known.isEmpty) {
+        specialties.putIfAbsent(normalized, () => label);
+      } else {
+        groups.addAll(known);
+      }
+    }
+    final specificCodes = specialties.keys.toList()..sort();
+    final options = <DoctorSpecialtyOption>[
+      for (final code in _registeredSpecialties.keys)
+        if (groups.contains(code)) (code: code, label: null),
+      for (final code in specificCodes)
+        (code: '$_specificPrefix$code', label: specialties[code]),
+    ];
+    // Keep an active choice available to clear if a refresh removes its last doctor.
+    if (selected != null &&
+        !options.any((option) => option.code == selected.code)) {
+      options.add(selected);
+    }
+    return options;
+  }
+
   bool matches(UserModel doctor) {
     final specialization = normalize(doctor.specialization ?? '');
-    final registered = _specialtyAliases[specialization];
-    bool inSpecialty(String key) =>
-        registered == key ||
-        (_registeredSpecialties[key]?.contains(specialization) ?? false);
-    if (specialty != null && !inSpecialty(specialty!)) return false;
+    if (specialty case final code?) {
+      final isMatch = code.startsWith(_specificPrefix)
+          ? code.substring(_specificPrefix.length) == specialization
+          : _matchesGroup(specialization, code);
+      if (!isMatch) return false;
+    }
     if (language != null && !doctor.spokenLanguageCodes.contains(language)) {
       return false;
     }
@@ -99,6 +142,6 @@ class DoctorDiscoveryFilter {
     );
     final alias = _specialtyAliases[query];
     return query.split(' ').every(text.contains) ||
-        (alias != null && inSpecialty(alias));
+        (alias != null && _matchesGroup(specialization, alias));
   }
 }

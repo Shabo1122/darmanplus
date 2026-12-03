@@ -16,6 +16,7 @@ class DoctorSpokenLanguageChoices extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final strings = V2Strings.of(context);
     const order = [
       DoctorSpokenLanguage.persian,
       DoctorSpokenLanguage.urdu,
@@ -26,7 +27,7 @@ class DoctorSpokenLanguageChoices extends StatelessWidget {
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
         Text(
-          V2Strings.of(context)['spokenLanguages'],
+          strings['spokenLanguages'],
           style: v2Type(
             14,
             19,
@@ -34,6 +35,11 @@ class DoctorSpokenLanguageChoices extends StatelessWidget {
             tracking: -2.6,
             percent: true,
           ),
+        ),
+        const SizedBox(height: 4),
+        Text(
+          strings['spokenLanguagesHint'],
+          style: v2Type(13, 18, color: V2Colors.muted),
         ),
         const SizedBox(height: 11),
         LayoutBuilder(
@@ -108,7 +114,8 @@ class DoctorSpokenLanguagesEditor extends StatefulWidget {
 
 class _DoctorSpokenLanguagesEditorState
     extends State<DoctorSpokenLanguagesEditor> {
-  late final _repository = widget.repository ?? DoctorSpokenLanguagesRepository();
+  late final _repository =
+      widget.repository ?? DoctorSpokenLanguagesRepository();
   Set<String>? _selection;
   bool _failed = false;
   bool _saving = false;

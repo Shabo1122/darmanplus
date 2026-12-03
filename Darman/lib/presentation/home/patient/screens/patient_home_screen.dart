@@ -67,7 +67,7 @@ class _PatientHomeScreenState extends State<PatientHomeScreen>
   List<UserModel> _lastDoctors = const [];
   Map<String, BookingModel> _activeBookingByDoctor = const {};
   bool _isRefreshingDoctors = false;
-  String? _specialty;
+  DoctorSpecialtyOption? _specialty;
   String? _language;
   bool _offline = false;
   bool _catalogueLoadFailed = false;
@@ -362,6 +362,9 @@ class _PatientHomeScreenState extends State<PatientHomeScreen>
   void _closeSearch() => _setSearchExpanded(false);
 
   void _setSearchExpanded(bool expanded) {
+    if (expanded && widget.loadGuestCatalogue == null) {
+      unawaited(_refreshDoctors());
+    }
     if (!expanded) {
       FocusManager.instance.primaryFocus?.unfocus();
       _searchController.clear();
@@ -512,7 +515,7 @@ class _PatientHomeScreenState extends State<PatientHomeScreen>
     final strings = V2Strings.of(context);
     final filter = DoctorDiscoveryFilter(
       _searchController.text,
-      specialty: _specialty,
+      specialty: _specialty?.code,
       language: _language,
     );
     return Column(
@@ -542,6 +545,10 @@ class _PatientHomeScreenState extends State<PatientHomeScreen>
             future: _doctorsFuture,
             builder: (context, snapshot) {
               final ranked = snapshot.data ?? const <UserModel>[];
+              final specialties = DoctorDiscoveryFilter.specialtiesFrom(
+                ranked,
+                selected: _specialty,
+              );
               final doctors = _visibleDoctors(ranked, filter);
               final languagesUnavailable =
                   doctors.isEmpty &&
@@ -588,10 +595,18 @@ class _PatientHomeScreenState extends State<PatientHomeScreen>
                                       top: 21,
                                     ),
                                     child: V2DoctorFilterControls(
-                                      specialty: _specialty,
+                                      specialties: specialties,
+                                      specialty: _specialty?.code,
                                       language: _language,
                                       onSpecialtyChanged: (value) =>
-                                          setState(() => _specialty = value),
+                                          setState(() {
+                                            _specialty = value == null
+                                                ? null
+                                                : specialties.firstWhere(
+                                                    (option) =>
+                                                        option.code == value,
+                                                  );
+                                          }),
                                       onLanguageChanged: (value) =>
                                           setState(() => _language = value),
                                     ),

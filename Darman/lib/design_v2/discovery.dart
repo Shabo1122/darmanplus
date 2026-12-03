@@ -1,6 +1,7 @@
 import 'dart:math' as math;
 import 'dart:ui' show lerpDouble;
 
+import 'package:darmaan/core/models/doctor_spoken_language.dart';
 import 'package:flutter/material.dart';
 
 import 'foundation.dart';
@@ -376,64 +377,83 @@ class V2DoctorFilterControls extends StatelessWidget {
     required this.language,
     required this.onSpecialtyChanged,
     required this.onLanguageChanged,
+    this.specialties,
   });
 
   final String? specialty;
   final String? language;
   final ValueChanged<String?> onSpecialtyChanged;
   final ValueChanged<String?> onLanguageChanged;
+  final List<({String code, String? label})>? specialties;
+
+  static const _specialtyWidths = {
+    'general': 87.0,
+    'cardio': 80.0,
+    'skin': 65.0,
+    'child': 70.0,
+    'women': 85.0,
+    'dental': 79.0,
+    'mental': 81.0,
+    'eye': 63.0,
+  };
 
   @override
   Widget build(BuildContext context) {
     final strings = V2Strings.of(context);
+    final availableSpecialties =
+        specialties ??
+        [for (final code in _specialtyWidths.keys) (code: code, label: null)];
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
-        V2FilterGroup(
-          title: strings['specialties'],
-          children: [
-            for (final (code, width) in const [
-              ('general', 87.0),
-              ('cardio', 80.0),
-              ('skin', 65.0),
-              ('child', 70.0),
-              ('women', 85.0),
-              ('dental', 79.0),
-              ('mental', 81.0),
-              ('eye', 63.0),
-            ])
-              V2FilterChip(
-                key: ValueKey(code),
-                label: strings[code],
-                minimumWidth: width,
-                icon: code == 'cardio' && specialty == code
-                    ? 'specialty_cardio_selected'
-                    : 'specialty_$code',
-                selected: specialty == code,
-                onPressed: () =>
-                    onSpecialtyChanged(specialty == code ? null : code),
-              ),
-          ],
-        ),
-        const SizedBox(height: 17),
+        if (availableSpecialties.isNotEmpty) ...[
+          V2FilterGroup(
+            title: strings['specialties'],
+            children: [
+              for (final option in availableSpecialties)
+                V2FilterChip(
+                  key: ValueKey(option.code),
+                  label: option.label ?? strings[option.code],
+                  minimumWidth: _specialtyWidths[option.code] ?? 63,
+                  icon: option.label != null
+                      ? null
+                      : option.code == 'cardio' && specialty == option.code
+                      ? 'specialty_cardio_selected'
+                      : 'specialty_${option.code}',
+                  selected: specialty == option.code,
+                  onPressed: () => onSpecialtyChanged(
+                    specialty == option.code ? null : option.code,
+                  ),
+                ),
+            ],
+          ),
+          const SizedBox(height: 17),
+        ],
         V2FilterGroup(
           title: strings['languages'],
           children: [
-            for (final (code, label, width) in [
-              (null, strings['all'], 49.0),
-              ('fa', 'فارسی', 65.0),
-              ('ur', 'اردو', 58.0),
-              ('bal', 'بلوچی', 67.0),
-              ('en', 'English', 73.0),
+            V2FilterChip(
+              key: const ValueKey('all'),
+              label: strings['all'],
+              minimumWidth: 49,
+              selected: language == null,
+              onPressed: () => onLanguageChanged(null),
+            ),
+            for (final (option, width) in const [
+              (DoctorSpokenLanguage.persian, 65.0),
+              (DoctorSpokenLanguage.urdu, 58.0),
+              (DoctorSpokenLanguage.balochi, 67.0),
+              (DoctorSpokenLanguage.english, 73.0),
             ])
               V2FilterChip(
-                key: ValueKey(code ?? 'all'),
-                label: label,
+                key: ValueKey(option.code),
+                label: option.label,
                 minimumWidth: width,
-                arabicScript: code != null && code != 'en',
-                selected: code != null && language == code,
-                onPressed: () =>
-                    onLanguageChanged(language == code ? null : code),
+                arabicScript: option != DoctorSpokenLanguage.english,
+                selected: language == option.code,
+                onPressed: () => onLanguageChanged(
+                  language == option.code ? null : option.code,
+                ),
               ),
           ],
         ),

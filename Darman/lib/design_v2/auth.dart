@@ -339,26 +339,30 @@ class V2AuthSheetHeading extends StatelessWidget {
     required this.closeLabel,
     required this.onClose,
     this.contentSpacing = 24,
+    this.showHandle = true,
   });
 
   final String title;
   final String closeLabel;
   final VoidCallback? onClose;
   final double contentSpacing;
+  final bool showHandle;
 
   @override
   Widget build(BuildContext context) => Column(
     mainAxisSize: MainAxisSize.min,
     children: [
-      const SizedBox(height: 10),
-      Container(
-        width: 32,
-        height: 4,
-        decoration: BoxDecoration(
-          borderRadius: BorderRadius.circular(2),
-          color: V2Colors.ink.withValues(alpha: .17),
+      if (showHandle) ...[
+        const SizedBox(height: 10),
+        Container(
+          width: 32,
+          height: 4,
+          decoration: BoxDecoration(
+            borderRadius: BorderRadius.circular(2),
+            color: V2Colors.ink.withValues(alpha: .17),
+          ),
         ),
-      ),
+      ],
       Padding(
         padding: EdgeInsetsDirectional.fromSTEB(24, 0, 17, contentSpacing),
         child: Row(

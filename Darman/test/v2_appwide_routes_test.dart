@@ -1,10 +1,13 @@
 import 'dart:convert';
 
 import 'package:darmaan/core/models/user_model.dart';
+import 'package:darmaan/core/utils/auth_navigator.dart';
 import 'package:darmaan/design_v2/call.dart';
 import 'package:darmaan/design_v2/foundation.dart';
 import 'package:darmaan/design_v2/localization.dart';
 import 'package:darmaan/design_v2/rating.dart';
+import 'package:darmaan/presentation/auth/repository/register/user_repository.dart';
+import 'package:darmaan/presentation/auth/screens/register/doctor_document_screen.dart';
 import 'package:darmaan/presentation/home/account/customer_support_screen.dart';
 import 'package:darmaan/presentation/home/doctor/repository/doctor_profile_repository.dart';
 import 'package:darmaan/presentation/home/doctor/repository/doctor_spoken_languages_repository.dart';
@@ -66,6 +69,74 @@ Future<void> waitForFixture(
 }
 
 void main() {
+  testWidgets('explicit doctor registration routes straight to verification', (
+    tester,
+  ) async {
+    const userId = 'doctor-registration-fixture';
+    final now = DateTime.now().toUtc();
+    final claims = base64Url.encode(
+      utf8.encode(
+        jsonEncode({
+          'exp':
+              now.add(const Duration(hours: 1)).millisecondsSinceEpoch ~/ 1000,
+          'sub': userId,
+        }),
+      ),
+    );
+    Map<String, dynamic>? profile;
+    var inserts = 0;
+    var failRead = true;
+    final client = await isolatedClient(tester, (request) async {
+      expect(request.url.path, '/rest/v1/users');
+      if (request.method == 'GET') {
+        if (failRead) return http.Response('Unavailable fixture', 400);
+        return jsonResponse([if (profile != null) profile]);
+      }
+      expect(request.method, 'POST');
+      profile = jsonDecode(request.body) as Map<String, dynamic>;
+      expect(profile!['uid'], userId);
+      expect(profile!['role'], 'doctor');
+      expect(profile!['is_doctor_verified'], false);
+      inserts++;
+      return http.Response('', 201);
+    });
+    addTearDown(client.dispose);
+    FlutterSecureStorage.setMockInitialValues({});
+    await client.auth.setInitialSession(
+      jsonEncode({
+        'access_token': 'e30.$claims.fixture',
+        'refresh_token': 'fixture',
+        'token_type': 'bearer',
+        'user': {
+          'id': userId,
+          'aud': 'authenticated',
+          'role': 'authenticated',
+          'app_metadata': {},
+          'user_metadata': {},
+          'created_at': now.toIso8601String(),
+        },
+      }),
+    );
+    await tester.pumpWidget(
+      const MaterialApp(home: Scaffold(body: Text('Registration'))),
+    );
+    final context = tester.element(find.text('Registration'));
+    final repository = UserRepository(client: client);
+    Future<Widget?> resolve() => AuthNavigator.resolveTarget(
+      context,
+      preferredRole: UserRole.doctor,
+      repository: repository,
+    );
+    await tester.runAsync(() async {
+      await expectLater(resolve(), throwsException);
+      expect(inserts, 0);
+      failRead = false;
+      expect(await resolve(), isA<DoctorDocumentScreen>());
+      expect(await resolve(), isA<DoctorDocumentScreen>());
+      expect(inserts, 1);
+    });
+  });
+
   testWidgets('patient history shows older consultations on first open', (
     tester,
   ) async {

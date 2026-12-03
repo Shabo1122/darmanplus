@@ -3,8 +3,22 @@ import type { SupabaseClient } from "https://esm.sh/@supabase/supabase-js@2.39.0
 const headers = { "Content-Type": "application/json" }
 const PLAY_REVIEW_DOCTOR_ID = "9b9dd1ed-c6a2-459a-9035-a209f350c0b8"
 const PLAY_REVIEW_PATIENT_ID = "364705c0-2319-468d-8871-d17bb2a33c25"
+const PAGE_SIZE = 100
 const json = (body: unknown, status = 200) =>
   new Response(JSON.stringify(body), { status, headers })
+
+async function readPages<T, E>(
+  load: (from: number, to: number) => PromiseLike<{ data: T[] | null; error: E | null }>,
+) {
+  const rows: T[] = []
+  for (let from = 0; ; from += PAGE_SIZE) {
+    const { data, error } = await load(from, from + PAGE_SIZE - 1)
+    if (error) return { data: null, error }
+    const page = data ?? []
+    rows.push(...page)
+    if (page.length < PAGE_SIZE) return { data: rows, error: null }
+  }
+}
 
 export function publicDoctorCatalogue(getAdmin: () => SupabaseClient | null) {
   return async (request: Request): Promise<Response> => {
@@ -32,9 +46,14 @@ export function publicDoctorCatalogue(getAdmin: () => SupabaseClient | null) {
       requesterId = user?.id ?? ""
     }
 
-    const { data: audienceRows, error: audienceError } = await admin
+    const audience = admin
       .from("doctor_catalogue_audience")
       .select("doctor_id, patient_id")
+      .order("doctor_id")
+      .order("patient_id")
+    const { data: audienceRows, error: audienceError } = await readPages(
+      (from, to) => audience.range(from, to),
+    )
 
     // Fail closed: a missing/broken access list must never make a restricted
     // doctor visible to the public catalogue.
@@ -82,7 +101,7 @@ export function publicDoctorCatalogue(getAdmin: () => SupabaseClient | null) {
       .order("is_available", { ascending: false, nullsFirst: false })
       .order("doctor_rating", { ascending: false, nullsFirst: false })
       .order("doctor_review_count", { ascending: false, nullsFirst: false })
-      .limit(100)
+      .order("uid")
 
     if (requesterId === PLAY_REVIEW_PATIENT_ID) {
       query = query.eq("uid", PLAY_REVIEW_DOCTOR_ID)
@@ -90,7 +109,7 @@ export function publicDoctorCatalogue(getAdmin: () => SupabaseClient | null) {
       query = query.neq("uid", PLAY_REVIEW_DOCTOR_ID)
     }
     if (specialization) query = query.eq("specialization", specialization)
-    const { data, error } = await query
+    const { data, error } = await readPages((from, to) => query.range(from, to))
 
     if (error) {
       console.error("[public-doctors] query failed", error.message)
@@ -106,21 +125,25 @@ export function publicDoctorCatalogue(getAdmin: () => SupabaseClient | null) {
     if (visibleDoctors.length === 0) return json({ doctors: visibleDoctors })
 
     // Enrich only the rows that passed the existing catalogue and audience rules.
-    const { data: preferences, error: languageError } = await admin
-      .from("doctor_spoken_language_preferences")
-      .select("doctor_id, language_codes")
-      .in("doctor_id", visibleDoctors.map((doctor) => String(doctor.uid)))
-    if (languageError) {
-      // An older deployment may not expose the additive preferences table yet.
-      if (languageError.code !== "42P01" && languageError.code !== "PGRST205") {
-        console.error("[public-doctors] language query failed", languageError.code)
+    const languagesByDoctor = new Map<string, string[]>()
+    for (let start = 0; start < visibleDoctors.length; start += PAGE_SIZE) {
+      const ids = visibleDoctors.slice(start, start + PAGE_SIZE).map((doctor) => String(doctor.uid))
+      const { data: preferences, error: languageError } = await admin
+        .from("doctor_spoken_language_preferences")
+        .select("doctor_id, language_codes")
+        .in("doctor_id", ids)
+      if (languageError) {
+        // An older deployment may not expose the additive preferences table yet.
+        if (languageError.code !== "42P01" && languageError.code !== "PGRST205") {
+          console.error("[public-doctors] language query failed", languageError.code)
+        }
+        return json({ doctors: visibleDoctors })
       }
-      return json({ doctors: visibleDoctors })
+      for (const row of preferences ?? []) {
+        languagesByDoctor.set(String(row.doctor_id), row.language_codes)
+      }
     }
 
-    const languagesByDoctor = new Map(
-      (preferences ?? []).map((row) => [String(row.doctor_id), row.language_codes]),
-    )
     return json({
       doctors: visibleDoctors.map((doctor) => ({
         ...doctor,

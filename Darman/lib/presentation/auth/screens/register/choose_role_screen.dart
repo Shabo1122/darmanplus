@@ -39,7 +39,7 @@ class _ChooseRoleScreenState extends State<ChooseRoleScreen> {
     });
 
     try {
-      await _userRepository.createUser(role: selectedRole!);
+      final user = await _userRepository.createUser(role: selectedRole!);
 
       try {
         await PushNotificationService.instance.activateForSignedInUser();
@@ -49,7 +49,7 @@ class _ChooseRoleScreenState extends State<ChooseRoleScreen> {
 
       if (!mounted) return;
 
-      if (selectedRole == UserRole.patient) {
+      if (user.isPatient) {
         // A new patient completes their identity before entering the app.
         Navigator.pushAndRemoveUntil(
           context,

@@ -43,7 +43,9 @@ class AuthNavigator {
     BuildContext context, {
     UserRole? preferredRole,
     bool useV2RoleChoice = true,
+    UserRepository? repository,
   }) async {
+    final profiles = repository ?? _userRepository;
     UserModel? user;
     final prioritizingAcceptedCall =
         PushNotificationService.instance.hasPendingAcceptedIncomingCall;
@@ -53,12 +55,19 @@ class AuthNavigator {
         final userId = Supabase.instance.client.auth.currentUser?.id;
         user = await OfflineCacheService.instance.readUser(userId);
       }
-      user ??= await _userRepository.getCurrentUser();
+      user ??= await profiles.getCurrentUser();
     } catch (_) {
+      if (preferredRole == UserRole.doctor) rethrow;
       user = null;
     }
 
     if (!context.mounted) return null;
+    // The doctor's explicit sign-up choice has already been made before OTP.
+    // A successful profile lookup must establish that this is a new account.
+    if (user == null && preferredRole == UserRole.doctor) {
+      user = await profiles.createUser(role: UserRole.doctor);
+      if (!context.mounted) return null;
+    }
 
     /*
      * Register the FCM device token for:
