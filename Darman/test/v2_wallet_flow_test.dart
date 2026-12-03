@@ -1,5 +1,6 @@
 import 'dart:convert';
 
+import 'package:darmaan/design_v2/auth.dart';
 import 'package:darmaan/design_v2/foundation.dart';
 import 'package:darmaan/design_v2/localization.dart';
 import 'package:darmaan/presentation/home/wallet/screens/jazzcash_payment_screen.dart';
@@ -28,6 +29,8 @@ void main() {
   const userId = 'fixture-patient';
   final calls = <String>[];
   String? receiptPath;
+  var doctorWallet = false;
+  final withdrawals = <Map<String, dynamic>>[];
 
   setUpAll(() async {
     SharedPreferences.setMockInitialValues({});
@@ -52,23 +55,48 @@ void main() {
             'wallet_recovery_due': 100,
           };
         } else if (path == '/rest/v1/rpc/get_my_wallet_transactions') {
-          payload = [
-            {
-              'id': 'credit-test',
-              'amount': 900,
-              'transaction_type': 'wallet_top_up',
-              'created_at': stamp,
-              'balance_after': 900,
-            },
-            {
-              'id': 'debit-test',
-              'amount': -200,
-              'transaction_type': 'consultation_payment',
-              'created_at': stamp,
-              'counterpart_name': 'Dr. Fixture',
-              'balance_after': 700,
-            },
-          ];
+          payload = doctorWallet
+              ? [
+                  {
+                    'id': 'earning-test',
+                    'amount': 300,
+                    'transaction_type': 'doctor_earning',
+                    'counterpart_name': 'Fixture Patient',
+                    'booking_id': 'fixture-booking-reference',
+                    'created_at': stamp,
+                    'balance_after': 700,
+                    'metadata': {'gross_fee': 400, 'commission': 100},
+                  },
+                  {
+                    'id': 'withdrawal-test',
+                    'amount': -150,
+                    'transaction_type': 'doctor_withdrawal',
+                    'created_at': stamp,
+                  },
+                ]
+              : [
+                  {
+                    'id': 'credit-test',
+                    'amount': 900,
+                    'transaction_type': 'wallet_top_up',
+                    'created_at': stamp,
+                    'balance_after': 900,
+                  },
+                  {
+                    'id': 'debit-test',
+                    'amount': -200,
+                    'transaction_type': 'consultation_payment',
+                    'created_at': stamp,
+                    'counterpart_name': 'Dr. Fixture',
+                    'balance_after': 700,
+                  },
+                ];
+        } else if (path == '/functions/v1/create-doctor-withdrawal-request') {
+          expect(request.method, 'POST');
+          withdrawals.add(
+            Map<String, dynamic>.from(jsonDecode(request.body) as Map),
+          );
+          payload = {'ok': true};
         } else if (path == '/functions/v1/get-manual-payment-qr') {
           expect(request.method, 'POST');
           calls.add('qr');
@@ -234,4 +262,84 @@ void main() {
     await tester.pumpAndSettle();
     expect(result, isTrue);
   });
+  testWidgets(
+    'doctor wallet uses V2 activity, receipt and withdrawal controls',
+    (tester) async {
+      doctorWallet = true;
+      withdrawals.clear();
+      addTearDown(() => doctorWallet = false);
+      tester.view.devicePixelRatio = 1;
+      tester.view.physicalSize = const Size(393, 852);
+      addTearDown(tester.view.reset);
+
+      await tester.pumpWidget(
+        const MaterialApp(
+          home: WalletTransactionsScreen(isDoctor: true, embedded: true),
+        ),
+      );
+      await waitForWallet(tester, find.text('Available balance'));
+      expect(find.text('Reserved balance'), findsOneWidget);
+      expect(find.text('Rs. 700.00'), findsOneWidget);
+      expect(find.text('Add money'), findsNothing);
+
+      final earning = find.text('Consultation earning');
+      await tester.ensureVisible(earning);
+      await tester.tap(earning);
+      await tester.pumpAndSettle();
+      expect(find.byType(V2SheetSurface), findsOneWidget);
+      expect(find.text('Fixture Patient'), findsOneWidget);
+      expect(find.text('25% • Rs. 100.00'), findsOneWidget);
+      expect(find.text('You earned'), findsOneWidget);
+      final closeReceipt = find.bySemanticsLabel('Done');
+      await tester.ensureVisible(closeReceipt);
+      await tester.tap(closeReceipt);
+      await tester.pumpAndSettle();
+
+      await tester.tap(find.bySemanticsLabel('Money out'));
+      await tester.pumpAndSettle();
+      expect(find.text('Funds withdrawn'), findsOneWidget);
+      expect(earning, findsNothing);
+
+      final withdraw = find.bySemanticsLabel('Withdraw funds');
+      await tester.ensureVisible(withdraw);
+      await tester.tap(withdraw);
+      await tester.pumpAndSettle();
+      expect(find.byType(V2AccountBar), findsOneWidget);
+      final fields = find.byType(TextFormField);
+      await tester.enterText(fields.at(0), '125.50');
+
+      final chooseBank = find.text('Choose bank or wallet');
+      await tester.ensureVisible(chooseBank);
+      await tester.tap(chooseBank);
+      await tester.pumpAndSettle();
+      final sheet = find.byType(V2SheetSurface);
+      final search = find.descendant(
+        of: sheet,
+        matching: find.byType(TextField),
+      );
+      await tester.enterText(search, 'Jazz');
+      await tester.pumpAndSettle();
+      await tester.tap(find.bySemanticsLabel('JazzCash'));
+      await tester.pumpAndSettle();
+
+      await tester.enterText(fields.at(1), '012345');
+      await tester.enterText(fields.at(2), 'Fixture Doctor');
+      final submit = find.bySemanticsLabel('Request withdrawal');
+      await tester.tap(submit);
+      await waitForWallet(tester, find.text('Request submitted'));
+      expect(withdrawals, [
+        {
+          'amount': 125.5,
+          'bank_name': 'JazzCash',
+          'account_number': '012345',
+          'account_name': 'Fixture Doctor',
+        },
+      ]);
+      await tester.pump(const Duration(milliseconds: 300));
+      await tester.tap(find.bySemanticsLabel('Done'));
+      await waitForWallet(tester, find.text('Available balance'));
+      expect(find.text('Funds withdrawn'), findsOneWidget);
+      expect(tester.takeException(), isNull);
+    },
+  );
 }

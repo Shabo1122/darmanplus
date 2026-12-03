@@ -5,7 +5,6 @@ import 'package:darmaan/presentation/home/doctor/screens/doctor_appointments_scr
 import 'package:darmaan/presentation/home/doctor/screens/doctor_follow_ups_screen.dart';
 import 'package:darmaan/presentation/home/doctor/screens/doctor_profile_screen.dart';
 import 'package:darmaan/presentation/home/wallet/screens/wallet_transactions_screen.dart';
-import 'package:darmaan/widgets/app_bottom_nav_bar.dart';
 import 'package:darmaan/widgets/complete_doctor_profile_dialog.dart';
 import 'package:darmaan/presentation/home/doctor/repository/doctor_profile_repository.dart';
 import 'package:flutter/material.dart';
@@ -163,29 +162,6 @@ class _DoctorHomeScreenState extends State<DoctorHomeScreen> {
     }
   }
 
-  static const List<NavBarItem> _navItems = [
-    NavBarItem(
-      icon: Icons.calendar_today_outlined,
-      activeIcon: Icons.calendar_today_outlined,
-      label: 'Appointments',
-    ),
-    NavBarItem(
-      icon: Icons.event_repeat_outlined,
-      activeIcon: Icons.event_repeat_rounded,
-      label: 'Follow-ups',
-    ),
-    NavBarItem(
-      icon: Icons.account_balance_wallet_outlined,
-      activeIcon: Icons.account_balance_wallet_rounded,
-      label: 'Wallet',
-    ),
-    NavBarItem(
-      icon: Icons.person_outline_rounded,
-      activeIcon: Icons.person_rounded,
-      label: 'Profile',
-    ),
-  ];
-
   void _selectTab(int index) {
     if (!_checkingProfile && !_profileComplete && index != 3) {
       setState(() => _currentIndex = 3);
@@ -240,35 +216,26 @@ class _DoctorHomeScreenState extends State<DoctorHomeScreen> {
         ],
       ),
     ),
-    bottomNavigationBar: _currentIndex == 2
-        ? AppBottomNavBar(
-            items: _navItems,
-            currentIndex: _currentIndex,
-            onTap: _selectTab,
-          )
-        : V2Localized(
-            child: Builder(
-              builder: (context) {
-                final strings = V2Strings.of(context);
-                return SafeArea(
-                  top: false,
-                  child: V2NavigationBar(
-                    destinations: [
-                      V2NavDestination(
-                        strings['appointments'],
-                        'pending_schedule',
-                      ),
-                      V2NavDestination(strings['followUps'], 'profile_history'),
-                      V2NavDestination(strings['wallet'], 'wallet'),
-                      V2NavDestination(strings['profile'], 'profile'),
-                    ],
-                    preserveSourceColors: false,
-                    selected: _currentIndex,
-                    onSelected: _selectTab,
-                  ),
-                );
-              },
+    bottomNavigationBar: V2Localized(
+      child: Builder(
+        builder: (context) {
+          final strings = V2Strings.of(context);
+          return SafeArea(
+            top: false,
+            child: V2NavigationBar(
+              destinations: [
+                V2NavDestination(strings['appointments'], 'pending_schedule'),
+                V2NavDestination(strings['followUps'], 'profile_history'),
+                V2NavDestination(strings['wallet'], 'wallet'),
+                V2NavDestination(strings['profile'], 'profile'),
+              ],
+              preserveSourceColors: false,
+              selected: _currentIndex,
+              onSelected: _selectTab,
             ),
-          ),
+          );
+        },
+      ),
+    ),
   );
 }

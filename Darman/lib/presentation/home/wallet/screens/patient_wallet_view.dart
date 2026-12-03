@@ -53,10 +53,15 @@ class _WalletHeading extends StatelessWidget {
   );
 }
 
-class _PatientBalanceCard extends StatelessWidget {
-  const _PatientBalanceCard({required this.summary, required this.onAddMoney});
+class _WalletBalanceCard extends StatelessWidget {
+  const _WalletBalanceCard({
+    required this.summary,
+    required this.isDoctor,
+    required this.onAction,
+  });
   final WalletSummaryModel summary;
-  final VoidCallback onAddMoney;
+  final bool isDoctor;
+  final VoidCallback onAction;
 
   @override
   Widget build(BuildContext context) {
@@ -93,7 +98,10 @@ class _PatientBalanceCard extends StatelessWidget {
           ),
           if (summary.reservedBalance > 0)
             _WalletDetail(
-              label: strings['walletReserved'],
+              label:
+                  strings[isDoctor
+                      ? 'walletReservedBalance'
+                      : 'walletReserved'],
               value: _walletAmount(summary.reservedBalance),
             ),
           if (summary.recoveryDue > 0)
@@ -103,13 +111,13 @@ class _PatientBalanceCard extends StatelessWidget {
               color: const Color(0xffa03027),
             ),
           V2PrimaryButton(
-            label: strings['consultWalletAdd'],
-            leading: const V2Artwork(
-              'consult_add',
+            label: strings[isDoctor ? 'walletWithdraw' : 'consultWalletAdd'],
+            leading: V2Artwork(
+              isDoctor ? 'profile_outbound' : 'consult_add',
               width: 16,
               tint: V2Colors.surface,
             ),
-            onPressed: onAddMoney,
+            onPressed: onAction,
           ),
         ],
       ),
@@ -135,10 +143,15 @@ class _WalletIcon extends StatelessWidget {
   );
 }
 
-class _PatientWalletGroup extends StatelessWidget {
-  const _PatientWalletGroup({required this.date, required this.items});
+class _WalletTransactionGroup extends StatelessWidget {
+  const _WalletTransactionGroup({
+    required this.date,
+    required this.items,
+    required this.isDoctor,
+  });
   final DateTime date;
   final List<WalletTransactionModel> items;
+  final bool isDoctor;
 
   @override
   Widget build(BuildContext context) {
@@ -158,15 +171,15 @@ class _PatientWalletGroup extends StatelessWidget {
           Text(dateLabel, style: v2Type(13, 18, color: V2Colors.detail)),
           const SizedBox(height: 4),
           for (final item in items)
-            _TransactionRow(transaction: item, useV2: true),
+            _TransactionRow(transaction: item, isDoctor: isDoctor),
         ],
       ),
     );
   }
 }
 
-class _PatientTransactionTile extends StatelessWidget {
-  const _PatientTransactionTile({
+class _WalletTransactionTile extends StatelessWidget {
+  const _WalletTransactionTile({
     required this.transaction,
     required this.description,
     required this.onTap,
@@ -238,9 +251,13 @@ class _PatientTransactionTile extends StatelessWidget {
   }
 }
 
-class _PatientTransactionReceipt extends StatelessWidget {
-  const _PatientTransactionReceipt({required this.transaction});
+class _WalletTransactionReceipt extends StatelessWidget {
+  const _WalletTransactionReceipt({
+    required this.transaction,
+    required this.isDoctor,
+  });
   final WalletTransactionModel transaction;
+  final bool isDoctor;
 
   @override
   Widget build(BuildContext context) {
@@ -250,9 +267,14 @@ class _PatientTransactionReceipt extends StatelessWidget {
     final description = transaction.description.trim();
     final counterpart = transaction.counterpartName?.trim();
     final booking = transaction.bookingId?.trim();
-    final doctor =
-        transaction.type == WalletTransactionType.consultationPayment ||
-        transaction.type == WalletTransactionType.consultationRefund;
+    final counterpartLabel = switch (transaction.type) {
+      WalletTransactionType.consultationPayment ||
+      WalletTransactionType.consultationRefund => strings['walletDoctor'],
+      WalletTransactionType.doctorEarning ||
+      WalletTransactionType.doctorRefundDebit when isDoctor =>
+        strings['walletPatient'],
+      _ => null,
+    };
     return V2SheetSurface(
       child: SafeArea(
         top: false,
@@ -275,7 +297,11 @@ class _PatientTransactionReceipt extends StatelessWidget {
                 ),
               ),
               Text(
-                _transactionTitle(transaction.type),
+                isDoctor
+                    ? strings[transaction.isCredit
+                          ? 'walletMoneyReceived'
+                          : 'walletMoneyPaid']
+                    : _transactionTitle(transaction.type),
                 textAlign: TextAlign.center,
                 style: v2Type(15, 21, color: V2Colors.detail),
               ),
@@ -288,9 +314,16 @@ class _PatientTransactionReceipt extends StatelessWidget {
                 child: Column(
                   spacing: 12,
                   children: [
-                    if (doctor && counterpart != null && counterpart.isNotEmpty)
+                    if (isDoctor)
                       _WalletDetail(
-                        label: strings['walletDoctor'],
+                        label: strings['walletType'],
+                        value: _transactionTitle(transaction.type),
+                      ),
+                    if (counterpartLabel != null &&
+                        counterpart != null &&
+                        counterpart.isNotEmpty)
+                      _WalletDetail(
+                        label: counterpartLabel,
                         value: counterpart,
                       ),
                     if (description.isNotEmpty)
@@ -298,6 +331,9 @@ class _PatientTransactionReceipt extends StatelessWidget {
                         label: strings['walletDetails'],
                         value: description,
                       ),
+                    if (isDoctor &&
+                        transaction.type == WalletTransactionType.doctorEarning)
+                      ..._doctorEarningDetails(transaction, strings),
                     _WalletDetail(
                       label: strings['walletDate'],
                       value:
@@ -317,15 +353,11 @@ class _PatientTransactionReceipt extends StatelessWidget {
                     if (booking != null && booking.isNotEmpty)
                       _WalletDetail(
                         label: strings['walletBookingReference'],
-                        value: _TransactionDetailsSheet._shortReference(
-                          booking,
-                        ),
+                        value: _walletShortReference(booking),
                       ),
                     _WalletDetail(
                       label: strings['walletTransactionId'],
-                      value: _TransactionDetailsSheet._shortReference(
-                        transaction.id,
-                      ),
+                      value: _walletShortReference(transaction.id),
                     ),
                   ],
                 ),
@@ -368,6 +400,37 @@ class _WalletDetail extends StatelessWidget {
       ),
     ],
   );
+}
+
+List<Widget> _doctorEarningDetails(
+  WalletTransactionModel transaction,
+  V2Strings strings,
+) {
+  final grossFee = (transaction.metadata['gross_fee'] as num?)?.toDouble();
+  final commission = (transaction.metadata['commission'] as num?)?.toDouble();
+  final commissionRate =
+      (transaction.metadata['commission_rate'] as num?)?.toDouble() ??
+      (grossFee != null && grossFee > 0 && commission != null
+          ? commission / grossFee
+          : 0.25);
+
+  return [
+    if (grossFee != null)
+      _WalletDetail(
+        label: strings['walletConsultationFee'],
+        value: _walletAmount(grossFee),
+      ),
+    _WalletDetail(
+      label: strings['walletCommission'],
+      value:
+          '${(commissionRate * 100).toStringAsFixed(0)}% • '
+          '${_walletAmount(commission ?? ((grossFee ?? 0) * commissionRate))}',
+    ),
+    _WalletDetail(
+      label: strings['walletEarned'],
+      value: _walletAmount(transaction.absoluteAmount),
+    ),
+  ];
 }
 
 const _walletCredit = Color(0xff16834a);
