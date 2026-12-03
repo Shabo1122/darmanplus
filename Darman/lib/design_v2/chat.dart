@@ -859,6 +859,85 @@ class _VoiceProgressClip extends CustomClipper<Rect> {
       oldClipper.progress != progress;
 }
 
+class V2ReplyPreview extends StatelessWidget {
+  const V2ReplyPreview({
+    super.key,
+    required this.title,
+    required this.snippet,
+    required this.dismissLabel,
+    required this.onDismiss,
+  });
+
+  final String title;
+  final String snippet;
+  final String dismissLabel;
+  final VoidCallback onDismiss;
+
+  @override
+  Widget build(BuildContext context) => DecoratedBox(
+    decoration: BoxDecoration(
+      color: V2Colors.surface,
+      borderRadius: BorderRadius.circular(20),
+    ),
+    child: Padding(
+      padding: const EdgeInsetsDirectional.fromSTEB(10, 3, 3, 3),
+      child: Row(
+        spacing: 9,
+        children: [
+          const SizedBox.square(
+            dimension: 32,
+            child: DecoratedBox(
+              decoration: BoxDecoration(
+                color: V2Colors.paleBlue,
+                shape: BoxShape.circle,
+              ),
+              child: Center(
+                child: V2Artwork(
+                  'chat_reply',
+                  width: 17,
+                  directional: true,
+                  tint: V2Colors.brand,
+                ),
+              ),
+            ),
+          ),
+          Expanded(
+            child: Column(
+              mainAxisSize: MainAxisSize.min,
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Text(
+                  title,
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
+                  style: v2Type(13, 17, weight: FontWeight.w500),
+                ),
+                Text(
+                  snippet,
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
+                  style: v2Type(12, 17, color: V2Colors.detail),
+                ),
+              ],
+            ),
+          ),
+          V2IconAction(
+            label: dismissLabel,
+            onPressed: onDismiss,
+            visualSize: 32,
+            fill: V2Colors.field,
+            art: const V2Artwork(
+              'auth_close',
+              width: 16,
+              tint: V2Colors.detail,
+            ),
+          ),
+        ],
+      ),
+    ),
+  );
+}
+
 class V2MessageComposer extends StatelessWidget {
   const V2MessageComposer({
     super.key,
@@ -892,6 +971,16 @@ class V2MessageComposer extends StatelessWidget {
   final bool attachOpen;
   final Widget? inputContent;
   final Widget? action;
+
+  static void requestKeyboard(FocusNode focusNode) {
+    final editor = focusNode.context
+        ?.findAncestorStateOfType<EditableTextState>();
+    if (editor != null) {
+      editor.requestKeyboard();
+    } else {
+      focusNode.requestFocus();
+    }
+  }
 
   @override
   Widget build(BuildContext context) => Row(

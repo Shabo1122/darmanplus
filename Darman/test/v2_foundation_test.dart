@@ -532,6 +532,97 @@ void main() {
     },
   );
 
+  testWidgets('reply swipe opens and reopens the keyboard with a V2 preview', (
+    tester,
+  ) async {
+    _viewport(tester, const Size(320, 620), textScale: 1.3, keyboard: 200);
+    addTearDown(tester.view.reset);
+    addTearDown(tester.platformDispatcher.clearTextScaleFactorTestValue);
+    final focus = FocusNode();
+    final draft = TextEditingController(text: 'Unsent draft');
+    addTearDown(focus.dispose);
+    addTearDown(draft.dispose);
+    var replying = false;
+
+    await tester.pumpWidget(
+      MaterialApp(
+        home: Scaffold(
+          body: StatefulBuilder(
+            builder: (context, setState) => Column(
+              children: [
+                V2SwipeToReply(
+                  mine: true,
+                  onReply: () {
+                    setState(() => replying = true);
+                    WidgetsBinding.instance.addPostFrameCallback(
+                      (_) => V2MessageComposer.requestKeyboard(focus),
+                    );
+                  },
+                  child: const V2MessageBubble(
+                    mine: true,
+                    content: Text('Original message'),
+                  ),
+                ),
+                const Spacer(),
+                V2ChatReveal(
+                  child: replying
+                      ? V2ReplyPreview(
+                          title: 'Replying to your message',
+                          snippet: 'Original message',
+                          dismissLabel: 'Cancel reply',
+                          onDismiss: () => setState(() => replying = false),
+                        )
+                      : null,
+                ),
+                V2MessageComposer(
+                  hint: 'Message',
+                  attachLabel: 'Attach',
+                  voiceLabel: 'Send',
+                  controller: draft,
+                  focusNode: focus,
+                  onAttach: null,
+                  onVoice: null,
+                ),
+              ],
+            ),
+          ),
+        ),
+      ),
+    );
+    final message = find.text('Original message').first;
+    final preview = find.byType(V2ReplyPreview);
+    expect(tester.testTextInput.isVisible, isFalse);
+    await tester.drag(message, const Offset(-90, 0));
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 130));
+    final reveal = find.ancestor(
+      of: preview,
+      matching: find.byType(SizeTransition),
+    );
+    final partial = tester.getSize(reveal).height;
+    expect(partial, greaterThan(0));
+    await tester.pumpAndSettle();
+    expect(tester.getSize(reveal).height, greaterThan(partial));
+    expect(
+      tester.getBottomLeft(preview).dy,
+      lessThanOrEqualTo(tester.getTopLeft(find.byType(V2MessageComposer)).dy),
+    );
+    expect(focus.hasFocus, isTrue);
+    expect(tester.testTextInput.isVisible, isTrue);
+    expect(draft.text, 'Unsent draft');
+
+    tester.testTextInput.hide();
+    await tester.drag(message, const Offset(-90, 0));
+    await tester.pumpAndSettle();
+    expect(tester.testTextInput.isVisible, isTrue);
+    await tester.tap(find.bySemanticsLabel('Cancel reply'));
+    await tester.pumpAndSettle();
+    expect(preview, findsNothing);
+    expect(focus.hasFocus, isTrue);
+    expect(draft.text, 'Unsent draft');
+    expect(tester.takeException(), isNull);
+  });
+
   testWidgets('mic grows while held and still sends, discards or locks', (
     tester,
   ) async {

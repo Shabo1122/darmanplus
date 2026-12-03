@@ -1,5 +1,6 @@
 import 'dart:io';
 import 'dart:math' as math;
+import 'dart:typed_data';
 
 import 'package:darmaan/core/models/chat_message_model.dart';
 import 'package:darmaan/core/models/chat_room_model.dart';
@@ -682,6 +683,9 @@ class ChatRepository {
       }
     }
   }
+
+  Future<Uint8List> downloadMedia(String storagePath) =>
+      _supabase.storage.from('chat-media').download(storagePath);
 
   Future<String> createSignedMediaUrl(String storagePath) {
     final now = DateTime.now();

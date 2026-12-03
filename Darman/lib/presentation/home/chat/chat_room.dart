@@ -18,6 +18,7 @@ import 'package:darmaan/design_v2/foundation.dart';
 import 'package:darmaan/design_v2/localization.dart';
 import 'package:darmaan/presentation/home/chat/chat_repository.dart';
 import 'package:darmaan/presentation/home/chat/chat_attachment_tray.dart';
+import 'package:darmaan/presentation/home/chat/chat_document_message.dart';
 import 'package:darmaan/presentation/home/chat/chat_voice_controls.dart';
 import 'package:darmaan/presentation/home/chat/chat_voice_cues.dart';
 import 'package:darmaan/presentation/home/patient/repository/patient_repository.dart';
@@ -26,7 +27,6 @@ import 'package:darmaan/presentation/home/video_call/video_call_invite_repositor
 import 'package:darmaan/widgets/app_shimmer.dart';
 import 'package:cached_network_image/cached_network_image.dart';
 import 'package:file_picker/file_picker.dart' as fp;
-import 'package:file_selector/file_selector.dart';
 import 'package:flutter/material.dart';
 import 'package:darmaan/widgets/app_icon.dart';
 import 'package:flutter/foundation.dart';
@@ -652,6 +652,19 @@ class _ChatRoomScreenState extends State<ChatRoomScreen>
       if (mounted && _highlightedMessageId == messageId) {
         setState(() => _highlightedMessageId = null);
       }
+    });
+  }
+
+  bool get _canReply =>
+      _canUseComposer && _voiceMode == _VoiceMode.idle && !_sending;
+
+  void _beginReply(ChatMessageModel message) {
+    if (!_canReply || message.isDeleted) return;
+    _closeAttachments();
+    setState(() => _replyingTo = message);
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (!mounted || !_canReply || _replyingTo?.id != message.id) return;
+      V2MessageComposer.requestKeyboard(_composerFocus);
     });
   }
 
@@ -2608,11 +2621,9 @@ class _ChatRoomScreenState extends State<ChatRoomScreen>
                                                       widget.peerAvatarUrl,
                                                     ),
                                               repository: _repository,
-                                              onReply: () {
-                                                setState(() {
-                                                  _replyingTo = message;
-                                                });
-                                              },
+                                              onReply: _canReply
+                                                  ? () => _beginReply(message)
+                                                  : null,
                                               onReplyTap:
                                                   message.replyToMessageId ==
                                                       null
@@ -2678,6 +2689,13 @@ class _ChatRoomScreenState extends State<ChatRoomScreen>
                                   .floor()
                                   .clamp(2, 5),
                           reply: _replyingTo,
+                          replyTitle:
+                              _replyingTo?.senderId == _repository.currentUserId
+                              ? strings['replyToOwnMessage']
+                              : strings['replyToName'].replaceFirst(
+                                  '{name}',
+                                  widget.peerName,
+                                ),
                           sending: _sending,
                           attachmentOpen: _attachmentsOpen,
                           recording: _recording,
@@ -3048,7 +3066,7 @@ class _MessageBubble extends StatelessWidget {
   final ImageProvider? avatar;
   final ChatRepository repository;
 
-  final VoidCallback onReply;
+  final VoidCallback? onReply;
   final VoidCallback? onReplyTap;
   final VoidCallback? onRetry;
   final VoidCallback? onDelete;
@@ -3137,7 +3155,7 @@ class _MessageBubble extends StatelessWidget {
                       // DOCUMENT
                       // -------------------------------------------------------
                       else if (_isDocument)
-                        _DocumentMessage(
+                        ChatDocumentMessage(
                           message: message,
                           repository: repository,
                           mine: mine,
@@ -3731,193 +3749,6 @@ class _FullScreenVideoViewerState extends State<_FullScreenVideoViewer> {
 // =============================================================================
 // DOCUMENT MESSAGE
 // =============================================================================
-class _DocumentMessage extends StatelessWidget {
-  const _DocumentMessage({
-    required this.message,
-    required this.repository,
-    required this.mine,
-  });
-
-  final ChatMessageModel message;
-  final ChatRepository repository;
-  final bool mine;
-
-  String get _extension {
-    final name = message.fileName ?? '';
-
-    if (!name.contains('.')) {
-      return 'FILE';
-    }
-
-    return name.split('.').last.toUpperCase();
-  }
-
-  String get _fileInfo {
-    final bytes = message.fileSizeBytes;
-
-    if (bytes == null || bytes <= 0) {
-      return _extension;
-    }
-
-    if (bytes < 1024 * 1024) {
-      return '${(bytes / 1024).toStringAsFixed(0)} KB • $_extension';
-    }
-
-    return '${(bytes / (1024 * 1024)).toStringAsFixed(1)} MB • $_extension';
-  }
-
-  bool get _isPdf => _extension == 'PDF';
-
-  Future<void> _download(BuildContext context) async {
-    final messenger = ScaffoldMessenger.of(context);
-    try {
-      final name =
-          (message.fileName?.trim().isNotEmpty == true
-                  ? message.fileName!
-                  : 'document')
-              .replaceAll(RegExp(r'[^a-zA-Z0-9._-]'), '_');
-      final location = await getSaveLocation(
-        suggestedName: name,
-        confirmButtonText: 'Download',
-      );
-      if (location == null) return;
-
-      final url = await repository.createSignedMediaUrl(message.mediaUrl!);
-      final request = await HttpClient().getUrl(Uri.parse(url));
-      request.headers.set(HttpHeaders.acceptHeader, '*/*');
-      final response = await request.close();
-      if (response.statusCode < 200 || response.statusCode >= 300) {
-        throw HttpException(
-          'Download failed with status ${response.statusCode}',
-        );
-      }
-      final bytes = await consolidateHttpClientResponseBytes(response);
-      if (bytes.isEmpty) {
-        throw const FileSystemException('Downloaded document is empty');
-      }
-      await File(location.path).writeAsBytes(bytes, flush: true);
-      if (context.mounted) {
-        messenger.showSnackBar(
-          SnackBar(content: Text('$name downloaded successfully.')),
-        );
-      }
-    } catch (_) {
-      if (context.mounted) {
-        messenger.showSnackBar(
-          const SnackBar(content: Text('Could not download this document.')),
-        );
-      }
-    }
-  }
-
-  @override
-  Widget build(BuildContext context) {
-    return Material(
-      color: mine
-          ? Colors.white.withValues(alpha: 0.12)
-          : const Color(0xFFF3F5F7),
-      borderRadius: BorderRadius.circular(12),
-      child: InkWell(
-        borderRadius: BorderRadius.circular(12),
-        onTap: () async {
-          final url = await repository.createSignedMediaUrl(message.mediaUrl!);
-
-          await launchUrl(Uri.parse(url), mode: LaunchMode.externalApplication);
-        },
-        child: Container(
-          width: 245,
-          padding: const EdgeInsets.all(10),
-          child: Row(
-            crossAxisAlignment: CrossAxisAlignment.center,
-            children: [
-              Container(
-                width: 48,
-                height: 52,
-                decoration: BoxDecoration(
-                  color: mine
-                      ? Colors.white.withValues(alpha: 0.15)
-                      : Colors.white,
-                  borderRadius: BorderRadius.circular(11),
-                ),
-                alignment: Alignment.center,
-                child: V2Artwork(
-                  'file',
-                  width: 24,
-                  tint: mine
-                      ? Colors.white
-                      : _isPdf
-                      ? const Color(0xFFD92D20)
-                      : AppColors.brand,
-                ),
-              ),
-
-              const SizedBox(width: 11),
-
-              Expanded(
-                child: Column(
-                  mainAxisSize: MainAxisSize.min,
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [
-                    Text(
-                      message.fileName ?? 'Document',
-                      maxLines: 2,
-                      overflow: TextOverflow.ellipsis,
-                      style: GoogleFonts.outfit(
-                        fontSize: 12.8,
-                        height: 1.25,
-                        fontWeight: FontWeight.w500,
-
-                        // YOUR DOCUMENT NAME IS WHITE
-                        color: mine ? Colors.white : AppColors.textPrimary,
-                      ),
-                    ),
-
-                    const SizedBox(height: 6),
-
-                    Text(
-                      _fileInfo,
-                      style: GoogleFonts.outfit(
-                        fontSize: 9.7,
-                        color: mine ? Colors.white70 : AppColors.textSecondary,
-                      ),
-                    ),
-                  ],
-                ),
-              ),
-
-              const SizedBox(width: 10),
-
-              Material(
-                color: Colors.transparent,
-                child: InkWell(
-                  onTap: () => _download(context),
-                  customBorder: const CircleBorder(),
-                  child: Container(
-                    width: 32,
-                    height: 32,
-                    decoration: BoxDecoration(
-                      color: mine
-                          ? Colors.white.withValues(alpha: 0.14)
-                          : Colors.white,
-                      shape: BoxShape.circle,
-                    ),
-                    alignment: Alignment.center,
-                    child: V2Artwork(
-                      'chat_download',
-                      width: 18,
-                      tint: mine ? Colors.white : V2Colors.detail,
-                    ),
-                  ),
-                ),
-              ),
-            ],
-          ),
-        ),
-      ),
-    );
-  }
-}
-
 // =============================================================================
 // VOICE PLAYER
 // =============================================================================
@@ -4294,6 +4125,7 @@ class _Composer extends StatelessWidget {
     required this.recordingLocked,
     required this.recordingBusy,
     required this.reply,
+    required this.replyTitle,
     required this.sending,
     required this.recording,
     required this.recordingPaused,
@@ -4323,6 +4155,7 @@ class _Composer extends StatelessWidget {
   final bool recordingLocked;
   final bool recordingBusy;
   final ChatMessageModel? reply;
+  final String replyTitle;
 
   final bool sending;
   final bool recording;
@@ -4344,29 +4177,19 @@ class _Composer extends StatelessWidget {
   final VoidCallback onRecordTogglePause;
   final VoidCallback onSend;
 
-  String get _replyText {
-    if (reply == null) {
-      return '';
-    }
-
-    if (reply!.text?.trim().isNotEmpty == true) {
-      return reply!.text!;
-    }
-
-    if (reply!.type == MessageType.image) {
-      return 'Photo';
-    }
-
-    if (reply!.type == MessageType.voice) {
-      return 'Voice message';
-    }
-
-    return reply!.fileName ?? 'Document';
+  String _replyText(ChatMessageModel message, V2Strings strings) {
+    if (message.text?.trim().isNotEmpty == true) return message.text!;
+    return switch (message.type) {
+      MessageType.image => strings['photoMessage'],
+      MessageType.voice => strings['voice'],
+      _ => message.fileName ?? strings['document'],
+    };
   }
 
   @override
   Widget build(BuildContext context) {
     final strings = V2Strings.of(context);
+    final message = reply;
     return SafeArea(
       top: false,
       bottom: !attachmentOpen,
@@ -4380,51 +4203,23 @@ class _Composer extends StatelessWidget {
         child: Column(
           mainAxisSize: MainAxisSize.min,
           children: [
-            // -----------------------------------------------------------------
-            // REPLY PREVIEW
-            // -----------------------------------------------------------------
-            if (reply != null && !recording && !voiceHeld && !recordingLocked)
-              Container(
-                margin: const EdgeInsets.fromLTRB(4, 0, 4, 6),
-                padding: const EdgeInsets.fromLTRB(10, 7, 6, 7),
-                decoration: BoxDecoration(
-                  color: Colors.white,
-                  borderRadius: BorderRadius.circular(10),
-                  border: Border(
-                    left: BorderSide(color: AppColors.brand, width: 3),
-                  ),
-                ),
-                child: Row(
-                  children: [
-                    const V2Artwork(
-                      'chat_reply',
-                      width: 15,
-                      directional: true,
-                      tint: V2Colors.brand,
-                    ),
-
-                    const SizedBox(width: 7),
-
-                    Expanded(
-                      child: Text(
-                        _replyText,
-                        maxLines: 1,
-                        overflow: TextOverflow.ellipsis,
-                        style: GoogleFonts.outfit(
-                          fontSize: 11,
-                          color: AppColors.textSecondary,
-                        ),
+            V2ChatReveal(
+              child:
+                  message != null &&
+                      !recording &&
+                      !voiceHeld &&
+                      !recordingLocked
+                  ? Padding(
+                      padding: const EdgeInsets.only(bottom: 6),
+                      child: V2ReplyPreview(
+                        title: replyTitle,
+                        snippet: _replyText(message, strings),
+                        dismissLabel: strings['dismissReply'],
+                        onDismiss: onCancelReply,
                       ),
-                    ),
-
-                    IconButton(
-                      visualDensity: VisualDensity.compact,
-                      onPressed: onCancelReply,
-                      icon: const V2Artwork('auth_close', width: 17),
-                    ),
-                  ],
-                ),
-              ),
+                    )
+                  : null,
+            ),
 
             // -----------------------------------------------------------------
             // RECORDING PANEL OR NORMAL INPUT ROW
