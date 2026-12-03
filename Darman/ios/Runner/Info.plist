@@ -44,7 +44,11 @@
 	<key>NSCameraUsageDescription</key>
 	<string>Darman uses your camera for secure video consultations with your doctor or patient.</string>
 	<key>NSMicrophoneUsageDescription</key>
-	<string>Darman uses your microphone so you can speak during video consultations.</string>
+	<string>Darman uses your microphone for voice messages and video consultations.</string>
+	<key>NSPhotoLibraryUsageDescription</key>
+	<string>Darman shows recent photos so you can choose an image to share in a consultation.</string>
+	<key>PHPhotoLibraryPreventAutomaticLimitedAccessAlert</key>
+	<true/>
 	<key>UIBackgroundModes</key>
 	<array>
 		<string>audio</string>

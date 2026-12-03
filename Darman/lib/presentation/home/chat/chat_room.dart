@@ -17,6 +17,8 @@ import 'package:darmaan/design_v2/chat.dart';
 import 'package:darmaan/design_v2/foundation.dart';
 import 'package:darmaan/design_v2/localization.dart';
 import 'package:darmaan/presentation/home/chat/chat_repository.dart';
+import 'package:darmaan/presentation/home/chat/chat_attachment_tray.dart';
+import 'package:darmaan/presentation/home/chat/chat_voice_controls.dart';
 import 'package:darmaan/presentation/home/patient/repository/patient_repository.dart';
 import 'package:darmaan/presentation/home/video_call/outgoing_video_call_screen.dart';
 import 'package:darmaan/presentation/home/video_call/video_call_invite_repository.dart';
@@ -34,6 +36,7 @@ import 'package:image_picker/image_picker.dart';
 import 'package:intl/intl.dart' show DateFormat, NumberFormat;
 import 'package:just_audio/just_audio.dart';
 import 'package:path_provider/path_provider.dart';
+import 'package:photo_manager/photo_manager.dart';
 import 'package:record/record.dart';
 import 'package:supabase_flutter/supabase_flutter.dart';
 import 'package:url_launcher/url_launcher.dart';
@@ -68,6 +71,8 @@ class ChatRoomScreen extends StatefulWidget {
   State<ChatRoomScreen> createState() => _ChatRoomScreenState();
 }
 
+enum _VoiceMode { idle, holding, locked }
+
 class _ChatRoomScreenState extends State<ChatRoomScreen>
     with WidgetsBindingObserver {
   static const _uuid = Uuid();
@@ -78,6 +83,7 @@ class _ChatRoomScreenState extends State<ChatRoomScreen>
       VideoCallInviteRepository();
 
   final TextEditingController _textController = TextEditingController();
+  final FocusNode _composerFocus = FocusNode();
   final ScrollController _scrollController = ScrollController();
   final AudioRecorder _recorder = AudioRecorder();
 
@@ -98,6 +104,10 @@ class _ChatRoomScreenState extends State<ChatRoomScreen>
   bool _peerOnline = false;
   String? _currentAvatarUrl;
   bool _attachmentsOpen = false;
+  bool _attachmentsExpanded = false;
+  bool _pickingAttachment = false;
+  bool _finishActionsOpen = false;
+  bool _followLatestMessages = true;
 
   final List<ChatMessageModel> _messages = [];
   final Map<String, GlobalKey> _messageKeys = {};
@@ -117,7 +127,10 @@ class _ChatRoomScreenState extends State<ChatRoomScreen>
 
   bool _recording = false;
   bool _recordingPaused = false;
-  DateTime? _recordingStartedAt;
+  bool _recordingStarting = false;
+  bool _recordingBusy = false;
+  _VoiceMode _voiceMode = _VoiceMode.idle;
+  final Stopwatch _recordingClock = Stopwatch();
   Duration _recordingElapsed = Duration.zero;
   Timer? _recordingTimer;
   StreamSubscription<Amplitude>? _amplitudeSubscription;
@@ -152,6 +165,7 @@ class _ChatRoomScreenState extends State<ChatRoomScreen>
 
   @override
   void didChangeAppLifecycleState(AppLifecycleState state) {
+    if (state == AppLifecycleState.paused) _releaseVoiceHold(false);
     if (state != AppLifecycleState.resumed) {
       _setLocalTyping(false);
       _setLocalRecordingStatus(false);
@@ -526,11 +540,25 @@ class _ChatRoomScreenState extends State<ChatRoomScreen>
       return;
     }
 
+    _followLatestMessages = _scrollController.position.extentAfter <= 48;
     if (_scrollController.position.pixels <= 120 &&
         !_loadingOlder &&
         _hasMore) {
       _loadOlder();
     }
+  }
+
+  bool _onMessageLayoutChanged(ScrollMetricsNotification notification) {
+    if (!_followLatestMessages || _loadingOlder) return false;
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (!mounted || !_followLatestMessages || !_scrollController.hasClients)
+        return;
+      final position = _scrollController.position;
+      if (position.extentAfter > 0.5 && !position.isScrollingNotifier.value) {
+        _scrollController.jumpTo(position.maxScrollExtent);
+      }
+    });
+    return false;
   }
 
   Future<void> _loadOlder() async {
@@ -815,33 +843,39 @@ class _ChatRoomScreenState extends State<ChatRoomScreen>
   // IMAGE
   // ===========================================================================
 
-  Future<void> _pickImage(ImageSource source) async {
-    Navigator.pop(context);
+  Future<void> _pickAttachment(
+    Future<void> Function() pick, {
+    bool closeTray = true,
+  }) async {
+    if (_pickingAttachment || _sending || !_canUseComposer) return;
+    _pickingAttachment = true;
+    if (closeTray) _closeAttachments();
+    try {
+      await pick();
+    } catch (error) {
+      if (mounted) _showError(error);
+    } finally {
+      _pickingAttachment = false;
+    }
+  }
 
+  Future<void> _pickImage(ImageSource source) => _pickAttachment(() async {
     final picked = await ImagePicker().pickImage(
       source: source,
       imageQuality: 88,
       maxWidth: 2400,
     );
-
-    if (picked == null) return;
-
+    if (!mounted || picked == null || !_canUseComposer) return;
     await _sendFile(
       File(picked.path),
       MessageType.image,
       picked.name,
-      picked.mimeType ?? 'image/jpeg',
+      picked.mimeType ?? _mimeForFileName(picked.name),
     );
-  }
+  });
 
-  // ===========================================================================
-  // DOCUMENT
-  // ===========================================================================
-
-  Future<void> _pickDocument() async {
-    Navigator.pop(context);
-
-    final fp.PlatformFile? item = await fp.FilePicker.pickFile(
+  Future<void> _pickDocument() => _pickAttachment(() async {
+    final item = await fp.FilePicker.pickFile(
       type: fp.FileType.custom,
       allowedExtensions: [
         'pdf',
@@ -855,16 +889,76 @@ class _ChatRoomScreenState extends State<ChatRoomScreen>
         'm4v',
       ],
     );
-
-    if (item?.path == null) return;
-
+    final path = item?.path;
+    if (!mounted || path == null || !_canUseComposer) return;
     await _sendFile(
-      File(item!.path!),
+      File(path),
       MessageType.file,
-      item.name,
+      item!.name,
       _mimeForFileName(item.name),
     );
-  }
+  });
+
+  Future<void> _previewRecentPhoto(AssetEntity asset) =>
+      _pickAttachment(() async {
+        final file = await asset.file;
+        if (!mounted || !_attachmentsOpen || !_canUseComposer) return;
+        if (file == null) {
+          _showError(
+            const ChatException('This attachment is no longer available.'),
+          );
+          return;
+        }
+        final strings = V2Strings.forLocale(V2LocaleHost.of(context)?.value);
+        final confirmed = await showDialog<bool>(
+          context: context,
+          builder: (dialogContext) => Dialog(
+            child: Padding(
+              padding: const EdgeInsets.all(16),
+              child: Column(
+                mainAxisSize: MainAxisSize.min,
+                spacing: 12,
+                children: [
+                  ConstrainedBox(
+                    constraints: BoxConstraints(
+                      maxHeight: MediaQuery.sizeOf(dialogContext).height * .55,
+                    ),
+                    child: ClipRRect(
+                      borderRadius: BorderRadius.circular(14),
+                      child: Image.file(file, fit: BoxFit.contain),
+                    ),
+                  ),
+                  Row(
+                    spacing: 8,
+                    children: [
+                      Expanded(
+                        child: V2PrimaryButton(
+                          label: strings['cancel'],
+                          fill: V2Colors.field,
+                          foreground: V2Colors.ink,
+                          onPressed: () => Navigator.pop(dialogContext, false),
+                        ),
+                      ),
+                      Expanded(
+                        child: V2PrimaryButton(
+                          label: strings['send'],
+                          onPressed: () => Navigator.pop(dialogContext, true),
+                        ),
+                      ),
+                    ],
+                  ),
+                ],
+              ),
+            ),
+          ),
+        );
+        if (!mounted || confirmed != true || !_canUseComposer) return;
+        final name = file.uri.pathSegments.last;
+        final mime = await asset.mimeTypeAsync ?? _mimeForFileName(name);
+        if (!mounted || !_canUseComposer) return;
+        _closeAttachments();
+        await _sendFile(file, MessageType.image, name, mime);
+      }, closeTray: false);
 
   // ===========================================================================
   // SEND ATTACHMENT
@@ -976,164 +1070,210 @@ class _ChatRoomScreenState extends State<ChatRoomScreen>
   // VOICE NOTE
   // ===========================================================================
 
-  Future<void> _startRecording() async {
-    if (_recording || _sending) return;
-    _setLocalTyping(false);
-    if (!await _recorder.hasPermission()) {
-      _showError(
-        const ChatException(
-          'Microphone access is required to record a voice message.',
-        ),
-      );
-
+  Future<void> _startRecording({required bool lock}) async {
+    if (_recording || _recordingStarting || _sending || !_canUseComposer)
       return;
-    }
-
-    final directory = await getTemporaryDirectory();
-
-    final path =
-        '${directory.path}/voice-${DateTime.now().millisecondsSinceEpoch}.m4a';
-
-    await _recorder.start(
-      const RecordConfig(encoder: AudioEncoder.aacLc),
-      path: path,
-    );
-
-    if (!mounted) return;
-
-    HapticFeedback.mediumImpact();
-
+    _closeAttachments();
+    _composerFocus.unfocus();
+    _setLocalTyping(false);
     setState(() {
-      _recording = true;
-      _recordingPaused = false;
-      _recordingStartedAt = DateTime.now();
-      _recordingElapsed = Duration.zero;
-      _recordingWaveform = List<double>.filled(36, .08);
+      _recordingStarting = true;
+      _voiceMode = lock ? _VoiceMode.locked : _VoiceMode.holding;
     });
-    _setLocalRecordingStatus(true);
-
-    _amplitudeSubscription?.cancel();
-    _amplitudeSubscription = _recorder
-        .onAmplitudeChanged(const Duration(milliseconds: 140))
-        .listen((amplitude) {
-          if (!mounted || !_recording || _recordingPaused) return;
-          final raw = ((amplitude.current + 55) / 55).clamp(0.0, 1.0);
-          final previous = _recordingWaveform.last;
-          final smoothed = (previous * .62 + raw * .38).clamp(.06, 1.0);
-          setState(() {
-            _recordingWaveform = [..._recordingWaveform.skip(1), smoothed];
-          });
+    try {
+      final allowed = await _recorder.hasPermission();
+      if (!mounted || _voiceMode == _VoiceMode.idle) return;
+      if (!allowed) {
+        _showError(
+          const ChatException(
+            'Microphone access is required to record a voice message.',
+          ),
+        );
+        return;
+      }
+      final directory = await getTemporaryDirectory();
+      if (!mounted || _voiceMode == _VoiceMode.idle || !_canUseComposer) return;
+      final path =
+          '${directory.path}/voice-${DateTime.now().microsecondsSinceEpoch}.m4a';
+      await _recorder.start(
+        const RecordConfig(encoder: AudioEncoder.aacLc),
+        path: path,
+      );
+      // A permission dialog or audio startup can outlast the touch. Discard any
+      // recording that started after the user released or cancelled the hold.
+      if (!mounted || _voiceMode == _VoiceMode.idle || !_canUseComposer) {
+        await _recorder.cancel();
+        return;
+      }
+      HapticFeedback.mediumImpact();
+      _recordingClock
+        ..reset()
+        ..start();
+      setState(() {
+        _recording = true;
+        _recordingPaused = false;
+        _recordingElapsed = Duration.zero;
+        _recordingWaveform = List<double>.filled(36, .08);
+      });
+      _setLocalRecordingStatus(true);
+      _amplitudeSubscription = _recorder
+          .onAmplitudeChanged(const Duration(milliseconds: 140))
+          .listen((amplitude) {
+            if (!mounted || !_recording || _recordingPaused || _recordingBusy)
+              return;
+            final raw = ((amplitude.current + 55) / 55).clamp(0.0, 1.0);
+            final previous = _recordingWaveform.last;
+            final smoothed = (previous * .62 + raw * .38).clamp(.06, 1.0);
+            setState(
+              () => _recordingWaveform = [
+                ..._recordingWaveform.skip(1),
+                smoothed,
+              ],
+            );
+          }, onError: (_) {});
+      _startRecordingTimer();
+    } catch (error) {
+      if (mounted) _showError(error);
+    } finally {
+      if (mounted) {
+        setState(() {
+          _recordingStarting = false;
+          if (!_recording) _voiceMode = _VoiceMode.idle;
         });
-
-    _startRecordingTimer();
+      }
+    }
   }
 
-  void _startRecordingTimer() async {
+  void _releaseVoiceHold(bool send) {
+    if (_voiceMode != _VoiceMode.holding) return;
+    if (_recording) {
+      unawaited(_finishRecording(send: send));
+    } else if (mounted) {
+      setState(() => _voiceMode = _VoiceMode.idle);
+    }
+  }
+
+  void _lockVoiceRecording() {
+    if (_voiceMode != _VoiceMode.holding) return;
+    HapticFeedback.selectionClick();
+    setState(() => _voiceMode = _VoiceMode.locked);
+  }
+
+  void _startRecordingTimer() {
     _recordingTimer?.cancel();
-    await _amplitudeSubscription?.cancel();
-    _amplitudeSubscription = null;
-    _recordingTimer = Timer.periodic(const Duration(seconds: 1), (_) {
-      final started = _recordingStartedAt;
-      if (!mounted || started == null) return;
-      setState(() {
-        _recordingElapsed = DateTime.now().difference(started);
-      });
+    _recordingTimer = Timer.periodic(const Duration(milliseconds: 200), (_) {
+      final elapsed = Duration(seconds: _recordingClock.elapsed.inSeconds);
+      if (mounted && elapsed != _recordingElapsed)
+        setState(() => _recordingElapsed = elapsed);
     });
   }
 
   Future<void> _togglePauseRecording() async {
-    if (!_recording) return;
-
+    if (!_recording || _recordingBusy || _voiceMode != _VoiceMode.locked)
+      return;
+    setState(() => _recordingBusy = true);
     try {
       if (_recordingPaused) {
-        // Resume: rebase the "started at" so elapsed keeps counting correctly.
         await _recorder.resume();
-        _recordingStartedAt = DateTime.now().subtract(_recordingElapsed);
+        if (!mounted) return;
+        _recordingClock.start();
         _startRecordingTimer();
       } else {
         await _recorder.pause();
+        if (!mounted) return;
+        _recordingClock.stop();
         _recordingTimer?.cancel();
       }
-
       HapticFeedback.selectionClick();
-
-      if (mounted) {
-        setState(() {
-          _recordingPaused = !_recordingPaused;
-        });
-      }
+      setState(() {
+        _recordingPaused = !_recordingPaused;
+        _recordingElapsed = Duration(
+          seconds: _recordingClock.elapsed.inSeconds,
+        );
+      });
+      _setLocalRecordingStatus(!_recordingPaused);
     } catch (error) {
-      _showError(error);
+      if (mounted) _showError(error);
+    } finally {
+      if (mounted) setState(() => _recordingBusy = false);
     }
   }
 
   Future<void> _finishRecording({required bool send}) async {
-    if (!_recording) return;
-
+    if (!_recording || _recordingBusy) return;
+    setState(() => _recordingBusy = true);
     _recordingTimer?.cancel();
+    _recordingClock.stop();
     _setLocalRecordingStatus(false);
-
-    final elapsedSeconds = _recordingElapsed.inSeconds.clamp(1, 3600).toInt();
-
-    final path = await _recorder.stop();
-
-    if (mounted) {
-      setState(() {
-        _recording = false;
-        _recordingPaused = false;
-        _recordingStartedAt = null;
-        _recordingElapsed = Duration.zero;
-      });
+    final duration = _recordingClock.elapsed.inSeconds.clamp(1, 3600).toInt();
+    String? path;
+    try {
+      await _amplitudeSubscription?.cancel();
+      _amplitudeSubscription = null;
+      if (send && _canUseComposer) {
+        path = await _recorder.stop();
+      } else {
+        await _recorder.cancel();
+        HapticFeedback.lightImpact();
+      }
+    } catch (error) {
+      if (mounted) _showError(error);
+    } finally {
+      if (mounted) {
+        setState(() {
+          _recording = false;
+          _recordingPaused = false;
+          _recordingBusy = false;
+          _voiceMode = _VoiceMode.idle;
+          _recordingElapsed = Duration.zero;
+        });
+      }
     }
-
-    if (path == null) return;
-
-    if (!send) {
-      final file = File(path);
-      if (await file.exists()) await file.delete();
-      HapticFeedback.lightImpact();
-      return;
+    if (mounted && path != null && _canUseComposer) {
+      await _sendFile(
+        File(path),
+        MessageType.voice,
+        'voice.m4a',
+        'audio/mp4',
+        duration: duration,
+      );
     }
-
-    await _sendFile(
-      File(path),
-      MessageType.voice,
-      'voice.m4a',
-      'audio/mp4',
-      duration: elapsedSeconds,
-    );
   }
 
   // ===========================================================================
   // ATTACHMENTS
   // ===========================================================================
 
-  Future<void> _showAttachments() async {
-    if (_attachmentsOpen ||
-        !_canComposeMessages ||
-        _preSessionLimitReached ||
-        _upcomingFollowUpLimitReached ||
-        _postConsultationLimitReached) {
+  void _toggleAttachments() {
+    if (_attachmentsOpen) {
+      _closeAttachments();
       return;
     }
+    if (!_canUseComposer || _voiceMode != _VoiceMode.idle) return;
+    _composerFocus.unfocus();
+    setState(() {
+      _finishActionsOpen = false;
+      _attachmentsOpen = true;
+    });
+  }
 
-    setState(() => _attachmentsOpen = true);
-    try {
-      await showModalBottomSheet<void>(
-        context: context,
-        backgroundColor: Colors.transparent,
-        barrierColor: Colors.transparent,
-        useSafeArea: true,
-        builder: (_) => V2Localized(
-          child: V2AttachmentSheet(
-            onCamera: () => _pickImage(ImageSource.camera),
-            onGallery: () => _pickImage(ImageSource.gallery),
-            onDocument: _pickDocument,
-          ),
-        ),
-      );
-    } finally {
-      if (mounted) setState(() => _attachmentsOpen = false);
+  void _closeAttachments() {
+    if (!_attachmentsOpen) return;
+    setState(() {
+      _attachmentsOpen = false;
+      _attachmentsExpanded = false;
+    });
+  }
+
+  void _closeTransientControl() {
+    if (_attachmentsOpen) {
+      _closeAttachments();
+    } else if (_finishActionsOpen) {
+      setState(() => _finishActionsOpen = false);
+    } else if (_recording) {
+      unawaited(_finishRecording(send: false));
+    } else if (_voiceMode != _VoiceMode.idle) {
+      setState(() => _voiceMode = _VoiceMode.idle);
     }
   }
 
@@ -1154,6 +1294,16 @@ class _ChatRoomScreenState extends State<ChatRoomScreen>
   // ===========================================================================
 
   bool get _isDoctor => _room?.doctorId == _repository.currentUserId;
+
+  bool get _canFinishConsultation =>
+      _isDoctor &&
+      (_session?.isInProgress == true || _session?.isFollowUpOpen == true);
+
+  bool get _canUseComposer =>
+      _canComposeMessages &&
+      !_preSessionLimitReached &&
+      !_upcomingFollowUpLimitReached &&
+      !_postConsultationLimitReached;
 
   bool get _canComposeMessages {
     if (_session?.isRefunded == true) return false;
@@ -1727,7 +1877,10 @@ class _ChatRoomScreenState extends State<ChatRoomScreen>
       return;
     }
 
-    setState(() => _endingSession = true);
+    setState(() {
+      _endingSession = true;
+      _finishActionsOpen = false;
+    });
 
     try {
       await _repository.endConsultation(widget.bookingId);
@@ -1836,7 +1989,10 @@ class _ChatRoomScreenState extends State<ChatRoomScreen>
     );
 
     if (confirmed != true || !mounted) return;
-    setState(() => _endingSession = true);
+    setState(() {
+      _endingSession = true;
+      _finishActionsOpen = false;
+    });
     try {
       await _repository.endConsultationFollowUp(widget.bookingId);
     } catch (error) {
@@ -2267,242 +2423,352 @@ class _ChatRoomScreenState extends State<ChatRoomScreen>
   );
 
   Widget _buildChat(BuildContext context) {
-    final canCompose = _canComposeMessages;
     final strings = V2Strings.of(context);
-    return Scaffold(
-      // WhatsApp-like warm neutral conversation surface.
-      backgroundColor: const Color(0xFFF0EEEA),
+    return PopScope(
+      canPop:
+          (!_attachmentsOpen || !_canUseComposer) &&
+          (!_finishActionsOpen || !_canFinishConsultation) &&
+          _voiceMode == _VoiceMode.idle,
+      onPopInvokedWithResult: (popped, _) {
+        if (!popped) _closeTransientControl();
+      },
+      child: Scaffold(
+        // WhatsApp-like warm neutral conversation surface.
+        backgroundColor: const Color(0xFFF0EEEA),
 
-      appBar: _buildAppBar(context),
+        appBar: _buildAppBar(context),
 
-      body: _loading
-          ? const _LoadingView()
-          : _error != null
-          ? _ErrorView(
-              message: _error!,
-              retry: () {
-                setState(() {
-                  _loading = true;
-                  _error = null;
-                });
+        body: _loading
+            ? const _LoadingView()
+            : _error != null
+            ? _ErrorView(
+                message: _error!,
+                retry: () {
+                  setState(() {
+                    _loading = true;
+                    _error = null;
+                  });
 
-                _initialize();
-              },
-            )
-          : V2ChatWallpaper(
-              state: _wallpaper,
-              child: Column(
-                children: [
-                  // ---------------------------------------------------------
-                  // PATIENT APPOINTMENT STATUS
-                  // ---------------------------------------------------------
-                  if (!_isDoctor &&
-                      _session != null &&
-                      _session?.bookingStatus == 'pending' &&
-                      _session?.isFollowUpOpen != true)
-                    _PatientAppointmentStatusBar(
-                      session: _session!,
-                      doctorName: widget.peerName,
-                      cancelling: _cancellingAppointment,
-                      onCancel: _cancelAcceptedAppointment,
-                    ),
-
-                  // ---------------------------------------------------------
-                  // MESSAGE AREA
-                  // ---------------------------------------------------------
-                  Expanded(
-                    child: _messages.isEmpty
-                        ? _EmptyChat(
-                            peerName: widget.peerName,
-                            connected: _isConnected,
-                          )
-                        : ListView.builder(
-                            controller: _scrollController,
-                            keyboardDismissBehavior:
-                                ScrollViewKeyboardDismissBehavior.onDrag,
-                            padding: const EdgeInsets.fromLTRB(24, 9, 24, 20),
-                            itemCount:
-                                _messages.length + (_loadingOlder ? 1 : 0),
-                            itemBuilder: (context, index) {
-                              if (_loadingOlder && index == 0) {
-                                return const Padding(
-                                  padding: EdgeInsets.symmetric(vertical: 12),
-                                  child: Center(
-                                    child: SizedBox(
-                                      width: 18,
-                                      height: 18,
-                                      child: CircularProgressIndicator(
-                                        strokeWidth: 2,
-                                      ),
-                                    ),
-                                  ),
-                                );
-                              }
-
-                              final offset = _loadingOlder ? 1 : 0;
-
-                              final messageIndex = index - offset;
-
-                              var message = _messages[messageIndex];
-
-                              // ---------------------------------------------
-                              // RESOLVE REPLY
-                              // ---------------------------------------------
-
-                              if (message.replyToMessageId != null) {
-                                final matches = _messages.where(
-                                  (item) => item.id == message.replyToMessageId,
-                                );
-
-                                if (matches.isNotEmpty) {
-                                  message = message.copyWith(
-                                    replyTo: matches.first,
-                                  );
-                                }
-                              }
-
-                              final mine =
-                                  message.senderId == _repository.currentUserId;
-
-                              final showDate =
-                                  messageIndex == 0 ||
-                                  !_sameDay(
-                                    _messages[messageIndex - 1].createdAt,
-                                    message.createdAt,
-                                  );
-
-                              return KeyedSubtree(
-                                key: _messageKeys.putIfAbsent(
-                                  message.id,
-                                  () => GlobalKey(),
-                                ),
-                                child: Column(
-                                  children: [
-                                    if (showDate)
-                                      _DateDivider(date: message.createdAt),
-
-                                    if (message.type == MessageType.system)
-                                      _SystemMessage(message: message)
-                                    else
-                                      _MessageBubble(
-                                        message: message,
-                                        highlighted:
-                                            _highlightedMessageId == message.id,
-                                        mine: mine,
-                                        avatar: mine
-                                            ? _avatar(_currentAvatarUrl)
-                                            : _avatar(widget.peerAvatarUrl),
-                                        repository: _repository,
-                                        onReply: () {
-                                          setState(() {
-                                            _replyingTo = message;
-                                          });
-                                        },
-                                        onReplyTap:
-                                            message.replyToMessageId == null
-                                            ? null
-                                            : () => _goToRepliedMessage(
-                                                message.replyToMessageId!,
-                                              ),
-                                        onRetry:
-                                            mine &&
-                                                message.status ==
-                                                    MessageStatus.failed
-                                            ? () => _retryMessage(message)
-                                            : null,
-                                        onDelete: mine && !message.isDeleted
-                                            ? () {
-                                                if (message.status ==
-                                                    MessageStatus.failed) {
-                                                  setState(() {
-                                                    _messages.removeWhere(
-                                                      (item) =>
-                                                          item.id == message.id,
-                                                    );
-                                                  });
-                                                } else {
-                                                  _delete(message);
-                                                }
-                                              }
-                                            : null,
-                                      ),
-                                  ],
-                                ),
-                              );
-                            },
-                          ),
-                  ),
-
-                  // ---------------------------------------------------------
-                  // INPUT
-                  // ---------------------------------------------------------
-                  if (_messageCounterUsed != null &&
-                      _messageCounterTotal != null)
-                    _LimitedMessageCounter(
-                      used: _messageCounterUsed!,
-                      total: _messageCounterTotal!,
-                    ),
-                  if (_session?.isRefunded == true)
-                    _ClosedNotice(message: strings['chatRefundReadOnly'])
-                  else if (_session?.bookingStatus == 'pending')
-                    _ClosedNotice(message: strings['waiting'])
-                  else if (canCompose &&
-                      !_preSessionLimitReached &&
-                      !_upcomingFollowUpLimitReached &&
-                      !_postConsultationLimitReached)
-                    _Composer(
-                      controller: _textController,
-                      reply: _replyingTo,
-                      sending: _sending,
-                      recording: _recording,
-                      recordingPaused: _recordingPaused,
-                      recordingElapsed: _recordingElapsed,
-                      waveform: _recordingWaveform,
-                      onChanged: _onComposerChanged,
-                      onCancelReply: () {
-                        setState(() {
-                          _replyingTo = null;
-                        });
-                      },
-                      onAttach: _showAttachments,
-                      onRecordStart: _startRecording,
-                      onRecordSend: () => _finishRecording(send: true),
-                      onRecordCancel: () => _finishRecording(send: false),
-                      onRecordTogglePause: _togglePauseRecording,
-                      onSend: _sendText,
-                    )
-                  else if (_preSessionLimitReached)
-                    _MessageLimitNotice(
-                      isDoctor: _isDoctor,
-                      pending: _session?.isRequestPending == true,
-                      busy: _sessionActionBusy,
-                      onStart: _requestSessionStart,
-                    )
-                  else if (_upcomingFollowUpLimitReached)
-                    _ClosedNotice(
-                      message: strings['chatFollowUpLimit'].replaceFirst(
-                        '{date}',
-                        MaterialLocalizations.of(
-                          context,
-                        ).formatFullDate(_session!.followUpDate!.toLocal()),
+                  _initialize();
+                },
+              )
+            : V2ChatWallpaper(
+                state: _wallpaper,
+                child: LayoutBuilder(
+                  builder: (context, viewport) => Column(
+                    children: [
+                      V2ChatReveal(
+                        child: _finishActionsOpen && _canFinishConsultation
+                            ? V2ChatFinishPanel(
+                                onEndConsultation:
+                                    _session?.isInProgress == true
+                                    ? _endSession
+                                    : null,
+                                onEndFollowUp: _session?.isFollowUpOpen == true
+                                    ? _endFollowUp
+                                    : null,
+                                ending: _endingSession,
+                              )
+                            : null,
                       ),
-                    )
-                  else if (_postConsultationLimitReached)
-                    _ClosedNotice(message: strings['chatAftercareLimit'])
-                  else
-                    _ClosedNotice(
-                      message: _session?.isFollowUpUpcoming == true
-                          ? strings['chatFollowUpWaiting'].replaceFirst(
-                              '{date}',
-                              MaterialLocalizations.of(context).formatFullDate(
-                                _session!.followUpDate!.toLocal(),
+                      // ---------------------------------------------------------
+                      // PATIENT APPOINTMENT STATUS
+                      // ---------------------------------------------------------
+                      if (!_isDoctor &&
+                          _session != null &&
+                          _session?.bookingStatus == 'pending' &&
+                          _session?.isFollowUpOpen != true)
+                        _PatientAppointmentStatusBar(
+                          session: _session!,
+                          doctorName: widget.peerName,
+                          cancelling: _cancellingAppointment,
+                          onCancel: _cancelAcceptedAppointment,
+                        ),
+
+                      // ---------------------------------------------------------
+                      // MESSAGE AREA
+                      // ---------------------------------------------------------
+                      Expanded(
+                        child: _messages.isEmpty
+                            ? _EmptyChat(
+                                peerName: widget.peerName,
+                                connected: _isConnected,
+                              )
+                            : NotificationListener<ScrollMetricsNotification>(
+                                onNotification: _onMessageLayoutChanged,
+                                child: ListView.builder(
+                                  controller: _scrollController,
+                                  keyboardDismissBehavior:
+                                      ScrollViewKeyboardDismissBehavior.onDrag,
+                                  padding: const EdgeInsets.fromLTRB(
+                                    24,
+                                    9,
+                                    24,
+                                    20,
+                                  ),
+                                  itemCount:
+                                      _messages.length +
+                                      (_loadingOlder ? 1 : 0),
+                                  itemBuilder: (context, index) {
+                                    if (_loadingOlder && index == 0) {
+                                      return const Padding(
+                                        padding: EdgeInsets.symmetric(
+                                          vertical: 12,
+                                        ),
+                                        child: Center(
+                                          child: SizedBox(
+                                            width: 18,
+                                            height: 18,
+                                            child: CircularProgressIndicator(
+                                              strokeWidth: 2,
+                                            ),
+                                          ),
+                                        ),
+                                      );
+                                    }
+
+                                    final offset = _loadingOlder ? 1 : 0;
+
+                                    final messageIndex = index - offset;
+
+                                    var message = _messages[messageIndex];
+
+                                    // ---------------------------------------------
+                                    // RESOLVE REPLY
+                                    // ---------------------------------------------
+
+                                    if (message.replyToMessageId != null) {
+                                      final matches = _messages.where(
+                                        (item) =>
+                                            item.id == message.replyToMessageId,
+                                      );
+
+                                      if (matches.isNotEmpty) {
+                                        message = message.copyWith(
+                                          replyTo: matches.first,
+                                        );
+                                      }
+                                    }
+
+                                    final mine =
+                                        message.senderId ==
+                                        _repository.currentUserId;
+
+                                    final showDate =
+                                        messageIndex == 0 ||
+                                        !_sameDay(
+                                          _messages[messageIndex - 1].createdAt,
+                                          message.createdAt,
+                                        );
+
+                                    return KeyedSubtree(
+                                      key: _messageKeys.putIfAbsent(
+                                        message.id,
+                                        () => GlobalKey(),
+                                      ),
+                                      child: Column(
+                                        children: [
+                                          if (showDate)
+                                            _DateDivider(
+                                              date: message.createdAt,
+                                            ),
+
+                                          if (message.type ==
+                                              MessageType.system)
+                                            _SystemMessage(message: message)
+                                          else
+                                            _MessageBubble(
+                                              message: message,
+                                              highlighted:
+                                                  _highlightedMessageId ==
+                                                  message.id,
+                                              mine: mine,
+                                              avatar: mine
+                                                  ? _avatar(_currentAvatarUrl)
+                                                  : _avatar(
+                                                      widget.peerAvatarUrl,
+                                                    ),
+                                              repository: _repository,
+                                              onReply: () {
+                                                setState(() {
+                                                  _replyingTo = message;
+                                                });
+                                              },
+                                              onReplyTap:
+                                                  message.replyToMessageId ==
+                                                      null
+                                                  ? null
+                                                  : () => _goToRepliedMessage(
+                                                      message.replyToMessageId!,
+                                                    ),
+                                              onRetry:
+                                                  mine &&
+                                                      message.status ==
+                                                          MessageStatus.failed
+                                                  ? () => _retryMessage(message)
+                                                  : null,
+                                              onDelete:
+                                                  mine && !message.isDeleted
+                                                  ? () {
+                                                      if (message.status ==
+                                                          MessageStatus
+                                                              .failed) {
+                                                        setState(() {
+                                                          _messages.removeWhere(
+                                                            (item) =>
+                                                                item.id ==
+                                                                message.id,
+                                                          );
+                                                        });
+                                                      } else {
+                                                        _delete(message);
+                                                      }
+                                                    }
+                                                  : null,
+                                            ),
+                                        ],
+                                      ),
+                                    );
+                                  },
+                                ),
                               ),
-                            )
-                          : null,
-                    ),
-                ],
+                      ),
+
+                      // ---------------------------------------------------------
+                      // INPUT
+                      // ---------------------------------------------------------
+                      if (_messageCounterUsed != null &&
+                          _messageCounterTotal != null)
+                        _LimitedMessageCounter(
+                          used: _messageCounterUsed!,
+                          total: _messageCounterTotal!,
+                        ),
+                      if (_session?.isRefunded == true)
+                        _ClosedNotice(message: strings['chatRefundReadOnly'])
+                      else if (_session?.bookingStatus == 'pending')
+                        _ClosedNotice(message: strings['waiting'])
+                      else if (_canUseComposer)
+                        _Composer(
+                          controller: _textController,
+                          focusNode: _composerFocus,
+                          maxLines:
+                              ((viewport.maxHeight * .38 - 20) /
+                                      MediaQuery.textScalerOf(
+                                        context,
+                                      ).scale(19))
+                                  .floor()
+                                  .clamp(2, 5),
+                          reply: _replyingTo,
+                          sending: _sending,
+                          attachmentOpen: _attachmentsOpen,
+                          recording: _recording,
+                          voiceHeld: _voiceMode == _VoiceMode.holding,
+                          recordingLocked: _voiceMode == _VoiceMode.locked,
+                          recordingPaused: _recordingPaused,
+                          recordingBusy: _recordingBusy,
+                          recordingElapsed: _recordingElapsed,
+                          waveform: _recordingWaveform,
+                          onChanged: _onComposerChanged,
+                          onFieldTap: _closeAttachments,
+                          onCancelReply: () =>
+                              setState(() => _replyingTo = null),
+                          onAttach: _toggleAttachments,
+                          onVoiceHoldStart: () => _startRecording(lock: false),
+                          onVoiceHoldEnd: _releaseVoiceHold,
+                          onVoiceLock: _lockVoiceRecording,
+                          onAccessibleRecord: () => _startRecording(lock: true),
+                          onVoiceHint: () =>
+                              _showSnack(strings['holdToRecord']),
+                          onRecordSend: () => _finishRecording(send: true),
+                          onRecordCancel: () => _finishRecording(send: false),
+                          onRecordTogglePause: _togglePauseRecording,
+                          onSend: () {
+                            _closeAttachments();
+                            _sendText();
+                          },
+                        )
+                      else if (_preSessionLimitReached)
+                        _MessageLimitNotice(
+                          isDoctor: _isDoctor,
+                          pending: _session?.isRequestPending == true,
+                          busy: _sessionActionBusy,
+                          onStart: _requestSessionStart,
+                        )
+                      else if (_upcomingFollowUpLimitReached)
+                        _ClosedNotice(
+                          message: strings['chatFollowUpLimit'].replaceFirst(
+                            '{date}',
+                            MaterialLocalizations.of(
+                              context,
+                            ).formatFullDate(_session!.followUpDate!.toLocal()),
+                          ),
+                        )
+                      else if (_postConsultationLimitReached)
+                        _ClosedNotice(message: strings['chatAftercareLimit'])
+                      else
+                        _ClosedNotice(
+                          message: _session?.isFollowUpUpcoming == true
+                              ? strings['chatFollowUpWaiting'].replaceFirst(
+                                  '{date}',
+                                  MaterialLocalizations.of(
+                                    context,
+                                  ).formatFullDate(
+                                    _session!.followUpDate!.toLocal(),
+                                  ),
+                                )
+                              : null,
+                        ),
+                      V2ChatReveal(
+                        child: _attachmentsOpen && _canUseComposer
+                            ? _buildAttachmentTray(context, viewport)
+                            : null,
+                      ),
+                    ],
+                  ),
+                ),
               ),
+      ),
+    );
+  }
+
+  Widget _buildAttachmentTray(BuildContext context, BoxConstraints viewport) {
+    final compact = 146 + ((viewport.maxWidth - 82) / 2).clamp(0.0, 165.0);
+    final available = (viewport.maxHeight - (_replyingTo == null ? 115 : 170))
+        .clamp(0.0, viewport.maxHeight * .76)
+        .toDouble();
+    final height = _attachmentsExpanded
+        ? available
+        : compact.clamp(0.0, available).toDouble();
+    return Padding(
+      padding: const EdgeInsets.symmetric(horizontal: 8),
+      child: SafeArea(
+        top: false,
+        child: ConstrainedBox(
+          constraints: BoxConstraints(maxHeight: available),
+          child: AnimatedContainer(
+            duration: MediaQuery.disableAnimationsOf(context)
+                ? Duration.zero
+                : V2ChatReveal.duration,
+            height: height,
+            curve: Curves.easeInOutCubic,
+            child: ChatAttachmentTray(
+              expanded: _attachmentsExpanded,
+              onExpand: () => setState(() => _attachmentsExpanded = true),
+              onCollapse: () {
+                if (_attachmentsExpanded) {
+                  setState(() => _attachmentsExpanded = false);
+                } else {
+                  _closeAttachments();
+                }
+              },
+              onCamera: () => _pickImage(ImageSource.camera),
+              onGallery: () => _pickImage(ImageSource.gallery),
+              onDocument: _pickDocument,
+              onPhoto: _previewRecentPhoto,
             ),
+          ),
+        ),
+      ),
     );
   }
 
@@ -2542,14 +2808,33 @@ class _ChatRoomScreenState extends State<ChatRoomScreen>
               avatar: _avatar(widget.peerAvatarUrl),
               avatarFallback: _chatAvatarFallback,
               onPeerTap: widget.onPeerTap,
-              onBack: () => Navigator.of(context).pop(),
+              onBack: () => Navigator.of(context).maybePop(),
               showVideo: canCall,
               onVideo: _callStarting ? null : _startVideoCall,
-              actionsMenu: _isDoctor && canCall
-                  ? V2ChatFinishMenu(
-                      onEndConsultation: inProgress ? _endSession : null,
-                      onEndFollowUp: followUpOpen ? _endFollowUp : null,
-                      ending: _endingSession,
+              actionsMenu: _canFinishConsultation
+                  ? V2IconAction(
+                      label: strings['consultationActions'],
+                      fill: V2Colors.field,
+                      visualSize: 38,
+                      onPressed: _endingSession
+                          ? null
+                          : () {
+                              _closeAttachments();
+                              setState(
+                                () => _finishActionsOpen = !_finishActionsOpen,
+                              );
+                            },
+                      art: AnimatedSwitcher(
+                        duration: const Duration(milliseconds: 160),
+                        child: Icon(
+                          _finishActionsOpen
+                              ? Icons.close_rounded
+                              : Icons.more_horiz_rounded,
+                          key: ValueKey(_finishActionsOpen),
+                          size: 23,
+                          color: V2Colors.ink,
+                        ),
+                      ),
                     )
                   : null,
               trailing: activeCall
@@ -2605,6 +2890,7 @@ class _ChatRoomScreenState extends State<ChatRoomScreen>
 
     _recorder.dispose();
     _textController.dispose();
+    _composerFocus.dispose();
     _scrollController.dispose();
 
     super.dispose();
@@ -4222,6 +4508,12 @@ class _MessageMeta extends StatelessWidget {
 class _Composer extends StatelessWidget {
   const _Composer({
     required this.controller,
+    required this.focusNode,
+    required this.maxLines,
+    required this.attachmentOpen,
+    required this.voiceHeld,
+    required this.recordingLocked,
+    required this.recordingBusy,
     required this.reply,
     required this.sending,
     required this.recording,
@@ -4231,7 +4523,12 @@ class _Composer extends StatelessWidget {
     required this.onChanged,
     required this.onCancelReply,
     required this.onAttach,
-    required this.onRecordStart,
+    required this.onFieldTap,
+    required this.onVoiceHoldStart,
+    required this.onVoiceHoldEnd,
+    required this.onVoiceLock,
+    required this.onAccessibleRecord,
+    required this.onVoiceHint,
     required this.onRecordSend,
     required this.onRecordCancel,
     required this.onRecordTogglePause,
@@ -4239,6 +4536,12 @@ class _Composer extends StatelessWidget {
   });
 
   final TextEditingController controller;
+  final FocusNode focusNode;
+  final int maxLines;
+  final bool attachmentOpen;
+  final bool voiceHeld;
+  final bool recordingLocked;
+  final bool recordingBusy;
   final ChatMessageModel? reply;
 
   final bool sending;
@@ -4250,7 +4553,12 @@ class _Composer extends StatelessWidget {
 
   final VoidCallback onCancelReply;
   final VoidCallback onAttach;
-  final VoidCallback onRecordStart;
+  final VoidCallback onFieldTap;
+  final VoidCallback onVoiceHoldStart;
+  final ValueChanged<bool> onVoiceHoldEnd;
+  final VoidCallback onVoiceLock;
+  final VoidCallback onAccessibleRecord;
+  final VoidCallback onVoiceHint;
   final VoidCallback onRecordSend;
   final VoidCallback onRecordCancel;
   final VoidCallback onRecordTogglePause;
@@ -4281,15 +4589,21 @@ class _Composer extends StatelessWidget {
     final strings = V2Strings.of(context);
     return SafeArea(
       top: false,
+      bottom: !attachmentOpen,
       child: Container(
-        padding: const EdgeInsetsDirectional.fromSTEB(11, 6, 11, 18),
+        padding: EdgeInsetsDirectional.fromSTEB(
+          11,
+          6,
+          11,
+          attachmentOpen ? 8 : 18,
+        ),
         child: Column(
           mainAxisSize: MainAxisSize.min,
           children: [
             // -----------------------------------------------------------------
             // REPLY PREVIEW
             // -----------------------------------------------------------------
-            if (reply != null && !recording)
+            if (reply != null && !recording && !voiceHeld)
               Container(
                 margin: const EdgeInsets.fromLTRB(4, 0, 4, 6),
                 padding: const EdgeInsets.fromLTRB(10, 7, 6, 7),
@@ -4334,14 +4648,16 @@ class _Composer extends StatelessWidget {
             // -----------------------------------------------------------------
             // RECORDING PANEL OR NORMAL INPUT ROW
             // -----------------------------------------------------------------
-            if (recording)
-              _VoiceRecordingPanel(
-                elapsed: recordingElapsed,
-                paused: recordingPaused,
-                waveform: waveform,
-                onDelete: onRecordCancel,
-                onTogglePause: onRecordTogglePause,
-                onSend: onRecordSend,
+            if (recording && recordingLocked)
+              V2ChatReveal(
+                child: ChatLockedVoiceControls(
+                  elapsed: recordingElapsed,
+                  paused: recordingPaused,
+                  waveform: waveform,
+                  onDelete: recordingBusy ? null : onRecordCancel,
+                  onPause: recordingBusy ? null : onRecordTogglePause,
+                  onSend: recordingBusy ? null : onRecordSend,
+                ),
               )
             else
               ValueListenableBuilder<TextEditingValue>(
@@ -4353,14 +4669,26 @@ class _Composer extends StatelessWidget {
                     attachLabel: strings['attach'],
                     voiceLabel: strings[hasText ? 'send' : 'voice'],
                     controller: controller,
+                    focusNode: focusNode,
+                    onFieldTap: onFieldTap,
                     onChanged: onChanged,
-                    maxLines: 5,
+                    maxLines: maxLines,
                     onAttach: onAttach,
-                    onVoice: sending
+                    attachOpen: attachmentOpen,
+                    inputContent: voiceHeld || recording
+                        ? ChatHeldVoiceInfo(elapsed: recordingElapsed)
+                        : null,
+                    onVoice: sending ? null : onSend,
+                    action: hasText || sending
                         ? null
-                        : hasText
-                        ? onSend
-                        : onRecordStart,
+                        : ChatVoiceHoldButton(
+                            holding: voiceHeld && !recordingBusy,
+                            onStart: onVoiceHoldStart,
+                            onRelease: onVoiceHoldEnd,
+                            onLock: onVoiceLock,
+                            onHint: onVoiceHint,
+                            onAccessibleRecord: onAccessibleRecord,
+                          ),
                     actionArt: sending
                         ? const SizedBox.square(
                             dimension: 20,
@@ -4369,223 +4697,12 @@ class _Composer extends StatelessWidget {
                               color: V2Colors.surface,
                             ),
                           )
-                        : V2Artwork(hasText ? 'chat_send' : 'voice', width: 21),
+                        : const V2Artwork('chat_send', width: 21),
                   );
                 },
               ),
           ],
         ),
-      ),
-    );
-  }
-}
-
-// =============================================================================
-// VOICE RECORDING PANEL (WhatsApp-style)
-// =============================================================================
-
-class _VoiceRecordingPanel extends StatefulWidget {
-  const _VoiceRecordingPanel({
-    required this.elapsed,
-    required this.paused,
-    required this.waveform,
-    required this.onDelete,
-    required this.onTogglePause,
-    required this.onSend,
-  });
-
-  final Duration elapsed;
-  final bool paused;
-  final List<double> waveform;
-  final VoidCallback onDelete;
-  final VoidCallback onTogglePause;
-  final VoidCallback onSend;
-
-  @override
-  State<_VoiceRecordingPanel> createState() => _VoiceRecordingPanelState();
-}
-
-class _VoiceRecordingPanelState extends State<_VoiceRecordingPanel> {
-  String get _time {
-    final minutes = widget.elapsed.inMinutes
-        .remainder(60)
-        .toString()
-        .padLeft(2, '0');
-    final seconds = widget.elapsed.inSeconds
-        .remainder(60)
-        .toString()
-        .padLeft(2, '0');
-    return '$minutes:$seconds';
-  }
-
-  @override
-  Widget build(BuildContext context) {
-    return Container(
-      padding: const EdgeInsets.fromLTRB(12, 10, 12, 4),
-      decoration: BoxDecoration(
-        color: Colors.white,
-        borderRadius: BorderRadius.circular(24),
-      ),
-      child: Column(
-        mainAxisSize: MainAxisSize.min,
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: [
-          // -----------------------------------------------------------
-          // TOP ROW: timer + animated waveform
-          // -----------------------------------------------------------
-          Row(
-            children: [
-              Container(
-                width: 8,
-                height: 8,
-                margin: const EdgeInsets.only(right: 6),
-                decoration: BoxDecoration(
-                  color: widget.paused
-                      ? const Color(0xFFD8DCE1)
-                      : const Color(0xFFD92D20),
-                  shape: BoxShape.circle,
-                ),
-              ),
-              Text(
-                _time,
-                style: GoogleFonts.outfit(
-                  fontSize: 13,
-                  fontWeight: FontWeight.w500,
-                  color: widget.paused
-                      ? AppColors.textSecondary
-                      : const Color(0xFFD92D20),
-                ),
-              ),
-              const SizedBox(width: 10),
-              Expanded(
-                child: SizedBox(
-                  height: 24,
-                  child: LayoutBuilder(
-                    builder: (context, constraints) {
-                      const barWidth = 2.4;
-                      const spacing = 2.6;
-                      final count =
-                          (constraints.maxWidth / (barWidth + spacing)).floor();
-
-                      return Row(
-                        crossAxisAlignment: CrossAxisAlignment.center,
-                        children: List.generate(count, (index) {
-                          final sourceIndex = widget.waveform.isEmpty
-                              ? 0
-                              : (index * widget.waveform.length / count)
-                                    .floor()
-                                    .clamp(0, widget.waveform.length - 1);
-                          final level = widget.waveform.isEmpty
-                              ? .08
-                              : widget.waveform[sourceIndex];
-                          final height = 4.0 + (level * 18.0);
-
-                          return Container(
-                            width: barWidth,
-                            height: height,
-                            margin: const EdgeInsets.only(right: spacing),
-                            decoration: BoxDecoration(
-                              color: widget.paused
-                                  ? const Color(0xFFD8DCE1)
-                                  : AppColors.brand,
-                              borderRadius: BorderRadius.circular(20),
-                            ),
-                          );
-                        }),
-                      );
-                    },
-                  ),
-                ),
-              ),
-            ],
-          ),
-
-          const SizedBox(height: 9),
-
-          // -----------------------------------------------------------
-          // BOTTOM ROW: delete | pause/resume pill | send
-          // -----------------------------------------------------------
-          Row(
-            children: [
-              Material(
-                color: const Color(0xFFFDEAEA),
-                shape: const CircleBorder(),
-                child: InkWell(
-                  customBorder: const CircleBorder(),
-                  onTap: widget.onDelete,
-                  child: const SizedBox(
-                    width: 40,
-                    height: 40,
-                    child: AppIcon(
-                      Icons.delete_outline_rounded,
-                      size: 20,
-                      color: Color(0xFFD92D20),
-                    ),
-                  ),
-                ),
-              ),
-
-              const SizedBox(width: 8),
-
-              Expanded(
-                child: Material(
-                  color: const Color(0xFFF2F4F6),
-                  borderRadius: BorderRadius.circular(20),
-                  child: InkWell(
-                    borderRadius: BorderRadius.circular(20),
-                    onTap: widget.onTogglePause,
-                    child: Padding(
-                      padding: const EdgeInsets.symmetric(vertical: 9),
-                      child: Row(
-                        mainAxisAlignment: MainAxisAlignment.center,
-                        children: [
-                          AppIcon(
-                            widget.paused
-                                ? Icons.play_arrow_rounded
-                                : Icons.pause_rounded,
-                            size: 18,
-                            color: AppColors.textPrimary,
-                          ),
-                          const SizedBox(width: 5),
-                          Text(
-                            widget.paused ? 'Resume' : 'Pause',
-                            style: GoogleFonts.outfit(
-                              fontSize: 13,
-                              fontWeight: FontWeight.w500,
-                              color: AppColors.textPrimary,
-                            ),
-                          ),
-                        ],
-                      ),
-                    ),
-                  ),
-                ),
-              ),
-
-              const SizedBox(width: 8),
-
-              Material(
-                color: AppColors.brand,
-                shape: const CircleBorder(),
-                child: InkWell(
-                  customBorder: const CircleBorder(),
-                  onTap: widget.onSend,
-                  child: const SizedBox(
-                    width: 40,
-                    height: 40,
-                    child: AppIcon(
-                      Icons.send_rounded,
-                      size: 18,
-                      color: Colors.white,
-                    ),
-                  ),
-                ),
-              ),
-            ],
-          ),
-
-          const SizedBox(height: 4),
-        ],
       ),
     );
   }

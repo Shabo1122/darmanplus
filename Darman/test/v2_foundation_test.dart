@@ -7,6 +7,8 @@ import 'package:darmaan/design_v2/discovery.dart';
 import 'package:darmaan/design_v2/foundation.dart';
 import 'package:darmaan/design_v2/localization.dart';
 import 'package:darmaan/design_v2/splash.dart';
+import 'package:darmaan/presentation/home/chat/chat_attachment_tray.dart';
+import 'package:darmaan/presentation/home/chat/chat_voice_controls.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/rendering.dart';
 import 'package:flutter/services.dart';
@@ -190,37 +192,196 @@ void main() {
     }
   });
 
-  testWidgets('doctor chat ends through a compact header menu', (tester) async {
-    _viewport(tester, const Size(320, 680), textScale: 1.5);
+  testWidgets(
+    'doctor chat actions expand inline and collapse from the header',
+    (tester) async {
+      _viewport(tester, const Size(320, 680), textScale: 1.5);
+      addTearDown(tester.view.reset);
+      addTearDown(tester.platformDispatcher.clearTextScaleFactorTestValue);
+      var expanded = false;
+      var ended = 0;
+      var endedFollowUp = 0;
+      await tester.pumpWidget(
+        MaterialApp(
+          home: V2Localized(
+            child: Scaffold(
+              body: SafeArea(
+                child: StatefulBuilder(
+                  builder: (context, setState) => Column(
+                    children: [
+                      V2ChatHeader(
+                        name: 'Sample patient with a long display name',
+                        specialty: 'Patient',
+                        backLabel: 'Back',
+                        videoLabel: 'Video call',
+                        verifiedLabel: 'Verified',
+                        verified: false,
+                        onBack: () {},
+                        onVideo: () {},
+                        actionsMenu: V2IconAction(
+                          label: 'Consultation actions',
+                          onPressed: () => setState(() => expanded = !expanded),
+                          art: const Icon(Icons.more_horiz),
+                        ),
+                      ),
+                      V2ChatReveal(
+                        child: expanded
+                            ? V2ChatFinishPanel(
+                                onEndConsultation: () => ended++,
+                                onEndFollowUp: () => endedFollowUp++,
+                              )
+                            : null,
+                      ),
+                      const Expanded(
+                        child: SizedBox.expand(key: ValueKey('messages')),
+                      ),
+                    ],
+                  ),
+                ),
+              ),
+            ),
+          ),
+        ),
+      );
+      await tester.pumpAndSettle();
+      final header = find.byType(V2ChatHeader);
+      final messages = find.byKey(const ValueKey('messages'));
+      final messageHeight = tester.getSize(messages).height;
+      expect(tester.getSize(header).height, lessThanOrEqualTo(56));
+      expect(find.bySemanticsLabel('Video call'), findsOneWidget);
+      expect(find.text('End consultation'), findsNothing);
+      final toggle = find.bySemanticsLabel('Consultation actions');
+      await tester.tap(toggle);
+      await tester.pump();
+      await tester.pump(const Duration(milliseconds: 160));
+      final expandingHeight = tester.getSize(messages).height;
+      await tester.pumpAndSettle();
+      expect(expandingHeight, lessThan(messageHeight));
+      expect(tester.getSize(messages).height, lessThan(expandingHeight));
+      expect(
+        tester.getTopLeft(find.byType(V2ChatFinishPanel)).dy,
+        tester.getBottomLeft(header).dy,
+      );
+      expect(ended, 0);
+      await tester.tap(find.text('End consultation'));
+      await tester.tap(find.text('End follow-up'));
+      expect(ended, 1);
+      expect(endedFollowUp, 1);
+      await tester.tap(toggle);
+      await tester.pumpAndSettle();
+      expect(find.text('End consultation'), findsNothing);
+      expect(tester.getSize(messages).height, messageHeight);
+      expect(tester.takeException(), isNull);
+    },
+  );
+
+  testWidgets('multiline chat keeps the composer and controls on screen', (
+    tester,
+  ) async {
+    _viewport(tester, const Size(320, 620), keyboard: 290, textScale: 1.3);
     addTearDown(tester.view.reset);
     addTearDown(tester.platformDispatcher.clearTextScaleFactorTestValue);
-    var ended = 0;
-    var endedFollowUp = 0;
+    final controller = TextEditingController();
+    addTearDown(controller.dispose);
+    await tester.pumpWidget(
+      MaterialApp(
+        home: Scaffold(
+          body: Column(
+            children: [
+              const Expanded(child: SizedBox.shrink()),
+              V2MessageComposer(
+                controller: controller,
+                hint: 'Message',
+                attachLabel: 'Attach',
+                voiceLabel: 'Send',
+                onAttach: () {},
+                onVoice: () {},
+                maxLines: 5,
+              ),
+            ],
+          ),
+        ),
+      ),
+    );
+    final field = find.byType(TextField);
+    final composer = find.byType(V2MessageComposer);
+    final closedHeight = tester.getSize(composer).height;
+    expect(
+      tester.widget<TextField>(field).textInputAction,
+      TextInputAction.newline,
+    );
+    const draft =
+        'First line\nSecond line\nThird line\nFourth line\nFifth line\nSixth line';
+    await tester.enterText(field, draft);
+    await tester.pumpAndSettle();
+    final expandedHeight = tester.getSize(composer).height;
+    expect(controller.text, draft);
+    expect(expandedHeight, greaterThan(closedHeight));
+    expect(tester.getBottomLeft(composer).dy, lessThanOrEqualTo(330));
+    expect(find.bySemanticsLabel('Attach'), findsOneWidget);
+    expect(find.bySemanticsLabel('Send'), findsOneWidget);
+    await tester.enterText(field, '$draft\nSeventh line');
+    await tester.pumpAndSettle();
+    expect(tester.getSize(composer).height, expandedHeight);
+    expect(tester.takeException(), isNull);
+  });
+
+  testWidgets('attachment tray previews photos and expands on swipe', (
+    tester,
+  ) async {
+    _viewport(tester, const Size(360, 800));
+    addTearDown(tester.view.reset);
+    final messenger = tester.binding.defaultBinaryMessenger;
+    const photos = MethodChannel('com.fluttercandies/photo_manager');
+    var permission = 2;
+    var requests = 0;
+    String? chosen;
+    var expanded = false;
+    final thumbnail = File('tool/v2/fixtures/monitor.png').readAsBytesSync();
+    messenger.setMockMethodCallHandler(photos, (call) async {
+      switch (call.method) {
+        case 'getPermissionState':
+          return permission;
+        case 'requestPermissionExtend':
+          requests++;
+          return permission = 3;
+        case 'getAssetsByRange':
+          return {
+            'data': [
+              for (var i = 1; i <= 12; i++)
+                {
+                  'id': 'fixture-photo-$i',
+                  'type': 1,
+                  'width': 196,
+                  'height': 196,
+                },
+            ],
+          };
+        case 'getThumb':
+          return thumbnail;
+      }
+      fail('Unexpected photo operation ${call.method}');
+    });
+    addTearDown(() => messenger.setMockMethodCallHandler(photos, null));
     await tester.pumpWidget(
       MaterialApp(
         home: V2Localized(
           child: Scaffold(
-            body: SafeArea(
-              child: Column(
-                children: [
-                  V2ChatHeader(
-                    name: 'Sample patient with a long display name',
-                    specialty: 'Patient',
-                    backLabel: 'Back',
-                    videoLabel: 'Video call',
-                    verifiedLabel: 'Verified',
-                    verified: false,
-                    onBack: () {},
-                    onVideo: () {},
-                    actionsMenu: V2ChatFinishMenu(
-                      onEndConsultation: () => ended++,
-                      onEndFollowUp: () => endedFollowUp++,
-                    ),
+            body: Center(
+              child: StatefulBuilder(
+                builder: (context, setState) => SizedBox(
+                  width: 340,
+                  height: expanded ? 465 : 306,
+                  child: ChatAttachmentTray(
+                    expanded: expanded,
+                    onExpand: () => setState(() => expanded = true),
+                    onCollapse: () => setState(() => expanded = false),
+                    onCamera: () {},
+                    onGallery: () {},
+                    onDocument: () {},
+                    onPhoto: (asset) => chosen = asset.id,
                   ),
-                  const Expanded(
-                    child: SizedBox.expand(key: ValueKey('messages')),
-                  ),
-                ],
+                ),
               ),
             ),
           ),
@@ -228,31 +389,80 @@ void main() {
       ),
     );
     await tester.pumpAndSettle();
-    final headerHeight = tester.getSize(find.byType(V2ChatHeader)).height;
-    final messageHeight = tester
-        .getSize(find.byKey(const ValueKey('messages')))
-        .height;
-    expect(headerHeight, lessThanOrEqualTo(56));
-    expect(find.bySemanticsLabel('Video call'), findsOneWidget);
-    expect(find.text('End consultation'), findsNothing);
-    final menu = find.bySemanticsLabel('Consultation actions');
-    await tester.tap(menu);
+    expect(requests, 0);
+    expect(find.text('Gallery'), findsOneWidget);
+    await tester.tap(find.text('Allow access to recent photos'));
     await tester.pumpAndSettle();
-    expect(ended, 0);
-    expect(endedFollowUp, 0);
-    expect(
-      tester.getSize(find.byKey(const ValueKey('messages'))).height,
-      messageHeight,
+    expect(requests, 1);
+    expect(find.bySemanticsLabel('Recent photo 8'), findsOneWidget);
+    expect(find.bySemanticsLabel('Recent photo 9'), findsNothing);
+    await tester.drag(
+      find.bySemanticsLabel('Recent photo 6'),
+      const Offset(0, -100),
     );
-    await tester.tap(find.text('End consultation'));
     await tester.pumpAndSettle();
-    expect(ended, 1);
-    expect(endedFollowUp, 0);
-    await tester.tap(menu);
+    expect(expanded, isTrue);
+    final ninth = find.bySemanticsLabel('Recent photo 9');
+    expect(ninth, findsOneWidget);
+    expect(chosen, isNull);
+    await tester.tap(ninth);
+    expect(chosen, 'fixture-photo-9');
+    await tester.drag(
+      find.bySemanticsLabel('Recent photo 1'),
+      const Offset(0, 100),
+    );
     await tester.pumpAndSettle();
-    await tester.tap(find.text('End follow-up'));
-    await tester.pumpAndSettle();
-    expect(endedFollowUp, 1);
+    expect(expanded, isFalse);
+    expect(tester.takeException(), isNull);
+  });
+
+  testWidgets('voice gesture releases to send, slides to cancel or locks', (
+    tester,
+  ) async {
+    var starts = 0;
+    var locked = 0;
+    var hints = 0;
+    final releases = <bool>[];
+    await tester.pumpWidget(
+      MaterialApp(
+        home: V2Localized(
+          child: Scaffold(
+            body: Center(
+              child: ChatVoiceHoldButton(
+                holding: false,
+                onStart: () => starts++,
+                onRelease: releases.add,
+                onLock: () => locked++,
+                onHint: () => hints++,
+                onAccessibleRecord: () => locked++,
+              ),
+            ),
+          ),
+        ),
+      ),
+    );
+    final button = find.bySemanticsLabel('Voice message');
+    await tester.tap(button);
+    expect(hints, 1);
+    expect(starts, 0);
+
+    Future<TestGesture> hold() async {
+      final gesture = await tester.startGesture(tester.getCenter(button));
+      await tester.pump(const Duration(milliseconds: 650));
+      return gesture;
+    }
+
+    final sending = await hold();
+    await sending.up();
+    final cancelling = await hold();
+    await cancelling.moveBy(const Offset(-100, 0));
+    await cancelling.up();
+    final locking = await hold();
+    await locking.moveBy(const Offset(0, -90));
+    await locking.up();
+    expect(starts, 3);
+    expect(releases, [true, false]);
+    expect(locked, 1);
     expect(tester.takeException(), isNull);
   });
 

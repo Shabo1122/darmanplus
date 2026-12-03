@@ -350,6 +350,7 @@ class V2Field extends StatelessWidget {
     this.controller,
     this.focusNode,
     this.inputFormatters,
+    this.onTap,
     this.onSubmitted,
     this.maxLines = 1,
     this.capitalization = TextCapitalization.none,
@@ -368,6 +369,7 @@ class V2Field extends StatelessWidget {
   final TextEditingController? controller;
   final FocusNode? focusNode;
   final List<TextInputFormatter>? inputFormatters;
+  final VoidCallback? onTap;
   final ValueChanged<String>? onSubmitted;
   final int maxLines;
   final TextCapitalization capitalization;
@@ -389,6 +391,7 @@ class V2Field extends StatelessWidget {
       controller: controller,
       focusNode: focusNode,
       inputFormatters: inputFormatters,
+      onTap: onTap,
       onSubmitted: onSubmitted,
       onChanged: onChanged,
       keyboardType: keyboardType,

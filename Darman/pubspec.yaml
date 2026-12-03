@@ -50,6 +50,7 @@ dependencies:
   firebase_in_app_messaging: ^0.9.4
   firebase_analytics: ^12.6.0
   country_picker: ^2.0.28
+  photo_manager: 3.12.0
  
 
 dev_dependencies:

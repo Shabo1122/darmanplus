@@ -30,76 +30,91 @@ class V2AttachmentSheet extends StatelessWidget {
     required this.onCamera,
     required this.onGallery,
     required this.onDocument,
+    this.gallery,
   });
 
   final VoidCallback onCamera;
   final VoidCallback onGallery;
   final VoidCallback onDocument;
+  final Widget? gallery;
 
   @override
   Widget build(BuildContext context) {
     final strings = V2Strings.of(context);
+    final actions = Padding(
+      padding: const EdgeInsets.all(24),
+      child: Row(
+        spacing: 9,
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          for (final (label, action) in [
+            ('camera', onCamera),
+            ('gallery', onGallery),
+            ('document', onDocument),
+          ])
+            Expanded(
+              child: V2Tap(
+                label: strings[label],
+                onTap: action,
+                child: Padding(
+                  padding: const EdgeInsets.fromLTRB(4, 4, 4, 3),
+                  child: Column(
+                    mainAxisSize: MainAxisSize.min,
+                    children: [
+                      DecoratedBox(
+                        decoration: const BoxDecoration(
+                          color: V2Colors.neutral,
+                          shape: BoxShape.circle,
+                        ),
+                        child: SizedBox.square(
+                          dimension: 44,
+                          child: Center(
+                            child: V2Artwork('attachment_$label', width: 23),
+                          ),
+                        ),
+                      ),
+                      const SizedBox(height: 6),
+                      Text(
+                        strings[label],
+                        textAlign: TextAlign.center,
+                        style: v2Type(
+                          14,
+                          19,
+                          weight: FontWeight.w500,
+                          tracking: -3,
+                          percent: true,
+                          color: V2Colors.strongInk,
+                        ),
+                      ),
+                    ],
+                  ),
+                ),
+              ),
+            ),
+        ],
+      ),
+    );
     return Material(
       color: V2Colors.surface,
       borderRadius: const BorderRadius.vertical(top: Radius.circular(28)),
       child: SafeArea(
         top: false,
-        child: Padding(
-          padding: const EdgeInsets.all(24),
-          child: Row(
-            spacing: 9,
-            crossAxisAlignment: CrossAxisAlignment.start,
-            children: [
-              for (final (label, action) in [
-                ('camera', onCamera),
-                ('gallery', onGallery),
-                ('document', onDocument),
-              ])
-                Expanded(
-                  child: V2Tap(
-                    label: strings[label],
-                    onTap: action,
-                    child: Padding(
-                      padding: const EdgeInsets.fromLTRB(4, 4, 4, 3),
-                      child: Column(
-                        mainAxisSize: MainAxisSize.min,
-                        children: [
-                          DecoratedBox(
-                            decoration: const BoxDecoration(
-                              color: V2Colors.neutral,
-                              shape: BoxShape.circle,
-                            ),
-                            child: SizedBox.square(
-                              dimension: 44,
-                              child: Center(
-                                child: V2Artwork(
-                                  'attachment_$label',
-                                  width: 23,
-                                ),
-                              ),
-                            ),
-                          ),
-                          const SizedBox(height: 6),
-                          Text(
-                            strings[label],
-                            textAlign: TextAlign.center,
-                            style: v2Type(
-                              14,
-                              19,
-                              weight: FontWeight.w500,
-                              tracking: -3,
-                              percent: true,
-                              color: V2Colors.strongInk,
-                            ),
-                          ),
-                        ],
+        bottom: gallery == null,
+        child: gallery == null
+            ? actions
+            : LayoutBuilder(
+                builder: (context, box) => Column(
+                  children: [
+                    ConstrainedBox(
+                      constraints: BoxConstraints(
+                        maxHeight: box.maxHeight * .75,
                       ),
+                      child: SingleChildScrollView(child: actions),
                     ),
-                  ),
+                    Expanded(child: gallery!),
+                  ],
                 ),
-            ],
-          ),
-        ),
+              ),
       ),
     );
   }
@@ -287,8 +302,42 @@ class V2ChatHeader extends StatelessWidget {
   );
 }
 
-class V2ChatFinishMenu extends StatelessWidget {
-  const V2ChatFinishMenu({
+/// Expands from the top edge and keeps the outgoing surface in layout until
+/// the reverse animation settles.
+class V2ChatReveal extends StatelessWidget {
+  const V2ChatReveal({super.key, required this.child});
+
+  final Widget? child;
+  static const duration = Duration(milliseconds: 320);
+
+  @override
+  Widget build(BuildContext context) => AnimatedSwitcher(
+    duration: MediaQuery.disableAnimationsOf(context)
+        ? Duration.zero
+        : duration,
+    switchInCurve: Curves.easeInOutCubic,
+    switchOutCurve: Curves.easeInOutCubic,
+    layoutBuilder: (current, previous) => Stack(
+      alignment: Alignment.topCenter,
+      children: [
+        for (final outgoing in previous)
+          IgnorePointer(child: ExcludeSemantics(child: outgoing)),
+        if (current != null) current,
+      ],
+    ),
+    transitionBuilder: (child, progress) => SizeTransition(
+      sizeFactor: progress,
+      axisAlignment: -1,
+      child: FadeTransition(opacity: progress, child: child),
+    ),
+    child: child == null
+        ? const SizedBox.shrink(key: ValueKey(false))
+        : KeyedSubtree(key: const ValueKey(true), child: child!),
+  );
+}
+
+class V2ChatFinishPanel extends StatelessWidget {
+  const V2ChatFinishPanel({
     super.key,
     this.onEndConsultation,
     this.onEndFollowUp,
@@ -303,60 +352,37 @@ class V2ChatFinishMenu extends StatelessWidget {
   Widget build(BuildContext context) {
     final strings = V2Strings.of(context);
     final errorColor = Theme.of(context).colorScheme.error;
-    final label = ending
-        ? strings[onEndConsultation != null
-              ? 'endingConsultation'
-              : 'endingFollowUp']
-        : strings['consultationActions'];
-    return MenuAnchor(
-      style: MenuStyle(
-        backgroundColor: const WidgetStatePropertyAll(V2Colors.surface),
-        shape: WidgetStatePropertyAll(
-          RoundedRectangleBorder(borderRadius: BorderRadius.circular(16)),
-        ),
-      ),
-      menuChildren: [
-        for (final (name, action) in [
-          (strings['endConsultation'], onEndConsultation),
-          (strings['endFollowUp'], onEndFollowUp),
-        ])
-          if (action != null)
-            MenuItemButton(
-              onPressed: ending ? null : action,
-              leadingIcon: Icon(
-                Icons.stop_circle_outlined,
-                color: errorColor,
-                size: 20,
-              ),
-              child: Text(name, style: v2Type(14, 19, color: errorColor)),
-            ),
-      ],
-      builder: (_, controller, _) => Tooltip(
-        message: label,
-        excludeFromSemantics: true,
-        child: V2IconAction(
-          label: label,
-          fill: V2Colors.field,
-          visualSize: 38,
-          onPressed: ending
-              ? null
-              : () {
-                  if (controller.isOpen) {
-                    controller.close();
-                  } else {
-                    controller.open();
-                  }
-                },
-          art: ending
-              ? const SizedBox.square(
-                  dimension: 16,
-                  child: CircularProgressIndicator(strokeWidth: 2),
-                )
-              : const Icon(
-                  Icons.more_horiz_rounded,
-                  size: 23,
-                  color: V2Colors.ink,
+    return ColoredBox(
+      color: V2Colors.surface,
+      child: Padding(
+        padding: const EdgeInsets.fromLTRB(12, 0, 12, 8),
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          spacing: 6,
+          children: [
+            for (final (label, busyLabel, action) in [
+              ('endConsultation', 'endingConsultation', onEndConsultation),
+              ('endFollowUp', 'endingFollowUp', onEndFollowUp),
+            ])
+              if (action != null)
+                V2PrimaryButton(
+                  label: strings[ending ? busyLabel : label],
+                  labelStyle: v2Type(14, 19, weight: FontWeight.w500),
+                  fill: errorColor.withValues(alpha: .08),
+                  foreground: errorColor,
+                  onPressed: ending ? null : action,
+                  leading: ending
+                      ? const SizedBox.square(
+                          dimension: 16,
+                          child: CircularProgressIndicator(strokeWidth: 2),
+                        )
+                      : Icon(
+                          Icons.stop_circle_outlined,
+                          color: errorColor,
+                          size: 20,
+                        ),
                 ),
+          ],
         ),
       ),
     );
@@ -617,6 +643,11 @@ class V2MessageComposer extends StatelessWidget {
     this.onChanged,
     this.maxLines = 1,
     this.actionArt = const V2Artwork('voice', width: 21),
+    this.focusNode,
+    this.onFieldTap,
+    this.attachOpen = false,
+    this.inputContent,
+    this.action,
   });
 
   final String hint;
@@ -628,9 +659,15 @@ class V2MessageComposer extends StatelessWidget {
   final ValueChanged<String>? onChanged;
   final int maxLines;
   final Widget actionArt;
+  final FocusNode? focusNode;
+  final VoidCallback? onFieldTap;
+  final bool attachOpen;
+  final Widget? inputContent;
+  final Widget? action;
 
   @override
   Widget build(BuildContext context) => Row(
+    crossAxisAlignment: CrossAxisAlignment.end,
     spacing: 8,
     children: [
       Expanded(
@@ -638,7 +675,7 @@ class V2MessageComposer extends StatelessWidget {
           constraints: const BoxConstraints(minHeight: 48),
           decoration: BoxDecoration(
             color: V2Colors.surface,
-            borderRadius: BorderRadius.circular(V2Metrics.pill),
+            borderRadius: BorderRadius.circular(24),
             boxShadow: [
               BoxShadow(
                 color: Colors.black.withValues(alpha: .07999999821186066),
@@ -646,44 +683,62 @@ class V2MessageComposer extends StatelessWidget {
               ),
             ],
           ),
-          child: Row(
-            children: [
-              Expanded(
-                child: V2Field(
-                  controller: controller,
-                  onChanged: onChanged,
-                  maxLines: maxLines,
-                  keyboardType: maxLines > 1 ? TextInputType.multiline : null,
-                  capitalization: TextCapitalization.sentences,
-                  hint: hint,
-                  semanticLabel: hint,
-                  style: v2Type(14, 19, tracking: .10000000149011612),
-                  placeholderStyle: v2Type(
-                    14,
-                    19,
-                    tracking: .10000000149011612,
-                    color: V2Colors.secondaryInk,
+          child:
+              inputContent ??
+              Row(
+                crossAxisAlignment: CrossAxisAlignment.end,
+                children: [
+                  Expanded(
+                    child: V2Field(
+                      controller: controller,
+                      focusNode: focusNode,
+                      onTap: onFieldTap,
+                      onChanged: onChanged,
+                      maxLines: maxLines,
+                      keyboardType: maxLines > 1
+                          ? TextInputType.multiline
+                          : null,
+                      action: maxLines > 1 ? TextInputAction.newline : null,
+                      capitalization: TextCapitalization.sentences,
+                      hint: hint,
+                      semanticLabel: hint,
+                      style: v2Type(14, 19, tracking: .10000000149011612),
+                      placeholderStyle: v2Type(
+                        14,
+                        19,
+                        tracking: .10000000149011612,
+                        color: V2Colors.secondaryInk,
+                      ),
+                      padding: const EdgeInsetsDirectional.fromSTEB(
+                        15,
+                        10,
+                        4,
+                        10,
+                      ),
+                    ),
                   ),
-                  padding: const EdgeInsetsDirectional.fromSTEB(15, 10, 4, 10),
-                ),
+                  Padding(
+                    padding: const EdgeInsets.only(bottom: 2),
+                    child: V2IconAction(
+                      label: attachLabel,
+                      onPressed: onAttach,
+                      fill: attachOpen ? V2Colors.field : null,
+                      extent: 44,
+                      art: const V2Artwork('attach', width: 20),
+                    ),
+                  ),
+                ],
               ),
-              V2IconAction(
-                label: attachLabel,
-                onPressed: onAttach,
-                extent: 44,
-                art: const V2Artwork('attach', width: 20),
-              ),
-            ],
-          ),
         ),
       ),
-      V2IconAction(
-        label: voiceLabel,
-        onPressed: onVoice,
-        fill: V2Colors.brand,
-        visualSize: 48,
-        art: actionArt,
-      ),
+      action ??
+          V2IconAction(
+            label: voiceLabel,
+            onPressed: onVoice,
+            fill: V2Colors.brand,
+            visualSize: 48,
+            art: actionArt,
+          ),
     ],
   );
 }
