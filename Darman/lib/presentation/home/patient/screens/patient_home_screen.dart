@@ -398,12 +398,8 @@ class _PatientHomeScreenState extends State<PatientHomeScreen>
                     isLoggingOut: isLoggingOut,
                     onBack: () => _selectTab(_doctorsTab),
                   ),
-            V2Localized(
-              child: V2Surface(
-                child: MedicinesAnnouncementScreen(
-                  onBack: () => _selectTab(_doctorsTab),
-                ),
-              ),
+            const V2Localized(
+              child: V2Surface(child: MedicinesAnnouncementScreen()),
             ),
           ],
         ),

@@ -271,14 +271,11 @@ class _WalletTransactionsScreenState
       body: Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
-          if (widget.embedded)
-            _WalletHeading(strings['wallet'])
-          else
-            V2AccountBar(
-              title: strings['wallet'],
-              backLabel: strings['back'],
-              onBack: () => Navigator.of(context).pop(),
-            ),
+          SafeArea(
+            top: !widget.embedded,
+            bottom: false,
+            child: _WalletHeading(strings['wallet']),
+          ),
           Expanded(
             child: FutureBuilder(
               future: _wallet,

@@ -5,9 +5,7 @@ import 'package:flutter/material.dart';
 
 /// The shelf is a static illustration of the approved announcement.
 class MedicinesAnnouncementScreen extends StatelessWidget {
-  const MedicinesAnnouncementScreen({super.key, required this.onBack});
-
-  final VoidCallback onBack;
+  const MedicinesAnnouncementScreen({super.key});
 
   @override
   Widget build(BuildContext context) {
@@ -19,18 +17,8 @@ class MedicinesAnnouncementScreen extends StatelessWidget {
           child: ConstrainedBox(
             constraints: const BoxConstraints(minHeight: 52),
             child: Row(
-              spacing: 6,
+              spacing: 10,
               children: [
-                V2IconAction(
-                  label: strings['back'],
-                  onPressed: onBack,
-                  extent: 44,
-                  art: const V2Artwork(
-                    'chat_back',
-                    width: 21,
-                    directional: true,
-                  ),
-                ),
                 const V2Artwork('store_mark', width: 44),
                 Expanded(
                   child: Column(
@@ -51,7 +39,7 @@ class MedicinesAnnouncementScreen extends StatelessWidget {
                               color: V2Colors.strongInk,
                             ),
                           ),
-                            V2VerificationBadge(label: strings['verifiedBy']),
+                          V2VerificationBadge(label: strings['verifiedBy']),
                         ],
                       ),
                       const SizedBox(height: 1),

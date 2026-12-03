@@ -1,6 +1,7 @@
 import 'package:darmaan/core/models/user_model.dart';
 import 'package:darmaan/design_v2/auth.dart';
 import 'package:darmaan/design_v2/chat.dart';
+import 'package:darmaan/design_v2/foundation.dart';
 import 'package:darmaan/design_v2/localization.dart';
 import 'package:darmaan/presentation/home/patient/screens/patient_consultation_request_screen.dart';
 import 'package:flutter/material.dart';
@@ -67,6 +68,13 @@ void main() {
         );
         await tester.pumpAndSettle();
         expect(find.byType(V2ChatHeader), findsOneWidget);
+        final backArrow = tester.widget<V2Artwork>(
+          find.byWidgetPredicate(
+            (widget) => widget is V2Artwork && widget.name == 'chat_back',
+          ),
+        );
+        expect(backArrow.width, 24);
+        expect(backArrow.directional, isTrue);
         expect(find.byType(V2LockedVideoAction), findsOneWidget);
         expect(find.text('Rs. 1,500'), findsOneWidget);
         expect(tester.takeException(), isNull);

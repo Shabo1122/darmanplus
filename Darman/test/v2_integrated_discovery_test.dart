@@ -6,6 +6,7 @@ import 'package:darmaan/core/models/user_model.dart';
 import 'package:darmaan/design_v2/auth.dart';
 import 'package:darmaan/design_v2/chat.dart';
 import 'package:darmaan/design_v2/discovery.dart';
+import 'package:darmaan/design_v2/foundation.dart';
 import 'package:darmaan/design_v2/localization.dart';
 import 'package:darmaan/design_v2/profile.dart';
 import 'package:darmaan/design_v2/splash.dart';
@@ -105,6 +106,68 @@ void main() {
     expect(UserModel.fromMap({}).spokenLanguageCodes, isEmpty);
   });
 
+  testWidgets(
+    'long doctor names keep their verification badge beside the text',
+    (tester) async {
+      const shortName = 'Dr. Sara Example';
+      const longName = 'Dr. Sara Alexandra Gabriela Example';
+      for (final direction in TextDirection.values) {
+        for (final width in [320.0, 393.0, 480.0]) {
+          await tester.pumpWidget(
+            MaterialApp(
+              home: Scaffold(
+                body: Directionality(
+                  textDirection: direction,
+                  child: SizedBox(
+                    width: width - 48,
+                    child: Column(
+                      children: [
+                        for (final name in [shortName, longName])
+                          V2DoctorTile(
+                            name: name,
+                            specialty: 'Cardiologist',
+                            photoLabel: 'Portrait of $name',
+                            verifiedLabel: 'Verified doctor',
+                            available: true,
+                            verified: true,
+                            onOpen: () {},
+                            onPhoto: () {},
+                          ),
+                      ],
+                    ),
+                  ),
+                ),
+              ),
+            ),
+          );
+          final rows = find.byType(V2DoctorTile);
+          for (final (index, name) in [shortName, longName].indexed) {
+            final text = find.text(name);
+            final paragraph = tester.renderObject<RenderParagraph>(
+              find.descendant(of: text, matching: find.byType(RichText)),
+            );
+            expect(paragraph.didExceedMaxLines, index == 1);
+            final badge = find.descendant(
+              of: rows.at(index),
+              matching: find.byType(V2VerificationBadge),
+            );
+            final nameBounds = tester.getRect(text);
+            final badgeBounds = tester.getRect(badge);
+            final gap = direction == TextDirection.ltr
+                ? badgeBounds.left - nameBounds.right
+                : nameBounds.left - badgeBounds.right;
+            expect(gap, closeTo(4, .1));
+            expect(
+              nameBounds.width + gap + badgeBounds.width,
+              lessThanOrEqualTo(144),
+            );
+          }
+          expect(tester.takeException(), isNull);
+        }
+      }
+    },
+  );
+
   testWidgets('real guest route searches and opens a distinct portrait', (
     tester,
   ) async {
@@ -125,10 +188,18 @@ void main() {
     );
     await tester.pumpAndSettle();
     expect(find.byType(V2DoctorTile), findsNWidgets(2));
+    final searchIcon = tester.widget<V2Artwork>(
+      find.byWidgetPredicate(
+        (widget) => widget is V2Artwork && widget.name == 'discovery_search',
+      ),
+    );
+    expect(searchIcon.tint, V2Colors.strongInk);
+    expect(searchIcon.width, 20);
     await _capture(tester, key, 'discovery');
     await tester.tap(find.bySemanticsLabel('Wallet'));
     await tester.pumpAndSettle();
     expect(find.text('Log in to view your wallet'), findsOneWidget);
+    expect(find.bySemanticsLabel('Back'), findsNothing);
     expect(find.bySemanticsLabel('Medicines'), findsOneWidget);
     await tester.tap(find.bySemanticsLabel('Log in'));
     await tester.pumpAndSettle();
@@ -170,6 +241,7 @@ void main() {
     await tester.tap(find.bySemanticsLabel('Medicines'));
     await tester.pumpAndSettle();
     expect(find.text('Delivery coming soon'), findsOneWidget);
+    expect(find.bySemanticsLabel('Back'), findsNothing);
     expect(find.text('Let me know'), findsNothing);
     await _capture(tester, key, 'medicines');
     expect(tester.takeException(), isNull);

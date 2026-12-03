@@ -200,13 +200,16 @@ class V2ChatHeader extends StatelessWidget {
   Widget build(BuildContext context) => ConstrainedBox(
     constraints: const BoxConstraints(minHeight: 52),
     child: Padding(
-      padding: const EdgeInsets.symmetric(horizontal: 16),
+      padding: const EdgeInsets.symmetric(horizontal: 8),
       child: Row(
         children: [
           V2IconAction(
             label: backLabel,
             onPressed: onBack,
-            art: const V2Artwork('chat_back', width: 21, directional: true),
+            art: const Padding(
+              padding: EdgeInsetsDirectional.only(end: 4),
+              child: V2Artwork('chat_back', width: 24, directional: true),
+            ),
           ),
           const SizedBox(width: 2),
           V2Tap(

@@ -21,7 +21,7 @@ class V2DiscoveryHeader extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) => SizedBox(
-    height: 45,
+    height: 48,
     child: Row(
       mainAxisAlignment: MainAxisAlignment.spaceBetween,
       children: [
@@ -31,30 +31,34 @@ class V2DiscoveryHeader extends StatelessWidget {
             color: V2Colors.field,
             borderRadius: BorderRadius.circular(V2Metrics.pill),
           ),
-          child: Row(
-            mainAxisSize: MainAxisSize.min,
-            children: [
-              V2IconAction(
-                label: searchLabel,
-                onPressed: onSearch,
-                fill: V2Colors.paleBlue,
-                art: const V2Artwork(
-                  'discovery_search',
-                  width: 18,
-                  tint: V2Colors.brand,
-                ),
-                extent: 42,
-                visualSize: 36,
+          child: Padding(
+            padding: const EdgeInsetsDirectional.only(end: 2),
+            child: SizedBox(
+              height: 48,
+              child: Row(
+                mainAxisSize: MainAxisSize.min,
+                children: [
+                  V2IconAction(
+                    label: searchLabel,
+                    onPressed: onSearch,
+                    art: V2Artwork(
+                      'discovery_search',
+                      width: 20,
+                      tint: V2Colors.strongInk,
+                    ),
+                    extent: 44,
+                  ),
+                  V2IconAction(
+                    label: profileLabel,
+                    onPressed: onProfile,
+                    fill: V2Colors.surface,
+                    art: const V2Artwork('profile', width: 22),
+                    extent: 44,
+                    visualSize: 38,
+                  ),
+                ],
               ),
-              V2IconAction(
-                label: profileLabel,
-                onPressed: onProfile,
-                fill: V2Colors.surface,
-                art: const V2Artwork('profile', width: 20),
-                extent: 40,
-                visualSize: 36,
-              ),
-            ],
+            ),
           ),
         ),
       ],
@@ -83,7 +87,7 @@ class V2ExpandingSearchHeader extends StatelessWidget {
           : const Duration(milliseconds: 260),
       curve: Curves.easeInOutCubic,
       builder: (context, progress, _) => SizedBox(
-        height: 60 + 7 * progress,
+        height: 63 + 4 * progress,
         child: Stack(
           fit: StackFit.expand,
           children: [
@@ -104,7 +108,7 @@ class V2ExpandingSearchHeader extends StatelessWidget {
             if (progress > 0 || expanded)
               PositionedDirectional(
                 start:
-                    (bounds.maxWidth - 108).clamp(0.0, double.infinity) *
+                    (bounds.maxWidth - 114).clamp(0.0, double.infinity) *
                     (1 - progress),
                 end: 0,
                 top: 13,
@@ -447,28 +451,35 @@ class V2DoctorTile extends StatelessWidget {
                         mainAxisSize: MainAxisSize.min,
                         crossAxisAlignment: CrossAxisAlignment.start,
                         children: [
-                          Row(
-                            children: [
-                              Flexible(
-                                child: Text(
-                                  name,
-                                  maxLines: 1,
-                                  overflow: TextOverflow.ellipsis,
-                                  style: v2Type(
-                                    16,
-                                    20,
-                                    weight: FontWeight.w500,
-                                    tracking: -3,
-                                    percent: true,
-                                    color: V2Colors.strongInk,
+                          ConstrainedBox(
+                            constraints: BoxConstraints(
+                              maxWidth: MediaQuery.textScalerOf(
+                                context,
+                              ).scale(144),
+                            ),
+                            child: Row(
+                              mainAxisSize: MainAxisSize.min,
+                              spacing: 4,
+                              children: [
+                                Flexible(
+                                  child: Text(
+                                    name,
+                                    maxLines: 1,
+                                    overflow: TextOverflow.ellipsis,
+                                    style: v2Type(
+                                      16,
+                                      20,
+                                      weight: FontWeight.w500,
+                                      tracking: -3,
+                                      percent: true,
+                                      color: V2Colors.strongInk,
+                                    ),
                                   ),
                                 ),
-                              ),
-                              if (verified) ...[
-                                const SizedBox(width: 4),
-                                V2VerificationBadge(label: verifiedLabel),
+                                if (verified)
+                                  V2VerificationBadge(label: verifiedLabel),
                               ],
-                            ],
+                            ),
                           ),
                           Text(
                             specialty,
