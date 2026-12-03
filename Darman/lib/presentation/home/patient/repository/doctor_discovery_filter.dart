@@ -138,7 +138,7 @@ class DoctorDiscoveryFilter {
     }
     if (query.isEmpty) return true;
     final text = normalize(
-      '${doctor.name} $specialization ${doctor.title ?? ''}',
+      '${doctor.name} ${doctor.persianName ?? ''} $specialization ${doctor.title ?? ''}',
     );
     final alias = _specialtyAliases[query];
     return query.split(' ').every(text.contains) ||

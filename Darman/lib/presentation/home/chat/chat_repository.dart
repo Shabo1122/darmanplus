@@ -223,30 +223,85 @@ class ChatRepository {
         });
   }
 
-  Future<String> getBookingDoctorName(Map<String, dynamic> booking) async {
-    final doctorId = booking['doctor_id']?.toString();
-    if (doctorId == null || doctorId.isEmpty) return 'Your doctor';
+  Future<String> getBookingDoctorName(
+    Map<String, dynamic> booking, {
+    String languageCode = 'en',
+  }) async {
+    final doctorId = booking['doctor_id']?.toString() ?? '';
+    final fallback = languageCode == 'fa' ? 'پزشک شما' : 'Your doctor';
+    if (doctorId.isEmpty) return fallback;
     try {
-      final user = await _supabase
-          .from('users')
-          .select('name')
-          .eq('uid', doctorId)
-          .maybeSingle();
-      final name = user?['name']?.toString().trim();
-      if (name == null || name.isEmpty) return 'Your doctor';
-      return RegExp(r'^dr\.?\s', caseSensitive: false).hasMatch(name)
+      final name = await _getDoctorName(doctorId, languageCode: languageCode);
+      if (name == null || name.isEmpty) return fallback;
+      if (languageCode == 'fa') {
+        final unprefixed = name.replaceFirst(
+          RegExp(r'^dr\.?\s+', caseSensitive: false),
+          '',
+        );
+        return unprefixed.startsWith('دکتر') ? unprefixed : 'دکتر $unprefixed';
+      }
+      return RegExp(r'^dr\.?\s', caseSensitive: false).hasMatch(name) ||
+              name.startsWith('دکتر')
           ? name
           : 'Dr. $name';
     } on PostgrestException {
-      return 'Your doctor';
+      return fallback;
     }
   }
 
-  Future<String> getFollowUpPeerName(Map<String, dynamic> booking) async {
-    final isDoctor = booking['doctor_id']?.toString() == currentUserId;
-    final peerId =
-        booking[isDoctor ? 'patient_id' : 'doctor_id']?.toString() ?? '';
-    if (peerId.isEmpty) return isDoctor ? 'your patient' : 'your doctor';
+  Future<String?> _getDoctorName(
+    String doctorId, {
+    required String languageCode,
+  }) async {
+    if (languageCode == 'fa') {
+      try {
+        final user = await _supabase
+            .from('users')
+            .select('name, name_fa')
+            .eq('uid', doctorId)
+            .maybeSingle();
+        final localized = user?['name_fa']?.toString().trim();
+        return localized != null && localized.isNotEmpty
+            ? localized
+            : user?['name']?.toString().trim();
+      } on PostgrestException catch (error) {
+        if (error.code != '42703' && error.code != 'PGRST204') rethrow;
+      }
+    }
+    final user = await _supabase
+        .from('users')
+        .select('name')
+        .eq('uid', doctorId)
+        .maybeSingle();
+    return user?['name']?.toString().trim();
+  }
+
+  Future<String?> getPersianDoctorNameForReceipt(String bookingId) async {
+    try {
+      final booking = await _supabase
+          .from('bookings')
+          .select('doctor_id')
+          .eq('id', bookingId)
+          .maybeSingle();
+      final doctorId = booking?['doctor_id']?.toString();
+      if (doctorId == null || doctorId.isEmpty) return null;
+      final name = await _getDoctorName(doctorId, languageCode: 'fa');
+      return name == null || name.isEmpty ? null : name;
+    } on PostgrestException {
+      return null;
+    }
+  }
+
+  Future<String> getFollowUpPeerName(
+    Map<String, dynamic> booking, {
+    String languageCode = 'en',
+  }) async {
+    if (booking['doctor_id']?.toString() != currentUserId) {
+      return getBookingDoctorName(booking, languageCode: languageCode);
+    }
+    final peerId = booking['patient_id']?.toString() ?? '';
+    final fallback = languageCode == 'fa' ? 'بیمار شما' : 'your patient';
+    if (peerId.isEmpty) return fallback;
     try {
       final user = await _supabase
           .from('users')
@@ -254,12 +309,9 @@ class ChatRepository {
           .eq('uid', peerId)
           .maybeSingle();
       final name = user?['name']?.toString().trim();
-      if (name == null || name.isEmpty) {
-        return isDoctor ? 'your patient' : 'your doctor';
-      }
-      return isDoctor ? name : 'Dr. $name';
+      return name == null || name.isEmpty ? fallback : name;
     } on PostgrestException {
-      return isDoctor ? 'your patient' : 'your doctor';
+      return fallback;
     }
   }
 

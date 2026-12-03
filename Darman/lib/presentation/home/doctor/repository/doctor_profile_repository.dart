@@ -70,6 +70,7 @@ class DoctorProfileRepository {
   /// null fields are left untouched in the database.
   Future<void> updateProfile({
     String? name,
+    String? persianName,
     String? specialization,
     String? title,
     int? experienceYears,
@@ -90,6 +91,11 @@ class DoctorProfileRepository {
 
       if (name != null && name.trim().isNotEmpty) {
         updates['name'] = name.trim();
+      }
+
+      if (persianName != null) {
+        final localized = persianName.trim();
+        updates['name_fa'] = localized.isEmpty ? null : localized;
       }
 
       if (specialization != null && specialization.trim().isNotEmpty) {

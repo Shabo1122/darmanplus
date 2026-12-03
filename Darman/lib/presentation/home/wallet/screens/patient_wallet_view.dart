@@ -103,8 +103,10 @@ class _WalletBalanceCard extends StatelessWidget {
             ],
           ),
           Text(
-            _walletAmount(summary.balance),
-            textDirection: TextDirection.ltr,
+            _walletAmount(context, summary.balance, isDoctor: isDoctor),
+            textDirection: isDoctor && usesPersian(context)
+                ? TextDirection.rtl
+                : TextDirection.ltr,
             textAlign: Directionality.of(context) == TextDirection.rtl
                 ? TextAlign.right
                 : TextAlign.left,
@@ -116,12 +118,20 @@ class _WalletBalanceCard extends StatelessWidget {
                   strings[isDoctor
                       ? 'walletReservedBalance'
                       : 'walletReserved'],
-              value: _walletAmount(summary.reservedBalance),
+              value: _walletAmount(
+                context,
+                summary.reservedBalance,
+                isDoctor: isDoctor,
+              ),
             ),
           if (summary.recoveryDue > 0)
             _WalletDetail(
               label: strings['walletRecoveryDue'],
-              value: _walletAmount(summary.recoveryDue),
+              value: _walletAmount(
+                context,
+                summary.recoveryDue,
+                isDoctor: isDoctor,
+              ),
               color: const Color(0xffa03027),
             ),
         ],
@@ -193,10 +203,12 @@ class _WalletTransactionTile extends StatelessWidget {
   const _WalletTransactionTile({
     required this.transaction,
     required this.description,
+    required this.isDoctor,
     required this.onTap,
   });
   final WalletTransactionModel transaction;
   final String description;
+  final bool isDoctor;
   final VoidCallback onTap;
 
   @override
@@ -221,7 +233,11 @@ class _WalletTransactionTile extends StatelessWidget {
                     spacing: 2,
                     children: [
                       Text(
-                        _transactionTitle(transaction.type),
+                        _transactionTitle(
+                          context,
+                          transaction.type,
+                          isDoctor: isDoctor,
+                        ),
                         style: v2Type(15, 20, weight: FontWeight.w500),
                       ),
                       if (description.isNotEmpty)
@@ -238,9 +254,15 @@ class _WalletTransactionTile extends StatelessWidget {
                 ConstrainedBox(
                   constraints: const BoxConstraints(maxWidth: 112),
                   child: Text(
-                    _walletTransactionAmount(transaction),
+                    _walletTransactionAmount(
+                      context,
+                      transaction,
+                      isDoctor: isDoctor,
+                    ),
                     textAlign: TextAlign.end,
-                    textDirection: TextDirection.ltr,
+                    textDirection: isDoctor && usesPersian(context)
+                        ? TextDirection.rtl
+                        : TextDirection.ltr,
                     style: v2Type(14, 19, weight: FontWeight.w500),
                   ),
                 ),
@@ -290,9 +312,15 @@ class _WalletTransactionReceipt extends StatelessWidget {
             children: [
               Center(child: _WalletIcon(_walletTransactionIcon(transaction))),
               Text(
-                _walletTransactionAmount(transaction),
+                _walletTransactionAmount(
+                  context,
+                  transaction,
+                  isDoctor: isDoctor,
+                ),
                 textAlign: TextAlign.center,
-                textDirection: TextDirection.ltr,
+                textDirection: isDoctor && usesPersian(context)
+                    ? TextDirection.rtl
+                    : TextDirection.ltr,
                 style: v2Type(25, 32, weight: FontWeight.w500),
               ),
               Text(
@@ -300,7 +328,11 @@ class _WalletTransactionReceipt extends StatelessWidget {
                     ? strings[transaction.isCredit
                           ? 'walletMoneyReceived'
                           : 'walletMoneyPaid']
-                    : _transactionTitle(transaction.type),
+                    : _transactionTitle(
+                        context,
+                        transaction.type,
+                        isDoctor: isDoctor,
+                      ),
                 textAlign: TextAlign.center,
                 style: v2Type(15, 21, color: V2Colors.detail),
               ),
@@ -316,7 +348,11 @@ class _WalletTransactionReceipt extends StatelessWidget {
                     if (isDoctor)
                       _WalletDetail(
                         label: strings['walletType'],
-                        value: _transactionTitle(transaction.type),
+                        value: _transactionTitle(
+                          context,
+                          transaction.type,
+                          isDoctor: isDoctor,
+                        ),
                       ),
                     if (counterpartLabel != null &&
                         counterpart != null &&
@@ -332,7 +368,7 @@ class _WalletTransactionReceipt extends StatelessWidget {
                       ),
                     if (isDoctor &&
                         transaction.type == WalletTransactionType.doctorEarning)
-                      ..._doctorEarningDetails(transaction, strings),
+                      ..._doctorEarningDetails(context, transaction, strings),
                     _WalletDetail(
                       label: strings['walletDate'],
                       value:
@@ -342,12 +378,20 @@ class _WalletTransactionReceipt extends StatelessWidget {
                     if (transaction.balanceAfter case final balance?)
                       _WalletDetail(
                         label: strings['walletBalanceAfter'],
-                        value: _walletAmount(balance),
+                        value: _walletAmount(
+                          context,
+                          balance,
+                          isDoctor: isDoctor,
+                        ),
                       ),
                     if (transaction.reservedBalanceAfter case final reserved?)
                       _WalletDetail(
                         label: strings['walletReservedAfter'],
-                        value: _walletAmount(reserved),
+                        value: _walletAmount(
+                          context,
+                          reserved,
+                          isDoctor: isDoctor,
+                        ),
                       ),
                     if (booking != null && booking.isNotEmpty)
                       _WalletDetail(
@@ -402,6 +446,7 @@ class _WalletDetail extends StatelessWidget {
 }
 
 List<Widget> _doctorEarningDetails(
+  BuildContext context,
   WalletTransactionModel transaction,
   V2Strings strings,
 ) {
@@ -413,30 +458,52 @@ List<Widget> _doctorEarningDetails(
           ? commission / grossFee
           : 0.25);
 
+  final percent = localizeAmountInput(
+    (commissionRate * 100).toStringAsFixed(0),
+    persian: usesPersian(context),
+  );
+  final percentSign = usesPersian(context) ? '٪' : '%';
+
   return [
     if (grossFee != null)
       _WalletDetail(
         label: strings['walletConsultationFee'],
-        value: _walletAmount(grossFee),
+        value: formatPkr(context, grossFee, decimals: 2),
       ),
     _WalletDetail(
       label: strings['walletCommission'],
       value:
-          '${(commissionRate * 100).toStringAsFixed(0)}% • '
-          '${_walletAmount(commission ?? ((grossFee ?? 0) * commissionRate))}',
+          '$percent$percentSign • '
+          '${formatPkr(context, commission ?? ((grossFee ?? 0) * commissionRate), decimals: 2)}',
     ),
     _WalletDetail(
       label: strings['walletEarned'],
-      value: _walletAmount(transaction.absoluteAmount),
+      value: formatPkr(context, transaction.absoluteAmount, decimals: 2),
     ),
   ];
 }
 
-String _walletAmount(double amount) =>
-    'Rs. ${NumberFormat('#,##0.00', 'en').format(amount)}';
+String _walletAmount(
+  BuildContext context,
+  double amount, {
+  required bool isDoctor,
+}) => isDoctor
+    ? formatPkr(context, amount, decimals: 2)
+    : 'Rs. ${NumberFormat('#,##0.00', 'en').format(amount)}';
 
-String _walletTransactionAmount(WalletTransactionModel transaction) =>
-    '${transaction.isCredit ? '+' : '-'} ${_walletAmount(transaction.absoluteAmount)}';
+String _walletTransactionAmount(
+  BuildContext context,
+  WalletTransactionModel transaction, {
+  required bool isDoctor,
+}) {
+  final amount = _walletAmount(
+    context,
+    transaction.absoluteAmount,
+    isDoctor: isDoctor,
+  );
+  final sign = transaction.isCredit ? '+' : '-';
+  return '$sign $amount';
+}
 
 String _walletTransactionIcon(WalletTransactionModel transaction) =>
     switch (transaction.type) {

@@ -10,7 +10,7 @@ const doctor = (uid, values = {}) => ({
 
 function fixture({ missingSchema = false, brokenAudience = false, extraDoctors = [] } = {}) {
   const rows = {
-    users: [doctor('public'), doctor('restricted'), doctor('unverified', { is_doctor_verified: false }),
+    users: [doctor('public', { name_fa: 'دکتر نمونه' }), doctor('restricted', { name_fa: 'پزشک خصوصی' }), doctor('unverified', { is_doctor_verified: false }),
       doctor('undecided'), doctor('non-doctor', { role: 'patient' }), ...extraDoctors],
     doctor_catalogue_audience: [{ doctor_id: 'restricted', patient_id: 'allowed-patient' }],
     doctor_spoken_language_preferences: [
@@ -19,8 +19,10 @@ function fixture({ missingSchema = false, brokenAudience = false, extraDoctors =
     ],
   }
   const requestedPreferences = []
+  const requestedNames = []
   return {
     requestedPreferences,
+    requestedNames,
     admin: {
       auth: { getUser: async token => ({ data: { user: token === 'allowed' ? { id: 'allowed-patient' } : null } }) },
       from(table) {
@@ -33,8 +35,12 @@ function fixture({ missingSchema = false, brokenAudience = false, extraDoctors =
           eq(key, value) { filters.push(row => row[key] === value); return query },
           neq(key, value) { filters.push(row => row[key] !== value); return query },
           in(key, values) {
-            assert.equal(table, 'doctor_spoken_language_preferences')
-            requestedPreferences.push(values)
+            if (table === 'doctor_spoken_language_preferences') requestedPreferences.push(values)
+            else {
+              assert.equal(table, 'users')
+              assert.equal(key, 'uid')
+              requestedNames.push(values)
+            }
             filters.push(row => values.includes(row[key])); return query
           },
           order() { return query },
@@ -42,6 +48,9 @@ function fixture({ missingSchema = false, brokenAudience = false, extraDoctors =
           then(resolve) {
             if (table === 'doctor_catalogue_audience' && brokenAudience) {
               return resolve({ error: { message: 'isolated test' } })
+            }
+            if (table === 'users' && columns.includes('name_fa') && missingSchema) {
+              return resolve({ error: { code: '42703' } })
             }
             if (table === 'doctor_spoken_language_preferences' && missingSchema) {
               return resolve({ error: { code: 'PGRST205' } })
@@ -72,6 +81,8 @@ test('projects explicit languages and requests preferences only for visible doct
   assert.deepEqual(doctors.map(doc => doc.uid), ['public', 'undecided'])
   assert.deepEqual(doctors.map(doc => doc.spoken_language_codes), [['en', 'fa'], []])
   assert.deepEqual(setup.requestedPreferences, [['public', 'undecided']])
+  assert.deepEqual(setup.requestedNames, [['public', 'undecided']])
+  assert.deepEqual(doctors.map(doc => doc.name_fa), ['دکتر نمونه', null])
   for (const doctor of doctors) {
     assert.equal('phone' in doctor || 'doctor_documents' in doctor || 'source' in doctor || 'patient_id' in doctor, false)
   }
@@ -97,8 +108,10 @@ test('later catalogue pages can contribute new specialties without exposing rest
 test('supports the earlier schema and fails closed when audience rules are unavailable', async () => {
   const { doctors } = await (await fetchDirectory(fixture({ missingSchema: true }))).json()
   assert.ok(doctors.every(doctor => !('spoken_language_codes' in doctor)))
+  assert.ok(doctors.every(doctor => doctor.name_fa === null))
   const broken = fixture({ brokenAudience: true })
   assert.equal((await fetchDirectory(broken)).status, 500)
   assert.deepEqual(broken.requestedPreferences, [])
+  assert.deepEqual(broken.requestedNames, [])
   assert.equal((await fetchDirectory(fixture(), null)).status, 400)
 })

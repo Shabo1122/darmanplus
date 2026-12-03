@@ -12,10 +12,10 @@ import 'package:darmaan/presentation/home/doctor/repository/doctor_appointments_
 import 'package:flutter/material.dart';
 import 'package:darmaan/design_v2/foundation.dart';
 import 'package:darmaan/design_v2/localization.dart';
+import 'package:darmaan/design_v2/money.dart';
 import 'package:cached_network_image/cached_network_image.dart';
 import 'package:darmaan/widgets/unread_message_badge.dart';
 import 'package:darmaan/widgets/app_icon.dart';
-import 'package:intl/intl.dart' show NumberFormat;
 
 /// Lists every appointment request/booking made with the signed-in doctor,
 /// split into "Upcoming" (pending/accepted/in progress) and "History"
@@ -1213,7 +1213,7 @@ class _DoctorHistoryCardState extends State<_DoctorHistoryCard> {
                         _HistoryDetailRow(
                           label: 'Consultation fee',
                           value:
-                              'Rs. ${booking.consultationFee.toStringAsFixed(0)}',
+                              formatPkr(context, booking.consultationFee),
                         ),
                         if (!completed &&
                             booking.cancellationReason?.trim().isNotEmpty ==
@@ -1436,10 +1436,6 @@ class _AppointmentTile extends StatelessWidget {
         ? strings['acceptRequest']
         : strings['message'];
     final busy = isAccepting || isCancelling;
-    final fee = NumberFormat(
-      '#,##0.##',
-      'en_PK',
-    ).format(booking.consultationFee);
     final actionType = v2Type(14, 19, weight: FontWeight.w500);
 
     return DecoratedBox(
@@ -1514,8 +1510,8 @@ class _AppointmentTile extends StatelessWidget {
                 ),
                 if (booking.consultationFee > 0)
                   Text(
-                    'Rs. $fee',
-                    textDirection: TextDirection.ltr,
+                    formatPkr(context, booking.consultationFee),
+                    textDirection: usesPersian(context) ? null : TextDirection.ltr,
                     style: v2Type(13, 17, color: V2Colors.detail),
                   ),
               ],

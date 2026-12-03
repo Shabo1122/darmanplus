@@ -6,6 +6,7 @@ import 'package:darmaan/core/models/user_model.dart';
 import 'package:darmaan/design_v2/chat.dart';
 import 'package:darmaan/design_v2/foundation.dart';
 import 'package:darmaan/design_v2/localization.dart';
+import 'package:darmaan/design_v2/money.dart';
 import 'package:darmaan/core/utils/app_error_message.dart';
 import 'package:darmaan/presentation/home/chat/chat_room.dart';
 import 'package:darmaan/presentation/home/patient/repository/patient_repository.dart';
@@ -15,7 +16,6 @@ import 'package:darmaan/widgets/guest_access.dart';
 import 'package:darmaan/widgets/app_shimmer.dart';
 import 'package:flutter/material.dart';
 import 'package:darmaan/widgets/app_icon.dart';
-import 'package:intl/intl.dart' show NumberFormat;
 import 'package:supabase_flutter/supabase_flutter.dart';
 import 'package:cached_network_image/cached_network_image.dart';
 
@@ -237,7 +237,7 @@ class _PatientConsultationRequestScreenState
                   title: strings['consultLoginTitle'],
                   description: strings['consultLoginDescription'].replaceFirst(
                     '{name}',
-                    doctor.name,
+                    doctor.displayName(v2LanguageCode(context)),
                   ),
                   cancelLabel: strings['notNow'],
                   confirmLabel: strings['signIn'],
@@ -342,7 +342,6 @@ class _PatientConsultationRequestScreenState
     required double shortfall,
   }) async {
     if (!mounted) return;
-    final money = NumberFormat('#,##0.##');
     final safeRequired = requiredAmount.isFinite ? requiredAmount : 0.0;
     final safeAvailable = availableBalance.isFinite ? availableBalance : 0.0;
     final safeShortfall = shortfall.isFinite && shortfall > 0
@@ -393,15 +392,15 @@ class _PatientConsultationRequestScreenState
                             children: [
                               _BalanceDialogRow(
                                 label: strings['doctorConsultationFee'],
-                                value: 'Rs. ${money.format(safeRequired)}',
+                                value: formatPkr(context, safeRequired),
                               ),
                               _BalanceDialogRow(
                                 label: strings['consultWalletBalance'],
-                                value: 'Rs. ${money.format(safeAvailable)}',
+                                value: formatPkr(context, safeAvailable),
                               ),
                               _BalanceDialogRow(
                                 label: strings['consultAmountNeeded'],
-                                value: 'Rs. ${money.format(safeShortfall)}',
+                                value: formatPkr(context, safeShortfall),
                               ),
                             ],
                           ),
@@ -447,7 +446,7 @@ class _PatientConsultationRequestScreenState
                 title: strings['consultCancelQuestion'],
                 description: strings['consultCancelDetail'].replaceFirst(
                   '{name}',
-                  doctor.name,
+                  doctor.displayName(v2LanguageCode(context)),
                 ),
                 cancelLabel: strings['consultKeepRequest'],
                 confirmLabel: strings['cancelRequest'],
@@ -520,7 +519,7 @@ class _PatientConsultationRequestScreenState
     if (_chatUnlocked) {
       return ChatRoomScreen(
         bookingId: _booking!.id,
-        peerName: doctor.name,
+        peerName: doctor.displayName(v2LanguageCode(context)),
         peerAvatarUrl: doctor.profileImage,
         peerSubtitle: _subtitle,
         peerVerified: doctor.isDoctorVerified,
@@ -541,7 +540,7 @@ class _PatientConsultationRequestScreenState
               child: Padding(
                 padding: const EdgeInsets.only(top: 11, bottom: 15),
                 child: V2ChatHeader(
-                  name: doctor.name,
+                  name: doctor.displayName(v2LanguageCode(context)),
                   specialty: _subtitle,
                   backLabel: strings['back'],
                   videoLabel: strings['callLocked'],
@@ -925,7 +924,6 @@ class _WalletFeeBar extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final strings = V2Strings.of(context);
-    final money = NumberFormat('#,##0.##');
     return DecoratedBox(
       decoration: BoxDecoration(
         color: V2Colors.surface,
@@ -949,7 +947,7 @@ class _WalletFeeBar extends StatelessWidget {
                         label: strings['wallet'],
                         value: balance == null
                             ? strings['signIn']
-                            : 'Rs. ${money.format(balance)}',
+                            : formatPkr(context, balance!),
                         numeric: balance != null,
                       ),
                     ),
@@ -982,7 +980,7 @@ class _WalletFeeBar extends StatelessWidget {
               child: _WalletMetric(
                 asset: 'consult_fee',
                 label: strings['consultFee'],
-                value: 'Rs. ${money.format(fee)}',
+                value: formatPkr(context, fee),
                 numeric: true,
               ),
             ),
@@ -1040,7 +1038,7 @@ class _WalletMetric extends StatelessWidget {
               child: Text(
                 value,
                 maxLines: 1,
-                textDirection: numeric ? TextDirection.ltr : null,
+                textDirection: numeric && !usesPersian(context) ? TextDirection.ltr : null,
                 style: v2Type(
                   15,
                   19,

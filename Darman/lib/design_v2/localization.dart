@@ -8,6 +8,10 @@ import 'strings.g.dart';
 
 const v2Locales = [Locale('en'), Locale('fa'), Locale('ur')];
 
+String v2LanguageCode(BuildContext context) =>
+    V2LocaleHost.of(context)?.value.languageCode ??
+    Localizations.localeOf(context).languageCode;
+
 /// The device preference is independent of the languages a doctor speaks.
 class V2LocalePreference extends ValueNotifier<Locale> {
   V2LocalePreference(this._store)

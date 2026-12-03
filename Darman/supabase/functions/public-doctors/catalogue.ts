@@ -126,8 +126,22 @@ export function publicDoctorCatalogue(getAdmin: () => SupabaseClient | null) {
 
     // Enrich only the rows that passed the existing catalogue and audience rules.
     const languagesByDoctor = new Map<string, string[]>()
+    const namesByDoctor = new Map<string, string>()
+    let languagesAvailable = true
     for (let start = 0; start < visibleDoctors.length; start += PAGE_SIZE) {
       const ids = visibleDoctors.slice(start, start + PAGE_SIZE).map((doctor) => String(doctor.uid))
+      const { data: names, error: nameError } = await admin
+        .from("users")
+        .select("uid, name_fa")
+        .in("uid", ids)
+      if (nameError && nameError.code !== "42703" && nameError.code !== "PGRST204") {
+        console.error("[public-doctors] Persian name query failed", nameError.code)
+      }
+      for (const row of names ?? []) {
+        const localized = typeof row.name_fa === "string" ? row.name_fa.trim() : ""
+        if (localized) namesByDoctor.set(String(row.uid), localized)
+      }
+
       const { data: preferences, error: languageError } = await admin
         .from("doctor_spoken_language_preferences")
         .select("doctor_id, language_codes")
@@ -137,8 +151,10 @@ export function publicDoctorCatalogue(getAdmin: () => SupabaseClient | null) {
         if (languageError.code !== "42P01" && languageError.code !== "PGRST205") {
           console.error("[public-doctors] language query failed", languageError.code)
         }
-        return json({ doctors: visibleDoctors })
+        languagesAvailable = false
+        continue
       }
+      for (const id of ids) languagesByDoctor.set(id, [])
       for (const row of preferences ?? []) {
         languagesByDoctor.set(String(row.doctor_id), row.language_codes)
       }
@@ -147,7 +163,10 @@ export function publicDoctorCatalogue(getAdmin: () => SupabaseClient | null) {
     return json({
       doctors: visibleDoctors.map((doctor) => ({
         ...doctor,
-        spoken_language_codes: languagesByDoctor.get(String(doctor.uid)) ?? [],
+        name_fa: namesByDoctor.get(String(doctor.uid)) ?? null,
+        ...(languagesAvailable
+          ? { spoken_language_codes: languagesByDoctor.get(String(doctor.uid)) }
+          : {}),
       })),
     })
   }

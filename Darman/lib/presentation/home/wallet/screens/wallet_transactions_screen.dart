@@ -7,6 +7,7 @@ import 'package:darmaan/design_v2/calendar.dart';
 import 'package:darmaan/design_v2/discovery.dart';
 import 'package:darmaan/design_v2/foundation.dart';
 import 'package:darmaan/design_v2/localization.dart';
+import 'package:darmaan/design_v2/money.dart';
 import 'package:darmaan/presentation/home/wallet/screens/jazzcash_payment_screen.dart';
 import 'package:darmaan/presentation/home/wallet/repository/wallet_repository.dart';
 import 'package:darmaan/presentation/home/wallet/screens/doctor_withdrawal_screen.dart';
@@ -753,7 +754,8 @@ class _TransactionRow extends StatelessWidget {
   @override
   Widget build(BuildContext context) => _WalletTransactionTile(
     transaction: transaction,
-    description: _activityDescription,
+    description: _activityDescription(context),
+    isDoctor: isDoctor,
     onTap: () => _showDetails(context),
   );
 
@@ -794,7 +796,7 @@ class _TransactionRow extends StatelessWidget {
     };
   }
 
-  String get _activityDescription {
+  String _activityDescription(BuildContext context) {
     if (transaction.type ==
         WalletTransactionType.doctorEarning) {
       final commission =
@@ -818,6 +820,14 @@ class _TransactionRow extends StatelessWidget {
               : 0.25);
 
       if (commission != null) {
+        if (usesPersian(context)) {
+          final percent = localizeAmountInput(
+            (rate * 100).toStringAsFixed(0),
+            persian: true,
+          );
+          return '${V2Strings.of(context)['walletCommission']} · $percent٪ '
+              '${formatPkr(context, commission, decimals: 2)}';
+        }
         return '${(rate * 100).toStringAsFixed(0)}% commission: '
             'Rs. ${NumberFormat('#,##0.00').format(commission)}';
       }
@@ -857,8 +867,26 @@ String _walletShortReference(String value) {
 }
 
 String _transactionTitle(
-  WalletTransactionType type,
-) {
+  BuildContext context,
+  WalletTransactionType type, {
+  required bool isDoctor,
+}) {
+  if (isDoctor && usesPersian(context)) {
+    final strings = V2Strings.of(context);
+    return strings[switch (type) {
+      WalletTransactionType.walletTopUp => 'walletTxTopUp',
+      WalletTransactionType.walletTopUpReversal => 'walletTxReversal',
+      WalletTransactionType.walletRecovery => 'walletTxRecovery',
+      WalletTransactionType.consultationPayment => 'walletTxConsultPayment',
+      WalletTransactionType.doctorEarning => 'walletTxConsultEarning',
+      WalletTransactionType.platformCommission => 'walletCommission',
+      WalletTransactionType.consultationRefund => 'walletTxConsultRefund',
+      WalletTransactionType.doctorRefundDebit => 'walletTxRefundDebit',
+      WalletTransactionType.doctorWithdrawal => 'walletTxWithdrawn',
+      WalletTransactionType.platformCommissionRefund => 'walletTxCommissionRefund',
+      WalletTransactionType.unknown => 'walletTxActivity',
+    }];
+  }
   return switch (type) {
     WalletTransactionType.walletTopUp =>
       'Wallet top-up',

@@ -5,6 +5,8 @@ enum UserRole { patient, doctor }
 class UserModel {
   final String uid;
   final String name;
+  final String? persianName;
+  final bool supportsPersianDisplayName;
 
   // Contact
   final String? email;
@@ -60,6 +62,8 @@ class UserModel {
   UserModel({
     required this.uid,
     required this.name,
+    this.persianName,
+    this.supportsPersianDisplayName = false,
     required this.role,
 
     this.email,
@@ -103,6 +107,14 @@ class UserModel {
     this.updatedAt,
   });
 
+  String displayName(String languageCode) {
+    final localized = persianName?.trim();
+    if (languageCode == 'fa' && localized != null && localized.isNotEmpty) {
+      return localized;
+    }
+    return name;
+  }
+
   // Role helpers
   bool get isDoctor => role == UserRole.doctor;
 
@@ -133,6 +145,8 @@ class UserModel {
     return {
       'uid': uid,
       'name': name,
+      if (supportsPersianDisplayName || persianName != null)
+        'name_fa': persianName,
 
       // Contact
       'email': email,
@@ -193,6 +207,8 @@ class UserModel {
     return UserModel(
       uid: map['uid'] ?? '',
       name: map['name'] ?? '',
+      persianName: map['name_fa']?.toString(),
+      supportsPersianDisplayName: map.containsKey('name_fa'),
 
       // Contact
       email: map['email'],

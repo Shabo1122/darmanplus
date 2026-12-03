@@ -17,6 +17,7 @@ import 'package:darmaan/widgets/app_icon.dart';
 import 'package:flutter/material.dart';
 import 'package:darmaan/design_v2/foundation.dart';
 import 'package:darmaan/design_v2/localization.dart';
+import 'package:darmaan/design_v2/money.dart';
 import 'package:flutter_screenutil/flutter_screenutil.dart';
 import 'package:google_fonts/google_fonts.dart';
 import 'package:url_launcher/url_launcher.dart';
@@ -251,10 +252,6 @@ class _DoctorProfileScreenState extends State<DoctorProfileScreen> {
     }
   }
 
-  String _formatFee(double fee) {
-    return fee % 1 == 0 ? fee.toStringAsFixed(0) : fee.toStringAsFixed(2);
-  }
-
   @override
   Widget build(BuildContext context) => V2Localized(
     child: V2Surface(child: Builder(builder: _buildProfile)),
@@ -422,7 +419,7 @@ class _DoctorProfileScreenState extends State<DoctorProfileScreen> {
                   children: [
                     Flexible(
                       child: Text(
-                        user.name,
+                        user.displayName(v2LanguageCode(context)),
                         style: v2Type(
                           22,
                           28,
@@ -458,7 +455,7 @@ class _DoctorProfileScreenState extends State<DoctorProfileScreen> {
                   Text(
                     strings['doctorFeePerConsultation'].replaceFirst(
                       '{amount}',
-                      '\u2066Rs. ${_formatFee(fee)}\u2069',
+                      formatPkr(context, fee),
                     ),
                     style: v2Type(13, 18, color: V2Colors.detail),
                   )

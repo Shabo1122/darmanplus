@@ -9,6 +9,7 @@ import 'package:darmaan/core/theme/app_colors.dart';
 import 'package:darmaan/design_v2/auth.dart';
 import 'package:darmaan/design_v2/foundation.dart';
 import 'package:darmaan/design_v2/localization.dart';
+import 'package:darmaan/design_v2/money.dart';
 import 'package:darmaan/core/utils/app_error_message.dart';
 import 'package:darmaan/presentation/home/patient/repository/patient_repository.dart';
 import 'package:darmaan/presentation/home/patient/screens/doctor_reviews_screen.dart';
@@ -187,7 +188,7 @@ class _DoctorDetailsScreenState extends State<DoctorDetailsScreen>
       MaterialPageRoute(
         builder: (_) => ChatRoomScreen(
           bookingId: booking.id,
-          peerName: doctor.name,
+          peerName: doctor.displayName(v2LanguageCode(context)),
           peerAvatarUrl: doctor.profileImage,
           peerSubtitle: subtitle.isEmpty ? 'Doctor' : subtitle,
           peerVerified: doctor.isDoctorVerified,
@@ -345,7 +346,7 @@ class _DoctorDetailsScreenState extends State<DoctorDetailsScreen>
       useSafeArea: true,
       builder: (sheetContext) {
         return _CancelSheet(
-          doctorName: doctor.name,
+          doctorName: doctor.displayName(v2LanguageCode(context)),
           onKeep: () {
             Navigator.pop(sheetContext, false);
           },
@@ -460,7 +461,7 @@ class _DoctorDetailsScreenState extends State<DoctorDetailsScreen>
                 const SizedBox(height: 8),
 
                 Text(
-                  'Your consultation request with ${doctor.name} has been sent successfully.',
+                  'Your consultation request with ${doctor.displayName(v2LanguageCode(context))} has been sent successfully.',
                   textAlign: TextAlign.center,
                   style: GoogleFonts.outfit(
                     fontSize: 13,
@@ -599,7 +600,8 @@ class _DoctorDetailsScreenState extends State<DoctorDetailsScreen>
 
                 if (fee != null && fee > 0)
                   Text(
-                    'Consultation fee is Rs. ${_formatAmount(fee)}',
+                    V2Strings.forLocale(V2LocaleHost.of(context)?.value)['consultFeeWithAmount']
+                        .replaceAll('{amount}', formatPkr(context, fee)),
                     style: GoogleFonts.outfit(
                       fontSize: 12.5,
                       fontWeight: FontWeight.w400,
@@ -630,7 +632,7 @@ class _DoctorDetailsScreenState extends State<DoctorDetailsScreen>
                       ),
                       const SizedBox(height: 4),
                       Text(
-                        'Rs. ${_formatAmount(shortfall)}',
+                        formatPkr(context, shortfall),
                         style: GoogleFonts.outfit(
                           fontSize: 22,
                           fontWeight: FontWeight.w500,
@@ -805,14 +807,6 @@ class _DoctorDetailsScreenState extends State<DoctorDetailsScreen>
     return AppErrorMessage.from(error);
   }
 
-  String _formatAmount(double amount) {
-    final value = amount.toStringAsFixed(0);
-
-    return value.replaceAllMapped(
-      RegExp(r'(\d)(?=(\d{3})+(?!\d))'),
-      (match) => '${match[1]},',
-    );
-  }
 
   void _showSnack(String message, {bool isError = false}) {
     ScaffoldMessenger.of(context)
@@ -1195,7 +1189,7 @@ class _DoctorHero extends StatelessWidget {
                       children: [
                         Flexible(
                           child: Text(
-                            doctor.name,
+                            doctor.displayName(v2LanguageCode(context)),
                             style: v2Type(
                               22,
                               28,
@@ -1618,8 +1612,8 @@ class _Fee extends StatelessWidget {
           style: v2Type(12, 16, color: V2Colors.ink.withValues(alpha: .72)),
         ),
         Text(
-          hasFee ? 'Rs. ${_formatFee(fee!)}' : strings['feeUnavailable'],
-          textDirection: hasFee ? TextDirection.ltr : null,
+          hasFee ? formatPkr(context, fee!) : strings['feeUnavailable'],
+          textDirection: hasFee && !usesPersian(context) ? TextDirection.ltr : null,
           style: v2Type(
             22,
             27,
@@ -1632,14 +1626,6 @@ class _Fee extends StatelessWidget {
     );
   }
 
-  String _formatFee(double amount) {
-    final value = amount.toStringAsFixed(0);
-
-    return value.replaceAllMapped(
-      RegExp(r'(\d)(?=(\d{3})+(?!\d))'),
-      (match) => '${match[1]},',
-    );
-  }
 }
 
 // =============================================================================

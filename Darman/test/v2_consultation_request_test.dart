@@ -76,7 +76,10 @@ void main() {
         expect(backArrow.width, 24);
         expect(backArrow.directional, isTrue);
         expect(find.byType(V2LockedVideoAction), findsOneWidget);
-        expect(find.text('Rs. 1,500'), findsOneWidget);
+        expect(
+          find.text(locale == 'fa' ? '۱٬۵۰۰ روپیهٔ پاکستان' : 'Rs. 1,500'),
+          findsOneWidget,
+        );
         expect(tester.takeException(), isNull);
       }
     }

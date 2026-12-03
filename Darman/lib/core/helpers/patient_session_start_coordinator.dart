@@ -56,7 +56,10 @@ class _PatientSessionStartCoordinatorState
     _showingBookingId = bookingId;
 
     try {
-      final doctorName = await _repository.getBookingDoctorName(request);
+      final doctorName = await _repository.getBookingDoctorName(
+        request,
+        languageCode: v2LanguageCode(context),
+      );
       if (!mounted) return;
 
       final accepted = await showModalBottomSheet<bool>(

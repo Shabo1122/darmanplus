@@ -45,7 +45,10 @@ class _FollowUpEndCoordinatorState extends State<FollowUpEndCoordinator> {
     try {
       final currentUserId = Supabase.instance.client.auth.currentUser?.id;
       final isDoctor = booking['doctor_id']?.toString() == currentUserId;
-      final peerName = await _repository.getFollowUpPeerName(booking);
+      final peerName = await _repository.getFollowUpPeerName(
+        booking,
+        languageCode: v2LanguageCode(context),
+      );
       if (!mounted) return;
 
       await showDialog<void>(

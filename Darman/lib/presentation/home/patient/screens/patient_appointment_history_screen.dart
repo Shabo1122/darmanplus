@@ -5,6 +5,7 @@ import 'package:darmaan/design_v2/auth.dart';
 import 'package:darmaan/design_v2/calendar.dart';
 import 'package:darmaan/design_v2/foundation.dart';
 import 'package:darmaan/design_v2/localization.dart';
+import 'package:darmaan/design_v2/money.dart';
 import 'package:darmaan/presentation/home/chat/chat_room.dart';
 import 'package:darmaan/presentation/home/patient/repository/patient_repository.dart';
 import 'package:darmaan/presentation/home/patient/screens/doctor_details_screen.dart';
@@ -188,7 +189,7 @@ class _PatientAppointmentHistoryScreenState
       MaterialPageRoute(
         builder: (_) => ChatRoomScreen(
           bookingId: booking.id,
-          peerName: doctor?.name ?? 'Your doctor',
+          peerName: doctor?.displayName(v2LanguageCode(context)) ?? 'Your doctor',
           peerAvatarUrl: doctor?.profileImage,
           peerSubtitle: doctor?.specialization ?? 'Doctor',
           peerVerified: doctor?.isDoctorVerified == true,
@@ -484,7 +485,7 @@ class _HistoryCard extends StatelessWidget {
                           crossAxisAlignment: CrossAxisAlignment.start,
                           children: [
                             Text(
-                              doctor?.name ?? strings['unavailable'],
+                              doctor?.displayName(v2LanguageCode(context)) ?? strings['unavailable'],
                               style: v2Type(
                                 16,
                                 22,
@@ -592,7 +593,7 @@ class _HistoryCard extends StatelessWidget {
                         _DetailRow(
                           label: 'Consultation fee',
                           value:
-                              'Rs. ${NumberFormat('#,##0').format(booking.consultationFee)}',
+                              formatPkr(context, booking.consultationFee),
                         ),
                         if (!completed &&
                             booking.cancellationReason?.trim().isNotEmpty ==

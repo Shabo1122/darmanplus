@@ -1,3 +1,4 @@
+import 'package:darmaan/design_v2/localization.dart';
 import 'package:cached_network_image/cached_network_image.dart';
 import 'package:darmaan/core/models/booking_model.dart';
 import 'package:darmaan/core/models/user_model.dart';
@@ -68,7 +69,7 @@ class PatientDoctorListTile extends StatelessWidget {
           child: Row(
             children: [
               Semantics(
-                label: '${doctor.name}, $availability',
+                label: '${doctor.displayName(v2LanguageCode(context))}, $availability',
                 child: Tooltip(
                   message: availability,
                   child: Stack(
@@ -132,7 +133,7 @@ class PatientDoctorListTile extends StatelessWidget {
                       children: [
                         Flexible(
                           child: Text(
-                            doctor.name,
+                            doctor.displayName(v2LanguageCode(context)),
                             maxLines: 1,
                             overflow: TextOverflow.ellipsis,
                             style: GoogleFonts.outfit(

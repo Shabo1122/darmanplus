@@ -3,6 +3,8 @@ import 'dart:convert';
 import 'package:darmaan/design_v2/auth.dart';
 import 'package:darmaan/design_v2/foundation.dart';
 import 'package:darmaan/design_v2/localization.dart';
+import 'package:darmaan/design_v2/money.dart';
+import 'package:darmaan/presentation/home/wallet/screens/doctor_withdrawal_screen.dart';
 import 'package:darmaan/presentation/home/wallet/screens/jazzcash_payment_screen.dart';
 import 'package:darmaan/presentation/home/wallet/screens/wallet_transactions_screen.dart';
 import 'package:flutter/material.dart';
@@ -47,6 +49,11 @@ void expectGrayWalletBalance(
 void main() {
   TestWidgetsFlutterBinding.ensureInitialized();
   const userId = 'fixture-patient';
+  final paymentQr = find.byWidgetPredicate(
+    (widget) =>
+        widget is Image &&
+        widget.image == const NetworkImage('http://127.0.0.1:9/test-qr.png'),
+  );
   final calls = <String>[];
   String? receiptPath;
   var doctorWallet = false;
@@ -217,17 +224,12 @@ void main() {
     await tester.ensureVisible(find.bySemanticsLabel('Add money'));
     await tester.pumpAndSettle();
     await tester.tap(find.bySemanticsLabel('Add money'));
-    await waitForWallet(tester, find.text('FindUs'));
+    await waitForWallet(tester, paymentQr);
     await tester.pumpAndSettle();
     expect(find.byType(JazzCashPaymentScreen), findsOneWidget);
     expect(find.text('Pay with JazzCash'), findsOneWidget);
     expect(find.text('FindUs'), findsOneWidget);
-    final qr = find.byWidgetPredicate(
-      (widget) =>
-          widget is Image &&
-          widget.image == const NetworkImage('http://127.0.0.1:9/test-qr.png'),
-    );
-    expect(qr, findsOneWidget);
+    expect(paymentQr, findsOneWidget);
     final save = find.widgetWithText(V2PrimaryButton, 'Save QR code');
     expect(tester.widget<V2PrimaryButton>(save).foreground, V2Colors.ink);
     expect(tester.widget<V2PrimaryButton>(save).onPressed, isNotNull);
@@ -265,7 +267,7 @@ void main() {
       ),
     );
     await tester.tap(find.text('Open payment'));
-    await waitForWallet(tester, find.text('FindUs'));
+    await waitForWallet(tester, paymentQr);
     await tester.pumpAndSettle();
     final submit = find.widgetWithText(V2PrimaryButton, 'Submit receipt');
     expect(tester.widget<V2PrimaryButton>(submit).onPressed, isNull);
@@ -373,6 +375,86 @@ void main() {
       await waitForWallet(tester, find.text('Available balance'));
       expect(find.text('Funds withdrawn'), findsOneWidget);
       expect(tester.takeException(), isNull);
+    },
+  );
+  testWidgets(
+    'Persian withdrawals keep PKR and separate destination countries',
+    (tester) async {
+      withdrawals.clear();
+      tester.view.devicePixelRatio = 1;
+      tester.view.physicalSize = const Size(393, 852);
+      addTearDown(tester.view.reset);
+      SharedPreferences.setMockInitialValues({
+        V2LocalePreference.preferenceKey: 'fa',
+      });
+      addTearDown(() => SharedPreferences.setMockInitialValues({}));
+      final strings = V2Strings.forLocale(const Locale('fa'));
+      await tester.pumpWidget(
+        const V2LocaleHost(
+          child: MaterialApp(
+            home: DoctorWithdrawalScreen(availableBalance: 700),
+          ),
+        ),
+      );
+      await tester.pumpAndSettle();
+      final fields = find.byType(TextFormField);
+      expect(
+        Directionality.of(tester.element(fields.first)),
+        TextDirection.rtl,
+      );
+      expect(find.textContaining('۷۰۰٫۰۰ روپیهٔ پاکستان'), findsOneWidget);
+      await tester.enterText(fields.first, '۱۲۵٫۵۰');
+      expect(parseAmountInput('۱۲۵٫۵۰'), 125.5);
+
+      final chooseBank = find.text(strings['walletChooseBank']);
+      await tester.ensureVisible(chooseBank);
+      await tester.tap(chooseBank);
+      await tester.pumpAndSettle();
+      final search = find.descendant(
+        of: find.byType(V2SheetSurface),
+        matching: find.byType(TextField),
+      );
+      await tester.enterText(search, 'ملی');
+      await tester.pumpAndSettle();
+      final melli = find.bySemanticsLabel('بانک ملی ایران');
+      expect(melli, findsOneWidget);
+      expect(find.bySemanticsLabel('JazzCash'), findsNothing);
+
+      await tester.tap(find.bySemanticsLabel(strings['walletPakistan']));
+      await tester.pumpAndSettle();
+      await tester.enterText(search, 'Jazz');
+      await tester.pumpAndSettle();
+      expect(find.bySemanticsLabel('JazzCash'), findsOneWidget);
+      expect(melli, findsNothing);
+
+      await tester.tap(find.bySemanticsLabel(strings['walletIran']));
+      await tester.pumpAndSettle();
+      await tester.enterText(search, 'ملی');
+      await tester.pumpAndSettle();
+      await tester.tap(melli);
+      await tester.pumpAndSettle();
+      expect(find.text(strings['walletIranAccountNumber']), findsOneWidget);
+
+      await tester.enterText(fields.at(1), '۱۲۳۴۵۶۷');
+      await tester.enterText(fields.at(2), 'پزشک نمونه');
+      await tester.tap(
+        find.bySemanticsLabel(strings['walletRequestWithdrawal']),
+      );
+      await waitForWallet(
+        tester,
+        find.text(strings['walletWithdrawalSubmitted']),
+      );
+      expect(withdrawals, [
+        {
+          'amount': 125.5,
+          'bank_name': 'Iran: Bank Melli Iran',
+          'account_number': '1234567',
+          'account_name': 'پزشک نمونه',
+        },
+      ]);
+      await tester.pump(const Duration(milliseconds: 300));
+      await tester.tap(find.bySemanticsLabel(strings['done']));
+      await tester.pumpAndSettle();
     },
   );
 }

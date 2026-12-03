@@ -1,3 +1,4 @@
+import 'package:darmaan/design_v2/money.dart';
 import 'package:darmaan/design_v2/rating.dart';
 import 'package:darmaan/design_v2/foundation.dart';
 import 'package:darmaan/design_v2/localization.dart';
@@ -8,7 +9,6 @@ import 'package:darmaan/presentation/home/chat/chat_repository.dart';
 import 'package:flutter/material.dart';
 import 'package:darmaan/widgets/app_icon.dart';
 import 'package:darmaan/core/utils/app_error_message.dart';
-import 'package:intl/intl.dart' show NumberFormat;
 
 class PatientCompletionCoordinator extends StatefulWidget {
   const PatientCompletionCoordinator({super.key, required this.child});
@@ -75,9 +75,14 @@ class _PatientCompletionCoordinatorState
     try {
       final receipt = await _repository.getConsultationCompletion(bookingId);
       if (!mounted || !receipt.shouldShow || receipt.isDoctor) return;
-      await _showReceipt(receipt);
+      final localizedName = usesPersian(context)
+          ? await _repository.getPersianDoctorNameForReceipt(bookingId)
+          : null;
       if (!mounted) return;
-      if (!receipt.alreadyRated) await _showRating(receipt);
+      final doctorName = localizedName ?? receipt.doctorName;
+      await _showReceipt(receipt, doctorName);
+      if (!mounted) return;
+      if (!receipt.alreadyRated) await _showRating(receipt, doctorName);
       await _repository.acknowledgeConsultationCompletion(bookingId);
     } catch (error) {
       if (mounted) {
@@ -115,7 +120,10 @@ class _PatientCompletionCoordinatorState
 
     _showingBookingId = bookingId;
     try {
-      final doctorName = await _repository.getBookingDoctorName(booking);
+      final doctorName = await _repository.getBookingDoctorName(
+        booking,
+        languageCode: v2LanguageCode(context),
+      );
       if (!mounted) return;
       await showDialog<void>(
         context: context,
@@ -207,8 +215,10 @@ class _PatientCompletionCoordinatorState
   // Receipt dialog
   // ---------------------------------------------------------------------
 
-  Future<void> _showReceipt(ConsultationCompletionModel receipt) {
-    final money = NumberFormat('#,##0');
+  Future<void> _showReceipt(
+    ConsultationCompletionModel receipt,
+    String doctorName,
+  ) {
     return showDialog<void>(
       context: context,
       barrierDismissible: false,
@@ -226,7 +236,7 @@ class _PatientCompletionCoordinatorState
                   Text(
                     V2Strings.of(context)['consultationEndedWith'].replaceFirst(
                       '{name}',
-                      receipt.doctorName,
+                      doctorName,
                     ),
                     textAlign: TextAlign.center,
                     style: v2Type(13, 20, color: V2Colors.detail),
@@ -256,7 +266,7 @@ class _PatientCompletionCoordinatorState
                         ),
                         const SizedBox(width: 8),
                         Text(
-                          'Rs. ${money.format(receipt.grossFee)}',
+                          formatPkr(context, receipt.grossFee),
                           textDirection: TextDirection.ltr,
                           style: v2Type(
                             15,
@@ -283,16 +293,18 @@ class _PatientCompletionCoordinatorState
   // Rating dialog
   // ---------------------------------------------------------------------
 
-  Future<void> _showRating(ConsultationCompletionModel receipt) =>
-      V2ConsultationRating.show(
-        context,
-        doctorName: receipt.doctorName,
-        onSubmit: (rating, review) => _repository.submitConsultationRating(
-          bookingId: receipt.bookingId,
-          rating: rating,
-          review: review,
-        ),
-      );
+  Future<void> _showRating(
+    ConsultationCompletionModel receipt,
+    String doctorName,
+  ) => V2ConsultationRating.show(
+    context,
+    doctorName: doctorName,
+    onSubmit: (rating, review) => _repository.submitConsultationRating(
+      bookingId: receipt.bookingId,
+      rating: rating,
+      review: review,
+    ),
+  );
 
   String _message(Object error) => AppErrorMessage.from(error);
 

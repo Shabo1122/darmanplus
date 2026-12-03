@@ -188,6 +188,43 @@ void main() {
     expect(find.text('0 results'), findsOneWidget);
   });
 
+  testWidgets('Persian discovery shows a doctor name and fee in RTL', (
+    tester,
+  ) async {
+    SharedPreferences.setMockInitialValues({
+      V2LocalePreference.preferenceKey: 'fa',
+    });
+    addTearDown(() => SharedPreferences.setMockInitialValues({}));
+    tester.view.physicalSize = const Size(393, 852);
+    tester.view.devicePixelRatio = 1;
+    addTearDown(tester.view.reset);
+
+    final doctor = UserModel.fromMap({
+      ..._doctors.first.toMap(),
+      'name_fa': 'دکتر سارا نمونه',
+    });
+    await tester.pumpWidget(
+      V2LocaleHost(
+        child: MaterialApp(
+          home: PatientHomeScreen(loadGuestCatalogue: () async => [doctor]),
+        ),
+      ),
+    );
+    final name = find.text('دکتر سارا نمونه');
+    await _waitForFixture(tester, name);
+    expect(Directionality.of(tester.element(name)), TextDirection.rtl);
+    expect(find.text('Dr. Sara Example'), findsNothing);
+    await tester.tap(name);
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 400));
+    expect(
+      find.descendant(of: find.byType(V2ChatHeader), matching: name),
+      findsOneWidget,
+    );
+    expect(find.text('۱٬۵۰۰ روپیهٔ پاکستان'), findsOneWidget);
+    expect(tester.takeException(), isNull);
+  });
+
   testWidgets('doctor verification is an unobstructed V2 form', (tester) async {
     tester.view.physicalSize = const Size(320, 640);
     tester.view.devicePixelRatio = 1;
@@ -483,7 +520,15 @@ void main() {
       }
     };
 
+    addTearDown(() => SharedPreferences.setMockInitialValues({}));
     for (final legacyIntro in [null, 'fixture-intro.m4a']) {
+      final persian = legacyIntro != null;
+      final locale = Locale(persian ? 'fa' : 'en');
+      final strings = V2Strings.forLocale(locale);
+      SharedPreferences.setMockInitialValues({
+        V2LocalePreference.preferenceKey: locale.languageCode,
+      });
+      profile['name_fa'] = null;
       profile['intro_video_url'] = legacyIntro;
       profile['consultation_fee'] = legacyIntro == null ? null : 1200;
       profile['is_profile_completed'] = legacyIntro != null;
@@ -492,17 +537,19 @@ void main() {
         ScreenUtilInit(
           key: ValueKey(legacyIntro),
           designSize: const Size(375, 812),
-          builder: (_, _) => const MaterialApp(home: DoctorProfileScreen()),
+          builder: (_, _) => const V2LocaleHost(
+            child: MaterialApp(home: DoctorProfileScreen()),
+          ),
         ),
       );
       await _waitForFixture(tester, find.text('Dr. Profile Fixture'));
       expect(find.text('Intro video'), findsNothing);
       await tester.tap(
         legacyIntro == null
-            ? find.text('Complete your profile')
-            : find.bySemanticsLabel('Edit profile'),
+            ? find.text(strings['completeProfile'])
+            : find.bySemanticsLabel(strings['doctorEditProfile']),
       );
-      final languages = find.text('Languages spoken');
+      final languages = find.text(strings['spokenLanguages']);
       await _waitForFixture(tester, languages);
       await tester.pumpAndSettle();
       await tester.ensureVisible(languages);
@@ -511,19 +558,44 @@ void main() {
       expect(find.text('Intro video'), findsNothing);
       expect(find.text('Intro audio'), findsNothing);
 
+      if (persian) {
+        final persianName = find.byWidgetPredicate(
+          (widget) =>
+              widget is TextField &&
+              widget.decoration?.hintText == strings['doctorPersianNameHint'],
+        );
+        await tester.ensureVisible(persianName);
+        await tester.enterText(persianName, 'دکتر سارا نمونه');
+      }
       final fee = find.byWidgetPredicate(
         (widget) =>
-            widget is TextField && widget.decoration?.hintText == '1500',
+            widget is TextField &&
+            widget.decoration?.hintText == (persian ? '۱۵۰۰' : '1500'),
       );
       await tester.ensureVisible(fee);
-      await tester.enterText(fee, '1500');
-      await tester.tap(find.text('Save changes'));
-      await _waitForFixture(tester, find.text('Profile updated'));
+      await tester.enterText(fee, persian ? '۱۵۰۰٫۵۰' : '1500');
+      await tester.tap(find.text(strings['saveChanges']));
+      await _waitForFixture(tester, find.text(strings['doctorProfileUpdated']));
       await tester.pumpAndSettle();
-      await tester.tap(find.text('Done'));
-      await _waitForFixture(tester, find.text('Profile complete'));
+      await tester.tap(find.text(strings['done']));
+      await _waitForFixture(
+        tester,
+        find.text(strings['doctorProfileComplete']),
+      );
       expect(profileWrites, hasLength(2));
-      expect(profileWrites.first, containsPair('consultation_fee', 1500));
+      expect(
+        profileWrites.first,
+        containsPair('consultation_fee', persian ? 1500.5 : 1500),
+      );
+      if (persian) {
+        expect(profileWrites.first, containsPair('name_fa', 'دکتر سارا نمونه'));
+        await tester.pump(const Duration(milliseconds: 400));
+        final profileName = find.descendant(
+          of: find.byType(DoctorProfileScreen),
+          matching: find.text('دکتر سارا نمونه'),
+        );
+        expect(profileName, findsOneWidget);
+      }
       expect(profileWrites.last, containsPair('is_profile_completed', true));
       expect(
         profileWrites.any((write) => write.containsKey('intro_video_url')),

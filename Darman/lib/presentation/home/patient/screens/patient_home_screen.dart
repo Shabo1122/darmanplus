@@ -5,6 +5,7 @@ import 'package:darmaan/design_v2/auth.dart';
 import 'package:darmaan/design_v2/discovery.dart';
 import 'package:darmaan/design_v2/foundation.dart';
 import 'package:darmaan/design_v2/localization.dart';
+import 'package:darmaan/design_v2/money.dart';
 import 'package:darmaan/design_v2/profile.dart';
 import 'package:darmaan/presentation/auth/repository/login/auth_repository.dart';
 import 'package:darmaan/presentation/auth/screens/login/splash_screen.dart';
@@ -21,7 +22,6 @@ import 'package:darmaan/widgets/app_icon.dart';
 import 'package:darmaan/core/utils/app_error_message.dart';
 import 'package:cached_network_image/cached_network_image.dart';
 import 'package:flutter/foundation.dart' show listEquals;
-import 'package:intl/intl.dart';
 import 'package:supabase_flutter/supabase_flutter.dart';
 import 'package:darmaan/presentation/home/chat/chat_room.dart';
 import 'package:connectivity_plus/connectivity_plus.dart';
@@ -241,6 +241,7 @@ class _PatientHomeScreenState extends State<PatientHomeScreen>
       final b = current[index];
       if (a.uid != b.uid ||
           a.name != b.name ||
+          a.persianName != b.persianName ||
           a.profileImage != b.profileImage ||
           a.isProfileCompleted != b.isProfileCompleted ||
           a.gender != b.gender ||
@@ -328,7 +329,7 @@ class _PatientHomeScreenState extends State<PatientHomeScreen>
         MaterialPageRoute(
           builder: (_) => ChatRoomScreen(
             bookingId: booking.id,
-            peerName: doctor.name,
+            peerName: doctor.displayName(v2LanguageCode(context)),
             peerAvatarUrl: doctor.profileImage,
             peerSubtitle: subtitle.isEmpty ? 'Doctor' : subtitle,
             peerVerified: doctor.isDoctorVerified,
@@ -663,7 +664,7 @@ class _PatientHomeScreenState extends State<PatientHomeScreen>
                                       ),
                                       child: V2PendingDiscoveryCard(
                                         label: strings['requestPending'],
-                                        doctorName: pending.name,
+                                        doctorName: pending.displayName(v2LanguageCode(context)),
                                         onTap: () => _openConsultation(
                                           pending,
                                           booking:
@@ -763,9 +764,9 @@ class _PatientHomeScreenState extends State<PatientHomeScreen>
           };
     return V2DoctorTile(
       key: ValueKey(doctor.uid),
-      name: doctor.name,
+      name: doctor.displayName(v2LanguageCode(context)),
       specialty: doctor.specialization?.trim() ?? '',
-      photoLabel: '${strings['portrait']} ${doctor.name}',
+      photoLabel: '${strings['portrait']} ${doctor.displayName(v2LanguageCode(context))}',
       verifiedLabel: strings['verified'],
       available: doctor.isAvailable && !_offline,
       verified: doctor.isDoctorVerified,
@@ -782,7 +783,7 @@ class _PatientHomeScreenState extends State<PatientHomeScreen>
             image: image,
             fee: doctor.consultationFee == null
                 ? '—'
-                : 'Rs. ${NumberFormat('#,##0.##', 'en').format(doctor.consultationFee)}',
+                : formatPkr(context, doctor.consultationFee!),
             experience: doctor.experienceYears == null
                 ? '—'
                 : strings['yearsExperience'].replaceFirst(

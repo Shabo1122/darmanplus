@@ -8,6 +8,7 @@ import 'package:darmaan/core/utils/app_error_message.dart';
 import 'package:darmaan/design_v2/auth.dart';
 import 'package:darmaan/design_v2/foundation.dart';
 import 'package:darmaan/design_v2/localization.dart';
+import 'package:darmaan/design_v2/money.dart';
 import 'package:darmaan/presentation/home/doctor/repository/doctor_profile_repository.dart';
 import 'package:darmaan/presentation/home/doctor/widgets/doctor_spoken_languages.dart';
 import 'package:flutter/material.dart';
@@ -31,6 +32,7 @@ class _EditDoctorProfileScreenState extends State<EditDoctorProfileScreen> {
   final DoctorProfileRepository _repository = DoctorProfileRepository();
 
   late final TextEditingController _nameController;
+  late final TextEditingController _persianNameController;
   late final TextEditingController _feeController;
   late final TextEditingController _experienceController;
 
@@ -49,6 +51,9 @@ class _EditDoctorProfileScreenState extends State<EditDoctorProfileScreen> {
     super.initState();
 
     _nameController = TextEditingController(text: widget.currentUser.name);
+    _persianNameController = TextEditingController(
+      text: widget.currentUser.persianName ?? '',
+    );
 
     _feeController = TextEditingController(text: _initialFeeText());
 
@@ -116,6 +121,20 @@ class _EditDoctorProfileScreenState extends State<EditDoctorProfileScreen> {
     }
   }
 
+  @override
+  void didChangeDependencies() {
+    super.didChangeDependencies();
+    final fee = _feeController.text;
+    final persian = V2LocaleHost.of(context)?.value.languageCode == 'fa';
+    final localized = localizeAmountInput(
+      normalizeDigits(fee).replaceAll('٫', '.'),
+      persian: persian,
+    );
+    if (localized != fee) {
+      _feeController.value = _feeController.value.copyWith(text: localized);
+    }
+  }
+
   String _initialFeeText() {
     final fee = widget.currentUser.consultationFee;
     if (fee == null || fee <= 0) return '';
@@ -125,6 +144,7 @@ class _EditDoctorProfileScreenState extends State<EditDoctorProfileScreen> {
   @override
   void dispose() {
     _nameController.dispose();
+    _persianNameController.dispose();
     _feeController.dispose();
     _experienceController.dispose();
     super.dispose();
@@ -181,30 +201,33 @@ class _EditDoctorProfileScreenState extends State<EditDoctorProfileScreen> {
 
   Future<void> _save() async {
     if (isSaving) return;
+    final strings = V2Strings.forLocale(V2LocaleHost.of(context)?.value);
 
     if (_nameController.text.trim().isEmpty) {
-      _showSnack('Name cannot be empty');
+      _showSnack(strings['doctorNameRequired']);
       return;
     }
 
     double? parsedFee;
     final feeText = _feeController.text.trim();
     if (feeText.isNotEmpty) {
-      parsedFee = double.tryParse(feeText);
+      parsedFee = parseAmountInput(feeText);
       if (parsedFee == null || parsedFee <= 0) {
-        _showSnack('Enter a valid consultation fee');
+        _showSnack(strings['doctorFeeInvalid']);
         return;
       }
     }
 
     if (_selectedQualifications.isEmpty) {
-      _showSnack('Select at least one qualification');
+      _showSnack(strings['doctorQualificationRequired']);
       return;
     }
 
-    final experience = int.tryParse(_experienceController.text.trim());
+    final experience = int.tryParse(
+      normalizeDigits(_experienceController.text.trim()),
+    );
     if (experience == null || experience < 1 || experience > 70) {
-      _showSnack('Enter valid experience between 1 and 70 years');
+      _showSnack(strings['doctorExperienceInvalid']);
       return;
     }
 
@@ -213,6 +236,11 @@ class _EditDoctorProfileScreenState extends State<EditDoctorProfileScreen> {
     try {
       await _repository.updateProfile(
         name: _nameController.text,
+        persianName:
+            _persianNameController.text.trim() !=
+                (widget.currentUser.persianName ?? '').trim()
+            ? _persianNameController.text
+            : null,
         specialization: _specialization,
         title: _selectedQualifications.join(', '),
         experienceYears: experience,
@@ -234,6 +262,7 @@ class _EditDoctorProfileScreenState extends State<EditDoctorProfileScreen> {
   }
 
   Future<void> _showProfileSavedDialog() {
+    final strings = V2Strings.forLocale(V2LocaleHost.of(context)?.value);
     return showDialog<void>(
       context: context,
       barrierDismissible: false,
@@ -271,7 +300,7 @@ class _EditDoctorProfileScreenState extends State<EditDoctorProfileScreen> {
               ),
               SizedBox(height: 12.h),
               Text(
-                'Profile updated',
+                strings['doctorProfileUpdated'],
                 textAlign: TextAlign.center,
                 style: v2Type(
                   17,
@@ -282,7 +311,7 @@ class _EditDoctorProfileScreenState extends State<EditDoctorProfileScreen> {
               ),
               SizedBox(height: 5.h),
               Text(
-                'Your professional information has been saved successfully.',
+                strings['doctorProfileUpdatedDetail'],
                 textAlign: TextAlign.center,
                 style: v2Type(12.5, 17, color: const Color(0xFF667085)),
               ),
@@ -300,7 +329,7 @@ class _EditDoctorProfileScreenState extends State<EditDoctorProfileScreen> {
                     ),
                   ),
                   child: Text(
-                    'Done',
+                    strings['done'],
                     style: v2Type(14, 19, weight: FontWeight.w500),
                   ),
                 ),
@@ -406,20 +435,36 @@ class _EditDoctorProfileScreenState extends State<EditDoctorProfileScreen> {
 
                         SizedBox(height: 18.h),
 
-                        _FieldLabel(strings['doctorConsultationFee'] + " *"),
+                        if (widget.currentUser.supportsPersianDisplayName) ...[
+                          _FieldLabel(strings['doctorPersianName']),
+                          SizedBox(height: 8.h),
+                          _TextField(
+                            controller: _persianNameController,
+                            hint: strings['doctorPersianNameHint'],
+                            textDirection: TextDirection.rtl,
+                          ),
+
+                          SizedBox(height: 18.h),
+                        ],
+
+                        _FieldLabel(
+                          usesPersian(context)
+                              ? '${strings['doctorConsultationFee']} (${pkrCurrencyLabel(context)}) *'
+                              : '${strings['doctorConsultationFee']} *',
+                        ),
                         SizedBox(height: 8.h),
                         _TextField(
                           controller: _feeController,
-                          hint: '1500',
+                          hint: usesPersian(context) ? '۱۵۰۰' : '1500',
                           keyboardType: const TextInputType.numberWithOptions(
                             decimal: true,
                           ),
                           inputFormatters: [
-                            FilteringTextInputFormatter.allow(
-                              RegExp(r'^\d*\.?\d{0,2}'),
+                            LocalizedAmountInputFormatter(
+                              persian: usesPersian(context),
                             ),
                           ],
-                          prefixText: 'Rs. ',
+                          prefixText: usesPersian(context) ? null : 'Rs. ',
                         ),
 
                         SizedBox(height: 18.h),
@@ -463,7 +508,9 @@ class _EditDoctorProfileScreenState extends State<EditDoctorProfileScreen> {
                           hint: '5',
                           keyboardType: TextInputType.number,
                           inputFormatters: [
-                            FilteringTextInputFormatter.digitsOnly,
+                            FilteringTextInputFormatter.allow(
+                              RegExp(r'[0-9٠-٩۰-۹]'),
+                            ),
                             LengthLimitingTextInputFormatter(2),
                           ],
                         ),
@@ -1304,6 +1351,7 @@ class _TextField extends StatelessWidget {
   final TextInputType? keyboardType;
   final List<TextInputFormatter>? inputFormatters;
   final String? prefixText;
+  final TextDirection? textDirection;
 
   const _TextField({
     required this.controller,
@@ -1311,6 +1359,7 @@ class _TextField extends StatelessWidget {
     this.keyboardType,
     this.inputFormatters,
     this.prefixText,
+    this.textDirection,
   });
 
   @override
@@ -1318,7 +1367,8 @@ class _TextField extends StatelessWidget {
     return TextField(
       controller: controller,
       keyboardType: keyboardType,
-      textDirection: keyboardType == null ? null : TextDirection.ltr,
+      textDirection:
+          textDirection ?? (keyboardType == null ? null : TextDirection.ltr),
       inputFormatters: inputFormatters,
       style: v2Type(13.5, 18, color: V2Colors.ink),
       decoration: InputDecoration(

@@ -1,3 +1,5 @@
+import 'package:darmaan/design_v2/localization.dart';
+import 'package:darmaan/design_v2/money.dart';
 import 'package:darmaan/core/models/booking_model.dart';
 import 'package:darmaan/core/models/user_model.dart';
 import 'package:darmaan/core/theme/app_colors.dart';
@@ -117,7 +119,7 @@ class _PatientAppointmentsScreenState
       builder: (sheetContext) {
         return _CancelAppointmentSheet(
           doctorName:
-              doctor?.name ?? 'this doctor',
+              doctor?.displayName(v2LanguageCode(context)) ?? 'this doctor',
           onKeep: () {
             Navigator.of(sheetContext).pop(false);
           },
@@ -147,7 +149,7 @@ class _PatientAppointmentsScreenState
         ..showSnackBar(
           _buildSnackBar(
             text:
-                'Your appointment with ${doctor?.name ?? 'the doctor'} has been cancelled.',
+                'Your appointment with ${doctor?.displayName(v2LanguageCode(context)) ?? 'the doctor'} has been cancelled.',
           ),
         );
 
@@ -183,7 +185,7 @@ class _PatientAppointmentsScreenState
       MaterialPageRoute(
         builder: (_) => ChatRoomScreen(
           bookingId: booking.id,
-          peerName: doctor.name,
+          peerName: doctor.displayName(v2LanguageCode(context)),
           peerAvatarUrl: doctor.profileImage,
           peerSubtitle: [doctor.specialization, doctor.title]
               .whereType<String>()
@@ -545,7 +547,7 @@ class _AppointmentCard
                 children: [
                   Flexible(
                     child: Text(
-                      doctor?.name ?? 'Doctor unavailable',
+                      doctor?.displayName(v2LanguageCode(context)) ?? 'Doctor unavailable',
                       maxLines: 1,
                       overflow: TextOverflow.ellipsis,
                       style: GoogleFonts.outfit(
@@ -658,7 +660,7 @@ class _AppointmentCard
               CrossAxisAlignment.end,
           children: [
             Text(
-              'Rs. ${_formatFee(booking.consultationFee)}',
+              formatPkr(context, booking.consultationFee),
               style: GoogleFonts.outfit(
                 fontSize: 15,
                 height: 1.1,
@@ -895,27 +897,6 @@ class _AppointmentCard
     return '$month ${local.day} · $hour:$minute $period';
   }
 
-  String _formatFee(double fee) {
-    final value =
-        fee.toStringAsFixed(0);
-
-    final reversed =
-        value.split('').reversed.toList();
-
-    final result = <String>[];
-
-    for (int i = 0;
-        i < reversed.length;
-        i++) {
-      if (i > 0 && i % 3 == 0) {
-        result.add(',');
-      }
-
-      result.add(reversed[i]);
-    }
-
-    return result.reversed.join();
-  }
 }
 
 // =============================================================================

@@ -1,11 +1,13 @@
 import 'package:darmaan/core/utils/app_error_message.dart';
 import 'package:darmaan/design_v2/auth.dart';
+import 'package:darmaan/design_v2/discovery.dart';
 import 'package:darmaan/design_v2/foundation.dart';
 import 'package:darmaan/design_v2/localization.dart';
 import 'package:darmaan/presentation/home/wallet/repository/wallet_repository.dart';
 import 'package:flutter/material.dart';
-import 'package:flutter/services.dart';
-import 'package:intl/intl.dart' show NumberFormat;
+import 'package:darmaan/design_v2/money.dart';
+
+part 'withdrawal_banks.dart';
 
 final _withdrawalSelectionTheme = TextSelectionThemeData(
   cursorColor: V2Colors.ink,
@@ -22,44 +24,13 @@ class DoctorWithdrawalScreen extends StatefulWidget {
 }
 
 class _DoctorWithdrawalScreenState extends State<DoctorWithdrawalScreen> {
-  static const _banks = <String>[
-    'Allied Bank',
-    'Askari Bank',
-    'Bank Alfalah',
-    'Bank Al Habib',
-    'Bank Islami',
-    'Bank Makramah',
-    'Bank of Khyber',
-    'Bank of Punjab',
-    'Dubai Islamic Bank Pakistan',
-    'Faysal Bank',
-    'HabibMetro Bank',
-    'HBL',
-    'JS Bank',
-    'MCB Bank',
-    'MCB Islamic Bank',
-    'Meezan Bank',
-    'National Bank of Pakistan',
-    'Soneri Bank',
-    'Standard Chartered Pakistan',
-    'Sindh Bank',
-    'UBL',
-    'Zarai Taraqiati Bank',
-    'Easypaisa',
-    'JazzCash',
-    'NayaPay',
-    'SadaPay',
-    'UPaisa',
-    'Zindigi',
-  ];
-
   final _repository = WalletRepository();
   final _formKey = GlobalKey<FormState>();
   final _amount = TextEditingController();
   final _account = TextEditingController();
   final _accountName = TextEditingController();
-  final _money = NumberFormat('#,##0.00');
-  String? _bank;
+  final _otherBank = TextEditingController();
+  _WithdrawalBank? _bank;
   bool _submitting = false;
 
   @override
@@ -67,22 +38,23 @@ class _DoctorWithdrawalScreenState extends State<DoctorWithdrawalScreen> {
     _amount.dispose();
     _account.dispose();
     _accountName.dispose();
+    _otherBank.dispose();
     super.dispose();
   }
 
-  double get _amountValue => double.tryParse(_amount.text.trim()) ?? 0;
+  double get _amountValue => parseAmountInput(_amount.text) ?? 0;
   bool get _exceeds => _amountValue > widget.availableBalance;
 
   Future<void> _submit() async {
     if (_submitting || !(_formKey.currentState?.validate() ?? false)) return;
-    final amount = double.tryParse(_amount.text.trim()) ?? 0;
+    final amount = _amountValue;
     if (amount > widget.availableBalance) return;
     setState(() => _submitting = true);
     try {
       await _repository.createDoctorWithdrawalRequest(
         amount: amount,
-        bankName: _bank!,
-        accountNumber: _account.text.trim(),
+        bankName: _bank!.requestName(_otherBank.text.trim()),
+        accountNumber: normalizeDigits(_account.text.trim()),
         accountName: _accountName.text.trim(),
       );
       if (!mounted) return;
@@ -177,9 +149,9 @@ class _DoctorWithdrawalScreenState extends State<DoctorWithdrawalScreen> {
     );
   }
 
-  Future<void> _pickBank(FormFieldState<String> state) async {
+  Future<void> _pickBank(FormFieldState<_WithdrawalBank> state) async {
     FocusScope.of(context).unfocus();
-    final picked = await showModalBottomSheet<String>(
+    final picked = await showModalBottomSheet<_WithdrawalBank>(
       context: context,
       isScrollControlled: true,
       useSafeArea: true,
@@ -189,18 +161,21 @@ class _DoctorWithdrawalScreenState extends State<DoctorWithdrawalScreen> {
         child: V2Surface(
           child: TextSelectionTheme(
             data: _withdrawalSelectionTheme,
-            child: _BankSheet(banks: _banks, selected: _bank),
+            child: _BankSheet(selected: _bank),
           ),
         ),
       ),
     );
     if (picked != null && mounted && state.mounted) {
-      setState(() => _bank = picked);
+      setState(() {
+        if (picked != _bank) _otherBank.clear();
+        _bank = picked;
+      });
       state.didChange(picked);
     }
   }
 
-  Widget _bankField(V2Strings strings) => FormField<String>(
+  Widget _bankField(V2Strings strings) => FormField<_WithdrawalBank>(
     initialValue: _bank,
     validator: (_) => _bank == null ? strings['walletBankRequired'] : null,
     builder: (state) {
@@ -224,7 +199,8 @@ class _DoctorWithdrawalScreenState extends State<DoctorWithdrawalScreen> {
                 children: [
                   Expanded(
                     child: Text(
-                      _bank ?? strings['walletChooseBank'],
+                      _bank?.label(state.context) ??
+                          strings['walletChooseBank'],
                       overflow: TextOverflow.ellipsis,
                       style: v2Type(
                         14,
@@ -294,7 +270,11 @@ class _DoctorWithdrawalScreenState extends State<DoctorWithdrawalScreen> {
                       ScrollViewKeyboardDismissBehavior.onDrag,
                   padding: const EdgeInsets.fromLTRB(24, 20, 24, 24),
                   children: [
-                    _label(strings['walletWithdrawalAmount']),
+                    _label(
+                      usesPersian(context)
+                          ? '${strings['walletWithdrawalAmount']} (${pkrCurrencyLabel(context)})'
+                          : strings['walletWithdrawalAmount'],
+                    ),
                     TextFormField(
                       controller: _amount,
                       keyboardType: const TextInputType.numberWithOptions(
@@ -302,8 +282,8 @@ class _DoctorWithdrawalScreenState extends State<DoctorWithdrawalScreen> {
                       ),
                       textDirection: TextDirection.ltr,
                       inputFormatters: [
-                        FilteringTextInputFormatter.allow(
-                          RegExp(r'^\d*\.?\d{0,2}'),
+                        LocalizedAmountInputFormatter(
+                          persian: usesPersian(context),
                         ),
                       ],
                       style: inputStyle,
@@ -311,11 +291,11 @@ class _DoctorWithdrawalScreenState extends State<DoctorWithdrawalScreen> {
                       decoration: _decoration(
                         context,
                         strings['walletEnterAmount'],
-                        prefixText: 'Rs. ',
+                        prefixText: usesPersian(context) ? null : 'Rs. ',
                         hasError: _exceeds,
                       ),
                       validator: (value) {
-                        final amount = double.tryParse(value?.trim() ?? '');
+                        final amount = parseAmountInput(value ?? '');
                         if (amount == null || amount <= 0) {
                           return strings['walletInvalidAmount'];
                         }
@@ -326,7 +306,7 @@ class _DoctorWithdrawalScreenState extends State<DoctorWithdrawalScreen> {
                     Text(
                       _exceeds
                           ? strings['walletAmountExceeds']
-                          : '${strings['walletAvailable']} · Rs. ${_money.format(widget.availableBalance)}',
+                          : '${strings['walletAvailable']} · ${formatPkr(context, widget.availableBalance, decimals: 2)}',
                       style: v2Type(
                         13,
                         18,
@@ -337,8 +317,29 @@ class _DoctorWithdrawalScreenState extends State<DoctorWithdrawalScreen> {
                     const SizedBox(height: 24),
                     _label(strings['walletBankOrWallet']),
                     _bankField(strings),
+                    if (_bank?.isOther == true) ...[
+                      const SizedBox(height: 12),
+                      TextFormField(
+                        controller: _otherBank,
+                        style: inputStyle,
+                        decoration: _decoration(
+                          context,
+                          strings['walletIranBankName'],
+                        ),
+                        validator: (value) {
+                          final length = value?.trim().length ?? 0;
+                          return length >= 2 && length <= 74
+                              ? null
+                              : strings['walletIranBankNameRequired'];
+                        },
+                      ),
+                    ],
                     const SizedBox(height: 24),
-                    _label(strings['walletAccountNumber']),
+                    _label(
+                      strings[_bank?.country == _WithdrawalCountry.iran
+                          ? 'walletIranAccountNumber'
+                          : 'walletAccountNumber'],
+                    ),
                     TextFormField(
                       controller: _account,
                       keyboardType: TextInputType.text,
@@ -347,7 +348,9 @@ class _DoctorWithdrawalScreenState extends State<DoctorWithdrawalScreen> {
                       onChanged: (_) => setState(() {}),
                       decoration: _decoration(
                         context,
-                        strings['walletAccountNumberHint'],
+                        strings[_bank?.country == _WithdrawalCountry.iran
+                            ? 'walletIranAccountHint'
+                            : 'walletAccountNumberHint'],
                       ),
                       validator: (value) => (value?.trim().length ?? 0) < 5
                           ? strings['walletInvalidAccount']
@@ -369,7 +372,9 @@ class _DoctorWithdrawalScreenState extends State<DoctorWithdrawalScreen> {
                     ),
                     const SizedBox(height: 20),
                     Text(
-                      strings['walletWithdrawalReserveHint'],
+                      strings[_bank?.country == _WithdrawalCountry.iran
+                          ? 'walletIranWithdrawalReview'
+                          : 'walletWithdrawalReserveHint'],
                       style: v2Type(13, 18, color: V2Colors.detail),
                     ),
                   ],
@@ -418,23 +423,41 @@ class _DoctorWithdrawalScreenState extends State<DoctorWithdrawalScreen> {
 }
 
 class _BankSheet extends StatefulWidget {
-  const _BankSheet({required this.banks, required this.selected});
-  final List<String> banks;
-  final String? selected;
+  const _BankSheet({required this.selected});
+  final _WithdrawalBank? selected;
 
   @override
   State<_BankSheet> createState() => _BankSheetState();
 }
 
 class _BankSheetState extends State<_BankSheet> {
-  String _query = '';
+  final _search = TextEditingController();
+  _WithdrawalCountry? _country;
+
+  @override
+  void dispose() {
+    _search.dispose();
+    super.dispose();
+  }
 
   @override
   Widget build(BuildContext context) {
     final strings = V2Strings.of(context);
-    final q = _query.trim().toLowerCase();
-    final banks = widget.banks
-        .where((b) => q.isEmpty || b.toLowerCase().contains(q))
+    final country =
+        _country ??
+        widget.selected?.country ??
+        (usesPersian(context)
+            ? _WithdrawalCountry.iran
+            : _WithdrawalCountry.pakistan);
+    final query = _normalizeBankSearch(_search.text);
+    final banks = _withdrawalBanks
+        .where(
+          (bank) =>
+              bank.country == country &&
+              (bank.isOther ||
+                  _normalizeBankSearch(bank.name).contains(query) ||
+                  _normalizeBankSearch(bank.persianName ?? '').contains(query)),
+        )
         .toList();
 
     return Padding(
@@ -468,6 +491,28 @@ class _BankSheetState extends State<_BankSheet> {
                       ),
                     ],
                   ),
+                  Wrap(
+                    spacing: 8,
+                    children: [
+                      for (final option in _WithdrawalCountry.values)
+                        V2FilterChip(
+                          label:
+                              strings[option == _WithdrawalCountry.iran
+                                  ? 'walletIran'
+                                  : 'walletPakistan'],
+                          minimumWidth: 100,
+                          selected: country == option,
+                          neutralSelection: true,
+                          onPressed: () {
+                            if (country == option) return;
+                            setState(() {
+                              _country = option;
+                              _search.clear();
+                            });
+                          },
+                        ),
+                    ],
+                  ),
                   DecoratedBox(
                     decoration: BoxDecoration(
                       color: V2Colors.field,
@@ -484,7 +529,8 @@ class _BankSheetState extends State<_BankSheet> {
                         ),
                         Expanded(
                           child: V2Field(
-                            onChanged: (v) => setState(() => _query = v),
+                            controller: _search,
+                            onChanged: (_) => setState(() {}),
                             hint: strings['walletSearchBank'],
                             semanticLabel: strings['walletSearchBank'],
                             padding: const EdgeInsetsDirectional.only(
@@ -519,8 +565,9 @@ class _BankSheetState extends State<_BankSheet> {
                             itemBuilder: (context, i) {
                               final bank = banks[i];
                               final selected = bank == widget.selected;
+                              final label = bank.label(context);
                               return V2Tap(
-                                label: bank,
+                                label: label,
                                 radius: V2Metrics.fieldRadius,
                                 selected: selected,
                                 onTap: () => Navigator.pop(context, bank),
@@ -533,7 +580,7 @@ class _BankSheetState extends State<_BankSheet> {
                                     children: [
                                       Expanded(
                                         child: Text(
-                                          bank,
+                                          label,
                                           style: v2Type(
                                             15,
                                             21,
