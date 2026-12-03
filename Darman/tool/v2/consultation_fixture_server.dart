@@ -113,18 +113,14 @@ class ConsultationFixture {
   }
 
   void accept() {
+    final stamp = now();
     updateBooking({
-      'status': 'accepted',
-      'accepted_at': now(),
+      'status': 'inProgress',
+      'accepted_at': stamp,
+      'started_at': stamp,
+      'session_start_status': 'none',
+      'session_start_responded_at': stamp,
     }, 'doctor_accepted');
-    after(const Duration(seconds: 8), 'accepted', requestStart);
-  }
-
-  void requestStart() {
-    updateBooking({
-      'session_start_status': 'pending',
-      'session_start_requested_at': now(),
-    }, 'doctor_requested_start');
   }
 
   void complete() {
@@ -250,8 +246,6 @@ class ConsultationFixture {
       switch ((action, booking?['status'])) {
         case ('accept', 'pending'):
           accept();
-        case ('start', 'accepted'):
-          requestStart();
         case ('reply', 'inProgress'):
           reply();
         case ('complete', 'inProgress'):
@@ -290,16 +284,14 @@ class ConsultationFixture {
     }
     if (path == '/rest/v1/chat_messages' &&
         method == 'POST' &&
-        ['accepted', 'inProgress'].contains(booking?['status']) &&
+        booking?['status'] == 'inProgress' &&
         json['booking_id'] == bookingId &&
         json['sender_id'] == patient) {
       messages.add(json);
       events.add('patient_message');
       publish('chat_messages', 'INSERT', json);
-      if (booking?['status'] == 'inProgress') {
-        after(const Duration(seconds: 2), 'inProgress', reply);
-        after(const Duration(seconds: 16), 'inProgress', complete);
-      }
+      after(const Duration(seconds: 2), 'inProgress', reply);
+      after(const Duration(seconds: 16), 'inProgress', complete);
       respond(request, json, 201);
       return;
     }
@@ -352,21 +344,6 @@ class ConsultationFixture {
         publish('bookings', 'INSERT', booking!);
         after(const Duration(seconds: 16), 'pending', accept);
         respond(request, booking);
-      case 'respond_to_consultation_start'
-          when (booking?['status'] == 'accepted'):
-        if (json['p_accept'] == true) {
-          updateBooking({
-            'status': 'inProgress',
-            'started_at': now(),
-            'session_start_status': 'none',
-            'session_start_responded_at': now(),
-          }, 'patient_started');
-        } else {
-          updateBooking({
-            'session_start_status': 'declined',
-          }, 'patient_declined');
-        }
-        respond(request, null);
       case 'get_consultation_completion':
         respond(request, {
           'booking_id': bookingId,

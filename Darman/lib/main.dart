@@ -1,6 +1,7 @@
 import 'package:darmaan/core/services/consultation_fixture_development.dart';
 import 'package:darmaan/presentation/auth/screens/login/splash_screen.dart';
 import 'package:darmaan/core/theme/app_theme.dart';
+import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_screenutil/flutter_screenutil.dart';
 import 'package:supabase_flutter/supabase_flutter.dart';
@@ -64,10 +65,13 @@ void main() async {
     FlutterError.dumpErrorToConsole(details);
   };
   FirebaseMessaging.onBackgroundMessage(firebaseMessagingBackgroundHandler);
+  const liveReview = kDebugMode && bool.fromEnvironment('DARMAN_LIVE_REVIEW');
   await Future.wait([
-    FirebaseAnalytics.instance.setAnalyticsCollectionEnabled(true),
-    FirebaseInAppMessaging.instance.setAutomaticDataCollectionEnabled(true),
-    FirebaseInAppMessaging.instance.setMessagesSuppressed(false),
+    FirebaseAnalytics.instance.setAnalyticsCollectionEnabled(!liveReview),
+    FirebaseInAppMessaging.instance.setAutomaticDataCollectionEnabled(
+      !liveReview,
+    ),
+    FirebaseInAppMessaging.instance.setMessagesSuppressed(liveReview),
     PushNotificationService.instance.initialize(),
     ServerClockService.instance.initialize(),
   ]);

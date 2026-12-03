@@ -146,6 +146,8 @@ class V2Tap extends StatelessWidget {
         excludeFromSemantics: true,
         onTap: onTap,
         borderRadius: BorderRadius.circular(radius),
+        splashFactory: NoSplash.splashFactory,
+        highlightColor: Colors.transparent,
         child: child,
       ),
     ),

@@ -5,7 +5,7 @@ plugins {
     id("com.android.application")
 
     // FlutterFire Configuration
-    id("com.google.gms.google-services")
+    id("com.google.gms.google-services") apply false
 
     id("kotlin-android")
 
@@ -15,7 +15,11 @@ plugins {
 
 val keystoreProperties = Properties()
 val keystorePropertiesFile = rootProject.file("key.properties")
-FileInputStream(keystorePropertiesFile).use(keystoreProperties::load)
+val liveReview = providers.gradleProperty("darmanLiveReview").orNull == "true"
+if (!liveReview) {
+    apply(plugin = "com.google.gms.google-services")
+    FileInputStream(keystorePropertiesFile).use(keystoreProperties::load)
+}
 
 android {
     namespace = "com.user.darman"
@@ -36,6 +40,7 @@ android {
 
     defaultConfig {
         applicationId = "com.user.darman"
+        manifestPlaceholders["darmanAppLabel"] = "Darman"
 
         minSdk = flutter.minSdkVersion
         targetSdk = flutter.targetSdkVersion
@@ -47,7 +52,7 @@ android {
     }
 
     signingConfigs {
-        create("release") {
+        if (!liveReview) create("release") {
             keyAlias = keystoreProperties["keyAlias"] as String
             keyPassword = keystoreProperties["keyPassword"] as String
             storeFile = file(keystoreProperties["storeFile"] as String)
@@ -56,9 +61,24 @@ android {
     }
 
     buildTypes {
-        release {
-            signingConfig = signingConfigs.getByName("release")
+        debug {
+            if (liveReview) {
+                applicationIdSuffix = ".v2live"
+                manifestPlaceholders["darmanAppLabel"] = "Darman V2 Live Review"
+            }
         }
+        release {
+            if (!liveReview) signingConfig = signingConfigs.getByName("release")
+        }
+    }
+}
+
+androidComponents {
+    beforeVariants(selector().withBuildType("release")) {
+        if (liveReview) it.enable = false
+    }
+    beforeVariants(selector().withBuildType("profile")) {
+        if (liveReview) it.enable = false
     }
 }
 

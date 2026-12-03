@@ -686,7 +686,7 @@ class _ConversationPrelude extends StatelessWidget {
   }
 }
 
-class _RequestPrompt extends StatelessWidget {
+class _RequestPrompt extends StatefulWidget {
   const _RequestPrompt({
     required this.available,
     required this.requesting,
@@ -697,50 +697,127 @@ class _RequestPrompt extends StatelessWidget {
   final VoidCallback onRequest;
 
   @override
+  State<_RequestPrompt> createState() => _RequestPromptState();
+}
+
+class _RequestPromptState extends State<_RequestPrompt>
+    with SingleTickerProviderStateMixin {
+  late final AnimationController _pulse = AnimationController(
+    vsync: this,
+    duration: const Duration(seconds: 3),
+  );
+
+  void _syncPulse() {
+    final animate =
+        widget.available &&
+        !widget.requesting &&
+        !MediaQuery.disableAnimationsOf(context);
+    if (animate && !_pulse.isAnimating) {
+      _pulse.repeat();
+    } else if (!animate && _pulse.isAnimating) {
+      _pulse.reset();
+    }
+  }
+
+  @override
+  void didChangeDependencies() {
+    super.didChangeDependencies();
+    _syncPulse();
+  }
+
+  @override
+  void didUpdateWidget(covariant _RequestPrompt oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    _syncPulse();
+  }
+
+  @override
+  void dispose() {
+    _pulse.dispose();
+    super.dispose();
+  }
+
+  @override
   Widget build(BuildContext context) {
     final strings = V2Strings.of(context);
     return V2Tap(
       label: strings['consultSend'],
-      onTap: available && !requesting ? onRequest : null,
+      onTap: widget.available && !widget.requesting ? widget.onRequest : null,
       radius: 18,
       child: ConstrainedBox(
         constraints: const BoxConstraints(maxWidth: 247),
         child: Column(
           mainAxisSize: MainAxisSize.min,
           children: [
-            DecoratedBox(
-              decoration: const BoxDecoration(
-                color: Color(0xffcadced),
-                shape: BoxShape.circle,
-              ),
-              child: SizedBox.square(
-                dimension: 106,
-                child: Center(
-                  child: DecoratedBox(
-                    decoration: BoxDecoration(
-                      color: available ? V2Colors.brand : V2Colors.muted,
+            SizedBox.square(
+              dimension: 106,
+              child: Stack(
+                alignment: Alignment.center,
+                clipBehavior: Clip.none,
+                children: [
+                  if (_pulse.isAnimating)
+                    RepaintBoundary(
+                      child: AnimatedBuilder(
+                        animation: _pulse,
+                        builder: (_, child) {
+                          final progress = _pulse.value;
+                          return Transform.scale(
+                            scale:
+                                1 +
+                                .32 * Curves.easeOutCubic.transform(progress),
+                            child: Opacity(
+                              opacity: .17 * (1 - progress),
+                              child: child,
+                            ),
+                          );
+                        },
+                        child: const SizedBox.expand(
+                          child: DecoratedBox(
+                            decoration: BoxDecoration(
+                              color: V2Colors.brand,
+                              shape: BoxShape.circle,
+                            ),
+                          ),
+                        ),
+                      ),
+                    ),
+                  DecoratedBox(
+                    decoration: const BoxDecoration(
+                      color: Color(0xffcadced),
                       shape: BoxShape.circle,
                     ),
-                    child: SizedBox.square(
-                      dimension: 72,
+                    child: SizedBox.expand(
                       child: Center(
-                        child: requesting
-                            ? const SizedBox.square(
-                                dimension: 24,
-                                child: CircularProgressIndicator(
-                                  color: V2Colors.surface,
-                                  strokeWidth: 2,
-                                ),
-                              )
-                            : const V2Artwork(
-                                'consult_request_send',
-                                width: 31,
-                                directional: true,
-                              ),
+                        child: DecoratedBox(
+                          decoration: BoxDecoration(
+                            color: widget.available
+                                ? V2Colors.brand
+                                : V2Colors.muted,
+                            shape: BoxShape.circle,
+                          ),
+                          child: SizedBox.square(
+                            dimension: 72,
+                            child: Center(
+                              child: widget.requesting
+                                  ? const SizedBox.square(
+                                      dimension: 24,
+                                      child: CircularProgressIndicator(
+                                        color: V2Colors.surface,
+                                        strokeWidth: 2,
+                                      ),
+                                    )
+                                  : const V2Artwork(
+                                      'consult_request_send',
+                                      width: 31,
+                                      directional: true,
+                                    ),
+                            ),
+                          ),
+                        ),
                       ),
                     ),
                   ),
-                ),
+                ],
               ),
             ),
             const SizedBox(height: 20),
@@ -756,16 +833,20 @@ class _RequestPrompt extends StatelessWidget {
               ),
             ),
             const SizedBox(height: 5),
-            Text(
-              strings[available ? 'consultSendDetail' : 'doctorOffline'],
-              textAlign: TextAlign.center,
-              style: v2Type(
-                15,
-                21,
-                weight: FontWeight.w500,
-                tracking: -2.8,
-                percent: true,
-                color: V2Colors.ink.withValues(alpha: .72),
+            ConstrainedBox(
+              constraints: const BoxConstraints(maxWidth: 231),
+              child: Text(
+                strings[widget.available
+                    ? 'consultSendDetail'
+                    : 'doctorOffline'],
+                textAlign: TextAlign.center,
+                style: v2Type(
+                  15,
+                  21,
+                  tracking: -2.8,
+                  percent: true,
+                  color: V2Colors.ink.withValues(alpha: .72),
+                ),
               ),
             ),
           ],

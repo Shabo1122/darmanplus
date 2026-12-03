@@ -72,6 +72,8 @@ class AppBottomNavBar extends StatelessWidget {
                     child: InkWell(
                       onTap: () => onTap(index),
                       borderRadius: BorderRadius.circular(17.r),
+                      splashFactory: NoSplash.splashFactory,
+                      highlightColor: Colors.transparent,
                       child: AnimatedContainer(
                         duration: const Duration(milliseconds: 240),
                         curve: Curves.easeOutCubic,

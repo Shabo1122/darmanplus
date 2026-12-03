@@ -349,7 +349,7 @@
   "callEndedBeforeConnection": "تماس پیش از برقراری اتصال پایان یافت.",
   "photoMessage": "عکس",
   "consultSend": "ارسال درخواست",
-  "consultSendDetail": "منتظر بمانید تا پزشک درخواست شما را بپذیرد.",
+  "consultSendDetail": "پس از ۳۰ دقیقه می‌توانید درخواست را لغو کنید.",
   "consultWalletAdd": "افزودن موجودی",
   "consultFee": "هزینه",
   "consultMessageLocked": "پیام‌رسانی پس از پذیرش پزشک فعال می‌شود.",

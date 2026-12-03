@@ -34,6 +34,9 @@ void main() {
   ) async {
     tester.view.devicePixelRatio = 1;
     addTearDown(tester.view.reset);
+    tester.platformDispatcher.accessibilityFeaturesTestValue =
+        const FakeAccessibilityFeatures(disableAnimations: true);
+    addTearDown(tester.platformDispatcher.clearAccessibilityFeaturesTestValue);
     final doctor = UserModel(
       uid: 'fixture-doctor',
       role: UserRole.doctor,
@@ -81,6 +84,11 @@ void main() {
       ),
     );
     await tester.pumpAndSettle();
+    final subtitle = tester.widget<Text>(
+      find.text('You can cancel after 30 minutes.'),
+    );
+    expect(subtitle.style!.fontWeight, FontWeight.w400);
+    expect(subtitle.style!.fontSize, 15);
     await tester.tap(find.bySemanticsLabel('Send request'));
     await tester.pumpAndSettle();
     expect(find.text('Log in to request a consultation'), findsOneWidget);
@@ -88,6 +96,10 @@ void main() {
     await tester.tap(find.bySemanticsLabel('Not now'));
     await tester.pumpAndSettle();
     expect(find.bySemanticsLabel('Send request'), findsOneWidget);
+    expect(tester.hasRunningAnimations, isFalse);
+    tester.platformDispatcher.clearAccessibilityFeaturesTestValue();
+    await tester.pump();
+    expect(tester.hasRunningAnimations, isTrue);
     expect(tester.takeException(), isNull);
   });
 }

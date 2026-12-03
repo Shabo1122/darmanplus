@@ -349,7 +349,7 @@
   "callEndedBeforeConnection": "The call ended before it connected.",
   "photoMessage": "Photo",
   "consultSend": "Send request",
-  "consultSendDetail": "Wait for the doctor to accept your request.",
+  "consultSendDetail": "You can cancel after 30 minutes.",
   "consultWalletAdd": "Add money",
   "consultFee": "Fee",
   "consultMessageLocked": "Messaging unlocks when the doctor accepts.",
