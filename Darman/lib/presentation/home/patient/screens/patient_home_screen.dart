@@ -26,6 +26,7 @@ import 'package:intl/intl.dart';
 import 'package:supabase_flutter/supabase_flutter.dart';
 import 'package:darmaan/presentation/home/chat/chat_room.dart';
 import 'package:connectivity_plus/connectivity_plus.dart';
+import 'package:darmaan/core/services/public_directory_development.dart';
 
 class PatientHomeScreen extends StatefulWidget {
   const PatientHomeScreen({super.key, this.loadGuestCatalogue});
@@ -80,7 +81,7 @@ class _PatientHomeScreenState extends State<PatientHomeScreen>
     _doctorsFuture = _loadInitialDoctors();
     if (widget.loadGuestCatalogue == null) {
       unawaited(_watchConnectivity());
-      _watchDoctorChanges();
+      if (!publicDirectoryDevelopment) _watchDoctorChanges();
     }
     if (!_isGuest) {
       _activeBookingsSubscription = _patientRepository

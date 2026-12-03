@@ -1,6 +1,7 @@
 import 'package:darmaan/core/helpers/push_notification_service.dart';
 import 'package:darmaan/core/utils/auth_navigator.dart';
 import 'package:darmaan/core/services/offline_cache_service.dart';
+import 'package:darmaan/core/services/public_directory_development.dart';
 import 'package:darmaan/design_v2/foundation.dart';
 import 'package:darmaan/design_v2/splash.dart';
 import 'package:darmaan/presentation/home/patient/screens/patient_home_screen.dart';
@@ -19,6 +20,7 @@ class SplashScreen extends StatefulWidget {
 class _SplashScreenState extends State<SplashScreen> {
   Widget? _target;
   late final bool _joiningCall =
+      !publicDirectoryDevelopment &&
       widget.loadDestination == null &&
       PushNotificationService.instance.hasPendingAcceptedIncomingCall;
 
@@ -36,6 +38,10 @@ class _SplashScreenState extends State<SplashScreen> {
     if (destination != null) {
       final target = await destination(context);
       if (mounted && target != null) setState(() => _target = target);
+      return;
+    }
+    if (publicDirectoryDevelopment) {
+      setState(() => _target = const PatientHomeScreen());
       return;
     }
 

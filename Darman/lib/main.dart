@@ -10,19 +10,38 @@ import 'package:firebase_in_app_messaging/firebase_in_app_messaging.dart';
 import 'package:darmaan/core/helpers/push_notification_service.dart';
 import 'package:darmaan/widgets/offline_status_banner.dart';
 import 'package:darmaan/core/services/secure_supabase_local_storage.dart';
+import 'package:darmaan/core/services/public_directory_development.dart';
 import 'package:darmaan/core/services/server_clock_service.dart';
 import 'package:darmaan/design_v2/localization.dart';
 import 'firebase_options.dart';
+import 'package:google_fonts/google_fonts.dart';
 
 void main() async {
   WidgetsFlutterBinding.ensureInitialized();
+
+  if (publicDirectoryDevelopment) {
+    GoogleFonts.config.allowRuntimeFetching = false;
+    await Supabase.initialize(
+      url: PublicDirectoryDevelopmentClient.sdkOrigin,
+      publishableKey: 'darman-public-directory-development',
+      httpClient: PublicDirectoryDevelopmentClient(),
+      authOptions: const FlutterAuthClientOptions(
+        autoRefreshToken: false,
+        detectSessionInUri: false,
+        persistSession: false,
+        localStorage: EmptyLocalStorage(),
+      ),
+    );
+    runApp(const MyApp());
+    return;
+  }
 
   // Restore authentication and Firebase concurrently to keep cold-start call
   // acceptance as short as possible.
   await Future.wait<Object?>([
     Supabase.initialize(
-      url: 'https://bnwvwlkiwgbtmvltzenp.supabase.co',
-      publishableKey: 'sb_publishable_1Xfj4nBTsS8dkoLrlIZbTA_5h7eJEOQ',
+      url: darmanBackendUrl,
+      publishableKey: darmanPublishableKey,
       authOptions: FlutterAuthClientOptions(
         authFlowType: AuthFlowType.pkce,
         localStorage: SecureSupabaseLocalStorage(

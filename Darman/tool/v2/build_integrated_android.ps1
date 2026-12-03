@@ -1,15 +1,26 @@
 param(
     [string] $HostRoot = (Join-Path ([IO.Path]::GetTempPath()) 'darman-v2-development'),
-    [switch] $OfflineGradle
+    [switch] $OfflineGradle,
+    [switch] $PublicDirectory,
+    [switch] $Run,
+    [string] $Device
 )
 
 $ErrorActionPreference = 'Stop'
 $source = (Resolve-Path (Join-Path $PSScriptRoot '../..')).Path
 $identity = 'com.user.darman.v2development'
 $stage = [IO.Path]::GetFullPath($HostRoot)
+if ($stage.TrimEnd('\','/') -eq $source -or
+    $stage.StartsWith($source + [IO.Path]::DirectorySeparatorChar, [StringComparison]::OrdinalIgnoreCase) -or
+    $source.StartsWith($stage.TrimEnd('\','/') + [IO.Path]::DirectorySeparatorChar, [StringComparison]::OrdinalIgnoreCase)) {
+    throw 'The development host must be separate from the source checkout.'
+}
 if (!(Test-Path -LiteralPath $stage)) {
     flutter create --platforms=android --org com.user.darman --project-name v2development --empty --no-pub $stage
     if ($LASTEXITCODE -ne 0) { throw 'Could not create the development host.' }
+}
+if ((Get-Item -LiteralPath $stage).Attributes -band [IO.FileAttributes]::ReparsePoint) {
+    throw 'The development host root must be a physical directory.'
 }
 $build = Join-Path $stage 'android/app/build.gradle.kts'
 if (!(Test-Path -LiteralPath $build) -or
@@ -33,22 +44,46 @@ dependencies {
 
 $files = @('assets','lib')
 foreach ($directory in $files) {
-    Copy-Item -LiteralPath (Join-Path $source $directory) -Destination $stage -Recurse -Force
+    $hostPath = Join-Path $stage $directory
+    $sourcePath = Join-Path $source $directory
+    $entry = Get-Item -LiteralPath $hostPath -ErrorAction SilentlyContinue
+    if ($entry -and ($entry.Attributes -band [IO.FileAttributes]::ReparsePoint)) {
+        if (!$PublicDirectory -or $entry.LinkType -ne 'Junction' -or
+            [IO.Path]::GetFullPath($entry.LinkTarget) -ne $sourcePath) {
+            throw "Unexpected link at $hostPath. Use the public-directory mode for this host."
+        }
+        continue
+    }
+    if ($PublicDirectory) {
+        if ($entry) {
+            $archive = [IO.Path]::GetFullPath((Join-Path $stage ("synthetic-$directory-" + [Guid]::NewGuid())))
+            if ([IO.Path]::GetDirectoryName($archive) -ne $stage.TrimEnd('\','/') -or
+                [IO.Path]::GetDirectoryName($entry.FullName) -ne $stage.TrimEnd('\','/')) {
+                throw 'Cannot archive a directory outside the development host.'
+            }
+            Move-Item -LiteralPath $entry.FullName -Destination $archive
+        }
+        New-Item -ItemType Junction -Path $hostPath -Target $sourcePath | Out-Null
+    } else {
+        Copy-Item -LiteralPath $sourcePath -Destination $stage -Recurse -Force
+    }
 }
-Copy-Item -LiteralPath (Join-Path $PSScriptRoot 'stage_c_main.dart') -Destination (Join-Path $stage 'lib/main.dart') -Force
-[IO.File]::WriteAllText((Join-Path $stage 'lib/firebase_options.dart'), @'
+if (!$PublicDirectory) {
+    Copy-Item -LiteralPath (Join-Path $PSScriptRoot 'stage_c_main.dart') -Destination (Join-Path $stage 'lib/main.dart') -Force
+    [IO.File]::WriteAllText((Join-Path $stage 'lib/firebase_options.dart'), @'
 import 'package:firebase_core/firebase_core.dart';
 class DefaultFirebaseOptions {
   static FirebaseOptions get currentPlatform =>
       throw UnsupportedError('Firebase is disabled in the Darman development host');
 }
 '@)
+}
 $pubspec = [IO.File]::ReadAllText((Join-Path $source 'pubspec.yaml'))
-$pubspec = $pubspec.Replace('    - assets/v2/licenses/', "    - assets/v2/licenses/`n    - assets/v2/offline_legacy_fonts/")
+$pubspec = $pubspec.Replace('    - assets/v2/licenses/', "    - assets/v2/licenses/`n    - offline_legacy_fonts/")
 [IO.File]::WriteAllText((Join-Path $stage 'pubspec.yaml'), $pubspec)
 Copy-Item -LiteralPath (Join-Path $source 'pubspec.lock') -Destination $stage -Force
 
-$fontDir = Join-Path $stage 'assets/v2/offline_legacy_fonts'
+$fontDir = Join-Path $stage 'offline_legacy_fonts'
 New-Item -ItemType Directory -Path $fontDir -Force | Out-Null
 @'
 from pathlib import Path
@@ -68,6 +103,16 @@ $mainManifest = Join-Path $stage 'android/app/src/main/AndroidManifest.xml'
 $manifest = [IO.File]::ReadAllText($mainManifest)
 $manifest = $manifest.Replace('android:label="v2development"', 'android:label="Darman V2 Development"')
 $manifest = $manifest.Replace('xmlns:android="http://schemas.android.com/apk/res/android">', 'xmlns:android="http://schemas.android.com/apk/res/android" xmlns:tools="http://schemas.android.com/tools">')
+$plainInternet = '    <uses-permission android:name="android.permission.INTERNET" />'
+$removeInternet = '    <uses-permission android:name="android.permission.INTERNET" tools:node="remove" />'
+if ($PublicDirectory) {
+    $manifest = $manifest.Replace($removeInternet, $plainInternet)
+    if (!$manifest.Contains($plainInternet)) {
+        $manifest = $manifest.Replace('    <application', "$plainInternet`n    <application")
+    }
+} else {
+    $manifest = $manifest.Replace($plainInternet, $removeInternet)
+}
 if (!$manifest.Contains('android:allowBackup="false"')) {
     $manifest = $manifest.Replace('<application', '<application android:allowBackup="false" android:usesCleartextTraffic="false"')
 }
@@ -82,6 +127,7 @@ $platformPermissions = @(
     'ACCESS_WIFI_STATE','BLUETOOTH','ACCESS_ADSERVICES_ATTRIBUTION',
     'ACCESS_ADSERVICES_AD_ID','FOREGROUND_SERVICE_MEDIA_PROJECTION'
 )
+if ($PublicDirectory) { $platformPermissions = $platformPermissions | Where-Object { $_ -ne 'INTERNET' } }
 $removed = ($platformPermissions | ForEach-Object { "android.permission.$_" }) + @(
     'com.google.android.c2dm.permission.RECEIVE','com.google.android.gms.permission.AD_ID',
     'com.google.android.finsky.permission.BIND_GET_INSTALL_REFERRER_SERVICE',
@@ -117,18 +163,25 @@ foreach ($variant in @('debug','profile')) {
 ))
 
 Push-Location -LiteralPath $stage
+$buildDefines = @()
+if ($PublicDirectory) { $buildDefines += '--dart-define=DARMAN_PUBLIC_DIRECTORY=true' }
 try {
     flutter pub get --offline
     if ($LASTEXITCODE -ne 0) { throw 'Development dependency resolution failed.' }
     if ($OfflineGradle) {
+        $gradleDefines = @()
+        if ($PublicDirectory) {
+            $define = [Convert]::ToBase64String([Text.Encoding]::UTF8.GetBytes('DARMAN_PUBLIC_DIRECTORY=true'))
+            $gradleDefines += "-Pdart-defines=$define"
+        }
         Push-Location android
         try {
-            & ./gradlew.bat :app:assembleDebug --offline --console=plain '-Ptarget=lib/main.dart' '-Ptarget-platform=android-arm64'
+            & ./gradlew.bat :app:assembleDebug --offline --console=plain '-Ptarget=lib/main.dart' '-Ptarget-platform=android-arm64' @gradleDefines
         } finally {
             Pop-Location
         }
     } else {
-        flutter build apk --debug --no-pub --target-platform android-arm64
+        flutter build apk --debug --no-pub --target-platform android-arm64 @buildDefines
     }
     if ($LASTEXITCODE -ne 0) { throw 'Development APK build failed.' }
 } finally {
@@ -144,10 +197,12 @@ if (!$aapt) { throw 'Android SDK aapt is required.' }
 $permissions = & $aapt.FullName dump permissions $apk
 $allowed = @('android.permission.ACCESS_NETWORK_STATE','android.permission.VIBRATE',
     "$identity.DYNAMIC_RECEIVER_NOT_EXPORTED_PERMISSION")
+if ($PublicDirectory) { $allowed += 'android.permission.INTERNET' }
 $requested = [regex]::Matches(($permissions -join "`n"), "uses-permission(?:-sdk-\d+)?: name='([^']+)'") |
     ForEach-Object { $_.Groups[1].Value }
 if ($LASTEXITCODE -ne 0 -or !$($permissions -contains "package: $identity") -or
     @($permissions -match '^\s*uses-permission').Count -ne @($requested).Count -or
+    ($PublicDirectory -and 'android.permission.INTERNET' -notin $requested) -or
     ($requested | Where-Object { $_ -notin $allowed })) {
     throw 'The development APK contains the wrong identity or a prohibited permission.'
 }
@@ -168,19 +223,31 @@ from pathlib import Path
 from zipfile import ZipFile
 
 source, package = Path(sys.argv[1]), Path(sys.argv[2])
+public_directory = sys.argv[3] == 'True'
 patterns = (
-    (source / 'lib/main.dart', rb"https://[a-z0-9]+\.supabase\.co|sb_publishable_[A-Za-z0-9_-]+"),
+    (source / 'lib/core/services/public_directory_development.dart', rb"https://[a-z0-9]+\.supabase\.co|sb_publishable_[A-Za-z0-9_-]+"),
     (source / 'lib/firebase_options.dart', rb"AIza[A-Za-z0-9_-]{20,}"),
 )
 prohibited = {match for path, pattern in patterns for match in re.findall(pattern, path.read_bytes())}
 with ZipFile(package) as apk:
     for name in apk.namelist():
-        if name.endswith(('kernel_blob.bin', '.dex', '.xml', '.json')):
+        if name.endswith(('.dex', '.xml', '.json')) or (not public_directory and name.endswith('kernel_blob.bin')):
             if any(value in apk.read(name) for value in prohibited):
                 raise SystemExit('Production configuration detected in development APK')
-'@ | python - $source $apk
+'@ | python - $source $apk ([string][bool]$PublicDirectory)
 if ($LASTEXITCODE -ne 0) { throw 'Development APK configuration check failed.' }
 $permissions
 $signing
 Get-FileHash -LiteralPath $apk -Algorithm SHA256
 Write-Output "Verified isolated development APK: $apk"
+if ($Run) {
+    $deviceOption = @()
+    if ($Device) { $deviceOption += @('-d', $Device) }
+    Push-Location -LiteralPath $stage
+    try {
+        flutter run --debug --no-pub --use-application-binary $apk @buildDefines @deviceOption
+        if ($LASTEXITCODE -ne 0) { throw 'The development application could not be run.' }
+    } finally {
+        Pop-Location
+    }
+}

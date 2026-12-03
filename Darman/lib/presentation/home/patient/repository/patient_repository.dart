@@ -6,6 +6,7 @@ import 'package:darmaan/core/models/consultation_review_model.dart';
 import 'package:darmaan/core/models/doctor_review_summary_model.dart';
 import 'package:darmaan/core/models/user_model.dart';
 import 'package:darmaan/core/services/offline_cache_service.dart';
+import 'package:darmaan/core/services/public_directory_development.dart';
 import 'package:supabase_flutter/supabase_flutter.dart';
 
 class PatientRepository {
@@ -101,7 +102,16 @@ class PatientRepository {
       }
 
       final result = doctors
-          .map((row) => UserModel.fromMap(row as Map<String, dynamic>))
+          .map((row) {
+            final profile = row as Map<String, dynamic>;
+            if (!publicDirectoryDevelopment) return UserModel.fromMap(profile);
+            return UserModel.fromMap({
+              ...profile,
+              'profile_image': PublicDirectoryDevelopmentClient.publicPhoto(
+                profile['profile_image'],
+              ),
+            });
+          })
           .where(_canShowInPublicCatalogue)
           .toList();
       result.sort((a, b) {

@@ -19,6 +19,7 @@ dependencies:
   flutter_screenutil: ^5.9.3
   file_selector: ^1.0.3
   supabase_flutter: ^2.17.1
+  http: ^1.6.0
   google_fonts: ^8.2.1
   video_player: ^2.11.1
   image_cropper: ^12.2.1
