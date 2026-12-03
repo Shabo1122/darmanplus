@@ -180,6 +180,7 @@
   "noReviews": "No reviews yet",
   "noReviewsDetail": "Patient feedback will appear here after consultations.",
   "reviewsError": "Couldn’t load patient reviews.",
+  "signInToReadReviews": "Log in to read patient reviews",
   "chatWithDarman": "Chat with Darman",
   "whatsAppSupportDetail": "Message customer support on WhatsApp.",
   "openWhatsApp": "Open WhatsApp",

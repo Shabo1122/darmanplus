@@ -330,6 +330,43 @@ void main() {
   );
 
   testWidgets(
+    'signed-out doctor profile keeps the public rating without fetching written reviews',
+    (tester) async {
+      SharedPreferences.setMockInitialValues({});
+      var requests = 0;
+      final client = await isolatedClient(tester, (_) async {
+        requests++;
+        return jsonResponse({});
+      });
+      addTearDown(client.dispose);
+      final doctor = UserModel(
+        uid: 'fixture-rated-doctor',
+        role: UserRole.doctor,
+        name: 'Dr. Sara Example',
+        isAvailable: true,
+        doctorRating: 4.86,
+        doctorReviewCount: 7,
+      );
+      await tester.pumpWidget(
+        V2LocaleHost(
+          child: MaterialApp(
+            home: DoctorDetailsScreen(
+              doctor: doctor,
+              repository: PatientRepository(client: client),
+            ),
+          ),
+        ),
+      );
+      await tester.pumpAndSettle();
+      expect(find.text('4.9'), findsOneWidget);
+      expect(find.text('7 reviews'), findsOneWidget);
+      expect(find.text('Log in to read patient reviews'), findsOneWidget);
+      expect(find.text('No reviews yet'), findsNothing);
+      expect(requests, 0);
+    },
+  );
+
+  testWidgets(
     'doctor details, reviews and support fit a compact RTL viewport',
     (tester) async {
       tester.view.physicalSize = const Size(320, 640);
@@ -339,6 +376,7 @@ void main() {
         V2LocalePreference.preferenceKey: 'fa',
       });
       final client = await isolatedClient(tester, (request) async {
+        if (request.url.path == '/rest/v1/bookings') return jsonResponse([]);
         if (request.url.path.endsWith('/get_doctor_review_summary')) {
           return jsonResponse({
             'average_rating': 4.5,
@@ -359,6 +397,32 @@ void main() {
         ]);
       });
       addTearDown(client.dispose);
+      final now = DateTime.now().toUtc();
+      final payload = base64Url
+          .encode(
+            utf8.encode(
+              jsonEncode({
+                'sub': 'fixture-patient',
+                'exp':
+                    now.add(const Duration(hours: 1)).millisecondsSinceEpoch ~/
+                    1000,
+              }),
+            ),
+          )
+          .replaceAll('=', '');
+      await client.auth.setInitialSession(
+        jsonEncode({
+          'access_token': 'e30.$payload.fixture',
+          'refresh_token': 'fixture',
+          'token_type': 'bearer',
+          'expires_in': 3600,
+          'user': {
+            'id': 'fixture-patient',
+            'aud': 'authenticated',
+            'created_at': now.toIso8601String(),
+          },
+        }),
+      );
       final doctor = UserModel.fromMap({
         'uid': 'fixture-doctor',
         'role': 'doctor',

@@ -187,6 +187,7 @@ const v2Translations = <String, Map<String, String>>{
     "noReviews": "No reviews yet",
     "noReviewsDetail": "Patient feedback will appear here after consultations.",
     "reviewsError": "Couldn’t load patient reviews.",
+    "signInToReadReviews": "Log in to read patient reviews",
     "chatWithDarman": "Chat with Darman",
     "whatsAppSupportDetail": "Message customer support on WhatsApp.",
     "openWhatsApp": "Open WhatsApp",
@@ -615,6 +616,7 @@ const v2Translations = <String, Map<String, String>>{
     "noReviewsDetail":
         "نظرهای بیماران پس از مشاوره در اینجا نمایش داده می‌شود.",
     "reviewsError": "بارگیری نظرهای بیماران ممکن نبود.",
+    "signInToReadReviews": "برای خواندن نظرهای بیماران وارد شوید",
     "chatWithDarman": "گفت‌وگو با درمان",
     "whatsAppSupportDetail": "به پشتیبانی در واتس‌اپ پیام دهید.",
     "openWhatsApp": "باز کردن واتس‌اپ",
@@ -1039,6 +1041,7 @@ const v2Translations = <String, Map<String, String>>{
     "noReviews": "ابھی کوئی تبصرہ نہیں",
     "noReviewsDetail": "مشاورت کے بعد مریضوں کی آراء یہاں دکھائی دیں گی۔",
     "reviewsError": "مریضوں کے تبصرے لوڈ نہیں ہو سکے۔",
+    "signInToReadReviews": "مریضوں کے تبصرے پڑھنے کے لیے لاگ اِن کریں",
     "chatWithDarman": "درمان سے بات کریں",
     "whatsAppSupportDetail": "واٹس ایپ پر کسٹمر سپورٹ کو پیغام بھیجیں۔",
     "openWhatsApp": "واٹس ایپ کھولیں",

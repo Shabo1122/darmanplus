@@ -15,6 +15,7 @@ import 'package:darmaan/presentation/home/patient/screens/doctor_reviews_screen.
 import 'package:darmaan/presentation/home/chat/chat_room.dart';
 import 'package:darmaan/presentation/home/patient/screens/patient_consultation_request_screen.dart';
 import 'package:darmaan/widgets/unread_message_badge.dart';
+import 'package:darmaan/widgets/guest_access.dart';
 import 'package:darmaan/widgets/app_shimmer.dart';
 import 'package:flutter/material.dart';
 import 'package:darmaan/widgets/app_icon.dart';
@@ -1402,7 +1403,9 @@ class _PatientReviewsSection extends StatefulWidget {
 }
 
 class _PatientReviewsSectionState extends State<_PatientReviewsSection> {
-  late final _data = publicDirectoryDevelopment ? null : _load();
+  late final _canLoadReviews =
+      !publicDirectoryDevelopment && widget.repository.isSignedIn;
+  late final _data = _canLoadReviews ? _load() : null;
 
   Future<
     ({DoctorReviewSummaryModel summary, List<ConsultationReviewModel> reviews})
@@ -1450,9 +1453,7 @@ class _PatientReviewsSectionState extends State<_PatientReviewsSection> {
                     ),
                   ),
                 ),
-                if (count > 0 &&
-                    !snapshot.hasError &&
-                    !publicDirectoryDevelopment)
+                if (_canLoadReviews && count > 0 && !snapshot.hasError)
                   V2Tap(
                     key: const ValueKey('doctor-profile-see-all-reviews'),
                     label: strings['seeAllReviews'],
@@ -1518,7 +1519,19 @@ class _PatientReviewsSectionState extends State<_PatientReviewsSection> {
                 strings['reviewsUnavailablePreview'],
                 style: v2Type(13, 18, color: ink),
               )
-            else if (snapshot.connectionState != ConnectionState.done)
+            else if (!_canLoadReviews && count > 0)
+              V2Tap(
+                onTap: () => openLogin(context, useV2: true),
+                child: Padding(
+                  padding: const EdgeInsets.symmetric(vertical: 12),
+                  child: Text(
+                    strings['signInToReadReviews'],
+                    style: v2Type(14, 20, color: const Color(0xff0061c4)),
+                  ),
+                ),
+              )
+            else if (_canLoadReviews &&
+                snapshot.connectionState != ConnectionState.done)
               const AppSectionShimmer(height: 81)
             else if (review != null)
               Container(

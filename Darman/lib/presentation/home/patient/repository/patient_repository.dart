@@ -15,6 +15,8 @@ class PatientRepository {
 
   final SupabaseClient _supabase;
 
+  bool get isSignedIn => _supabase.auth.currentUser != null;
+
   static const String _playReviewDoctorId =
       '9b9dd1ed-c6a2-459a-9035-a209f350c0b8';
   static const String _playReviewPatientId =
