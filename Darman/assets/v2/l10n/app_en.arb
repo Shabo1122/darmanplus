@@ -347,5 +347,19 @@
   "callTimedOut": "No answer. The call timed out.",
   "callCancelledNotice": "The call was cancelled.",
   "callEndedBeforeConnection": "The call ended before it connected.",
-  "photoMessage": "Photo"
+  "photoMessage": "Photo",
+  "consultSend": "Send request",
+  "consultSendDetail": "Wait for the doctor to accept your request.",
+  "consultWalletAdd": "Add money",
+  "consultFee": "Fee",
+  "consultMessageLocked": "Messaging unlocks when the doctor accepts.",
+  "consultKeepRequest": "Keep request",
+  "consultCancelQuestion": "Cancel consultation request?",
+  "consultCancelDetail": "The request to {name} will be cancelled and the reserved fee will return to your wallet.",
+  "consultInsufficient": "Insufficient wallet balance",
+  "consultInsufficientDetail": "Add funds to your wallet before requesting this consultation.",
+  "consultWalletBalance": "Wallet balance",
+  "consultAmountNeeded": "Amount needed",
+  "consultCancellationDelay": "Cancellation becomes available after the 30-minute waiting period.",
+  "consultRequestCancelled": "Consultation request cancelled."
 }

@@ -376,6 +376,23 @@ const v2Translations = <String, Map<String, String>>{
     "callCancelledNotice": "The call was cancelled.",
     "callEndedBeforeConnection": "The call ended before it connected.",
     "photoMessage": "Photo",
+    "consultSend": "Send request",
+    "consultSendDetail": "Wait for the doctor to accept your request.",
+    "consultWalletAdd": "Add money",
+    "consultFee": "Fee",
+    "consultMessageLocked": "Messaging unlocks when the doctor accepts.",
+    "consultKeepRequest": "Keep request",
+    "consultCancelQuestion": "Cancel consultation request?",
+    "consultCancelDetail":
+        "The request to {name} will be cancelled and the reserved fee will return to your wallet.",
+    "consultInsufficient": "Insufficient wallet balance",
+    "consultInsufficientDetail":
+        "Add funds to your wallet before requesting this consultation.",
+    "consultWalletBalance": "Wallet balance",
+    "consultAmountNeeded": "Amount needed",
+    "consultCancellationDelay":
+        "Cancellation becomes available after the 30-minute waiting period.",
+    "consultRequestCancelled": "Consultation request cancelled.",
   },
   'fa': {
     "doctors": "پزشکان",
@@ -749,6 +766,23 @@ const v2Translations = <String, Map<String, String>>{
     "callCancelledNotice": "تماس لغو شد.",
     "callEndedBeforeConnection": "تماس پیش از برقراری اتصال پایان یافت.",
     "photoMessage": "عکس",
+    "consultSend": "ارسال درخواست",
+    "consultSendDetail": "منتظر بمانید تا پزشک درخواست شما را بپذیرد.",
+    "consultWalletAdd": "افزودن موجودی",
+    "consultFee": "هزینه",
+    "consultMessageLocked": "پیام‌رسانی پس از پذیرش پزشک فعال می‌شود.",
+    "consultKeepRequest": "نگه داشتن درخواست",
+    "consultCancelQuestion": "درخواست مشاوره لغو شود؟",
+    "consultCancelDetail":
+        "درخواست به {name} لغو و مبلغ رزروشده به کیف پول شما بازگردانده می‌شود.",
+    "consultInsufficient": "موجودی کیف پول کافی نیست",
+    "consultInsufficientDetail":
+        "پیش از درخواست مشاوره کیف پولتان را شارژ کنید.",
+    "consultWalletBalance": "موجودی کیف پول",
+    "consultAmountNeeded": "مبلغ موردنیاز",
+    "consultCancellationDelay":
+        "پس از ۳۰ دقیقه انتظار می‌توانید درخواست را لغو کنید.",
+    "consultRequestCancelled": "درخواست مشاوره لغو شد.",
   },
   'ur': {
     "doctors": "ڈاکٹرز",
@@ -1120,5 +1154,22 @@ const v2Translations = <String, Map<String, String>>{
     "callCancelledNotice": "کال منسوخ ہو گئی۔",
     "callEndedBeforeConnection": "کال منسلک ہونے سے پہلے ختم ہو گئی۔",
     "photoMessage": "تصویر",
+    "consultSend": "درخواست بھیجیں",
+    "consultSendDetail": "ڈاکٹر کے درخواست قبول کرنے کا انتظار کریں۔",
+    "consultWalletAdd": "رقم شامل کریں",
+    "consultFee": "فیس",
+    "consultMessageLocked": "ڈاکٹر کے قبول کرنے پر پیغام رسانی کھلے گی۔",
+    "consultKeepRequest": "درخواست برقرار رکھیں",
+    "consultCancelQuestion": "مشاورت کی درخواست منسوخ کریں؟",
+    "consultCancelDetail":
+        "{name} کو بھیجی درخواست منسوخ ہو جائے گی اور محفوظ فیس آپ کے والٹ میں واپس آ جائے گی۔",
+    "consultInsufficient": "والٹ میں رقم ناکافی ہے",
+    "consultInsufficientDetail":
+        "مشاورت کی درخواست سے پہلے اپنے والٹ میں رقم شامل کریں۔",
+    "consultWalletBalance": "والٹ بیلنس",
+    "consultAmountNeeded": "درکار رقم",
+    "consultCancellationDelay":
+        "۳۰ منٹ کے انتظار کے بعد درخواست منسوخ کی جا سکتی ہے۔",
+    "consultRequestCancelled": "مشاورت کی درخواست منسوخ ہو گئی۔",
   },
 };

@@ -232,7 +232,10 @@ class ChatRepository {
           .eq('uid', doctorId)
           .maybeSingle();
       final name = user?['name']?.toString().trim();
-      return name == null || name.isEmpty ? 'Your doctor' : 'Dr. $name';
+      if (name == null || name.isEmpty) return 'Your doctor';
+      return RegExp(r'^dr\.?\s', caseSensitive: false).hasMatch(name)
+          ? name
+          : 'Dr. $name';
     } on PostgrestException {
       return 'Your doctor';
     }

@@ -1856,10 +1856,13 @@ class _ChatRoomScreenState extends State<ChatRoomScreen>
     WidgetsBinding.instance.addPostFrameCallback((_) {
       if (!mounted) return;
       final navigator = Navigator.of(context);
-      if (navigator.canPop()) {
-        navigator.popUntil((route) => route.isFirst);
-      } else {
+      final chatRoute = ModalRoute.of(context);
+      if (chatRoute == null || chatRoute.isFirst) {
         AuthNavigator.goToCorrectScreen(context);
+      } else if (chatRoute.isActive) {
+        // The home coordinator may already have opened the receipt dialog.
+        // Remove the completed chat route without dismissing that dialog.
+        navigator.removeRoute(chatRoute);
       }
     });
   }
@@ -2247,14 +2250,15 @@ class _ChatRoomScreenState extends State<ChatRoomScreen>
         : CachedNetworkImageProvider(value);
   }
 
+  bool get _isConnected =>
+      _session?.bookingStatus == 'accepted' || _session?.isInProgress == true;
+
   V2WallpaperState get _wallpaper {
     if (_attachmentsOpen) return V2WallpaperState.attachments;
     if (_session?.bookingStatus == 'pending')
       return V2WallpaperState.waitingFull;
     if (_messages.isNotEmpty) return V2WallpaperState.conversation;
-    return _session?.isInProgress == true
-        ? V2WallpaperState.connected
-        : V2WallpaperState.draft;
+    return _isConnected ? V2WallpaperState.connected : V2WallpaperState.draft;
   }
 
   @override
@@ -2329,13 +2333,13 @@ class _ChatRoomScreenState extends State<ChatRoomScreen>
                     child: _messages.isEmpty
                         ? _EmptyChat(
                             peerName: widget.peerName,
-                            connected: _session?.isInProgress == true,
+                            connected: _isConnected,
                           )
                         : ListView.builder(
                             controller: _scrollController,
                             keyboardDismissBehavior:
                                 ScrollViewKeyboardDismissBehavior.onDrag,
-                            padding: const EdgeInsets.fromLTRB(8, 8, 8, 16),
+                            padding: const EdgeInsets.fromLTRB(24, 9, 24, 20),
                             itemCount:
                                 _messages.length + (_loadingOlder ? 1 : 0),
                             itemBuilder: (context, index) {
@@ -2529,7 +2533,8 @@ class _ChatRoomScreenState extends State<ChatRoomScreen>
     final strings = V2Strings.of(context);
     final inProgress = _session?.isInProgress == true;
     final canCall = inProgress || _session?.isFollowUpOpen == true;
-    final locked = _session?.isFollowUpUpcoming == true && !canCall;
+    final locked =
+        !canCall && (_isConnected || _session?.isFollowUpUpcoming == true);
     final activeCall =
         widget.onReturnToCall != null && _session?.callEndedAt == null;
     return PreferredSize(
@@ -2559,19 +2564,19 @@ class _ChatRoomScreenState extends State<ChatRoomScreen>
               showVideo: canCall,
               onVideo: _callStarting ? null : _startVideoCall,
               trailing: activeCall
-                  ? FilledButton(
+                  ? V2IconAction(
+                      label: strings['callActive'],
                       onPressed: widget.onReturnToCall,
-                      child: Text(strings['callActive']),
+                      fill: V2Colors.paleBlue,
+                      art: const V2Artwork('video', width: 23),
                     )
                   : locked
-                  ? V2IconAction(
-                      label: strings['video'],
+                  ? V2LockedVideoAction(
+                      label: strings['callLocked'],
                       onPressed: () =>
                           ScaffoldMessenger.of(context).showSnackBar(
                             SnackBar(content: Text(strings['callLocked'])),
                           ),
-                      fill: V2Colors.neutral,
-                      art: const Icon(Icons.lock_rounded, size: 19),
                     )
                   : _callStarting
                   ? const SizedBox.square(

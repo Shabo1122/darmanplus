@@ -347,5 +347,19 @@
   "callTimedOut": "جواب نہیں ملا۔ کال کا وقت ختم ہو گیا۔",
   "callCancelledNotice": "کال منسوخ ہو گئی۔",
   "callEndedBeforeConnection": "کال منسلک ہونے سے پہلے ختم ہو گئی۔",
-  "photoMessage": "تصویر"
+  "photoMessage": "تصویر",
+  "consultSend": "درخواست بھیجیں",
+  "consultSendDetail": "ڈاکٹر کے درخواست قبول کرنے کا انتظار کریں۔",
+  "consultWalletAdd": "رقم شامل کریں",
+  "consultFee": "فیس",
+  "consultMessageLocked": "ڈاکٹر کے قبول کرنے پر پیغام رسانی کھلے گی۔",
+  "consultKeepRequest": "درخواست برقرار رکھیں",
+  "consultCancelQuestion": "مشاورت کی درخواست منسوخ کریں؟",
+  "consultCancelDetail": "{name} کو بھیجی درخواست منسوخ ہو جائے گی اور محفوظ فیس آپ کے والٹ میں واپس آ جائے گی۔",
+  "consultInsufficient": "والٹ میں رقم ناکافی ہے",
+  "consultInsufficientDetail": "مشاورت کی درخواست سے پہلے اپنے والٹ میں رقم شامل کریں۔",
+  "consultWalletBalance": "والٹ بیلنس",
+  "consultAmountNeeded": "درکار رقم",
+  "consultCancellationDelay": "۳۰ منٹ کے انتظار کے بعد درخواست منسوخ کی جا سکتی ہے۔",
+  "consultRequestCancelled": "مشاورت کی درخواست منسوخ ہو گئی۔"
 }

@@ -281,6 +281,44 @@ class V2ChatHeader extends StatelessWidget {
   );
 }
 
+class V2LockedVideoAction extends StatelessWidget {
+  const V2LockedVideoAction({super.key, required this.label, this.onPressed});
+
+  final String label;
+  final VoidCallback? onPressed;
+
+  @override
+  Widget build(BuildContext context) => V2IconAction(
+    label: label,
+    onPressed: onPressed,
+    fill: V2Colors.neutral,
+    art: const SizedBox.square(
+      dimension: 44,
+      child: Stack(
+        children: [
+          Center(child: V2Artwork('consult_video_disabled', width: 23)),
+          PositionedDirectional(
+            bottom: 1,
+            end: 1,
+            child: DecoratedBox(
+              decoration: BoxDecoration(
+                shape: BoxShape.circle,
+                color: V2Colors.surface,
+              ),
+              child: SizedBox.square(
+                dimension: 15,
+                child: Center(
+                  child: V2Artwork('consult_video_lock', width: 10),
+                ),
+              ),
+            ),
+          ),
+        ],
+      ),
+    ),
+  );
+}
+
 class V2DateMarker extends StatelessWidget {
   const V2DateMarker(this.label, {super.key});
   final String label;

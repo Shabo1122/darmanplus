@@ -347,5 +347,19 @@
   "callTimedOut": "پاسخی دریافت نشد و زمان تماس به پایان رسید.",
   "callCancelledNotice": "تماس لغو شد.",
   "callEndedBeforeConnection": "تماس پیش از برقراری اتصال پایان یافت.",
-  "photoMessage": "عکس"
+  "photoMessage": "عکس",
+  "consultSend": "ارسال درخواست",
+  "consultSendDetail": "منتظر بمانید تا پزشک درخواست شما را بپذیرد.",
+  "consultWalletAdd": "افزودن موجودی",
+  "consultFee": "هزینه",
+  "consultMessageLocked": "پیام‌رسانی پس از پذیرش پزشک فعال می‌شود.",
+  "consultKeepRequest": "نگه داشتن درخواست",
+  "consultCancelQuestion": "درخواست مشاوره لغو شود؟",
+  "consultCancelDetail": "درخواست به {name} لغو و مبلغ رزروشده به کیف پول شما بازگردانده می‌شود.",
+  "consultInsufficient": "موجودی کیف پول کافی نیست",
+  "consultInsufficientDetail": "پیش از درخواست مشاوره کیف پولتان را شارژ کنید.",
+  "consultWalletBalance": "موجودی کیف پول",
+  "consultAmountNeeded": "مبلغ موردنیاز",
+  "consultCancellationDelay": "پس از ۳۰ دقیقه انتظار می‌توانید درخواست را لغو کنید.",
+  "consultRequestCancelled": "درخواست مشاوره لغو شد."
 }

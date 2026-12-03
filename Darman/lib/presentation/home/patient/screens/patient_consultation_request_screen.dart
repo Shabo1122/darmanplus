@@ -3,7 +3,6 @@ import 'dart:async';
 
 import 'package:darmaan/core/models/booking_model.dart';
 import 'package:darmaan/core/models/user_model.dart';
-import 'package:darmaan/core/theme/app_colors.dart';
 import 'package:darmaan/design_v2/chat.dart';
 import 'package:darmaan/design_v2/foundation.dart';
 import 'package:darmaan/design_v2/localization.dart';
@@ -11,14 +10,12 @@ import 'package:darmaan/core/utils/app_error_message.dart';
 import 'package:darmaan/presentation/home/chat/chat_room.dart';
 import 'package:darmaan/presentation/home/patient/repository/patient_repository.dart';
 import 'package:darmaan/presentation/home/patient/screens/doctor_details_screen.dart';
-import 'package:darmaan/presentation/home/wallet/screens/add_money_screen.dart';
 import 'package:darmaan/presentation/home/wallet/screens/jazzcash_payment_screen.dart';
 import 'package:darmaan/widgets/guest_access.dart';
 import 'package:darmaan/widgets/app_shimmer.dart';
 import 'package:flutter/material.dart';
 import 'package:darmaan/widgets/app_icon.dart';
-import 'package:google_fonts/google_fonts.dart';
-import 'package:intl/intl.dart';
+import 'package:intl/intl.dart' show NumberFormat;
 import 'package:supabase_flutter/supabase_flutter.dart';
 import 'package:cached_network_image/cached_network_image.dart';
 
@@ -52,6 +49,7 @@ class _PatientConsultationRequestScreenState
   int _serverClockSyncGeneration = 0;
 
   BookingModel? _booking;
+  String? _enteredChatFor;
   UserModel? _patient;
   bool _loading = true;
   bool _requesting = false;
@@ -64,7 +62,14 @@ class _PatientConsultationRequestScreenState
   bool get _chatUnlocked =>
       _booking?.status == BookingStatus.accepted ||
       _booking?.status == BookingStatus.inProgress ||
-      _booking?.isFollowUpOpen == true;
+      _booking?.isFollowUpOpen == true ||
+      (_booking?.status == BookingStatus.completed &&
+          _enteredChatFor == _booking?.id);
+
+  void _setBooking(BookingModel? booking) {
+    _booking = booking;
+    if (_chatUnlocked) _enteredChatFor = booking?.id;
+  }
 
   String get _subtitle {
     final values = [doctor.specialization, doctor.title]
@@ -159,6 +164,10 @@ class _PatientConsultationRequestScreenState
   }
 
   Future<void> _load() async {
+    setState(() {
+      _loading = true;
+      _error = null;
+    });
     try {
       final initialBooking = widget.initialBooking;
       final booking =
@@ -170,7 +179,7 @@ class _PatientConsultationRequestScreenState
       if (!_isGuest) patient = await _repository.getPatientProfile();
       if (!mounted) return;
       setState(() {
-        _booking = booking;
+        _setBooking(booking);
         _patient = patient;
       });
       if (booking != null) {
@@ -195,7 +204,7 @@ class _PatientConsultationRequestScreenState
           (booking) {
             if (!mounted) return;
             final wasPending = _isPending;
-            setState(() => _booking = booking);
+            setState(() => _setBooking(booking));
             if (booking.status != BookingStatus.pending) {
               _serverClockSyncGeneration++;
               _countdownTimer?.cancel();
@@ -264,7 +273,7 @@ class _PatientConsultationRequestScreenState
     try {
       final booking = await _repository.createBooking(doctorId: doctor.uid);
       if (!mounted) return;
-      setState(() => _booking = booking);
+      setState(() => _setBooking(booking));
       _watch(booking.id);
       await _syncServerClock();
       unawaited(_refreshPatientProfile());
@@ -335,254 +344,111 @@ class _PatientConsultationRequestScreenState
     await showDialog<void>(
       context: context,
       useRootNavigator: false,
-      barrierColor: Colors.black.withValues(alpha: 0.48),
-      builder: (dialogContext) => Dialog(
-        elevation: 0,
-        backgroundColor: Colors.transparent,
-        insetPadding: const EdgeInsets.symmetric(horizontal: 24),
-        child: Container(
-          width: double.infinity,
-          padding: const EdgeInsets.fromLTRB(22, 27, 22, 20),
-          decoration: BoxDecoration(
-            color: Colors.white,
-            borderRadius: BorderRadius.circular(24),
-          ),
-          child: Column(
-            mainAxisSize: MainAxisSize.min,
-            children: [
-              Container(
-                width: 58,
-                height: 58,
-                decoration: BoxDecoration(
-                  color: AppColors.brand.withValues(alpha: 0.08),
-                  shape: BoxShape.circle,
+      barrierColor: Colors.black.withValues(alpha: .48),
+      builder: (dialogContext) => V2Localized(
+        child: V2Surface(
+          child: Builder(
+            builder: (context) {
+              final strings = V2Strings.of(context);
+              return Dialog(
+                backgroundColor: V2Colors.surface,
+                shape: RoundedRectangleBorder(
+                  borderRadius: BorderRadius.circular(24),
                 ),
-                child: const AppIcon(
-                  Icons.account_balance_wallet_outlined,
-                  color: AppColors.brand,
-                  size: 27,
-                ),
-              ),
-              const SizedBox(height: 17),
-              Text(
-                'Insufficient wallet balance',
-                textAlign: TextAlign.center,
-                style: GoogleFonts.outfit(
-                  fontSize: 19,
-                  fontWeight: FontWeight.w500,
-                  color: AppColors.textPrimary,
-                ),
-              ),
-              const SizedBox(height: 7),
-              Text(
-                'Add funds to your wallet before requesting this consultation.',
-                textAlign: TextAlign.center,
-                style: GoogleFonts.outfit(
-                  fontSize: 13,
-                  height: 1.45,
-                  color: AppColors.textSecondary,
-                ),
-              ),
-              const SizedBox(height: 20),
-              Container(
-                padding: const EdgeInsets.all(14),
-                decoration: BoxDecoration(
-                  color: const Color(0xFFF7F8FA),
-                  borderRadius: BorderRadius.circular(15),
-                ),
-                child: Column(
-                  children: [
-                    _BalanceDialogRow(
-                      label: 'Consultation fee',
-                      value: 'Rs. ${money.format(safeRequired)}',
-                    ),
-                    const Divider(height: 22, color: Color(0xFFE7EAEE)),
-                    _BalanceDialogRow(
-                      label: 'Wallet balance',
-                      value: 'Rs. ${money.format(safeAvailable)}',
-                    ),
-                  ],
-                ),
-              ),
-              const SizedBox(height: 12),
-              Container(
-                width: double.infinity,
-                padding: const EdgeInsets.symmetric(vertical: 13),
-                decoration: BoxDecoration(
-                  color: AppColors.brand.withValues(alpha: 0.055),
-                  borderRadius: BorderRadius.circular(13),
-                ),
-                child: Column(
-                  children: [
-                    Text(
-                      'AMOUNT NEEDED',
-                      style: GoogleFonts.outfit(
-                        fontSize: 9.5,
-                        fontWeight: FontWeight.w500,
-                        letterSpacing: 0.8,
-                        color: AppColors.textSecondary,
+                insetPadding: const EdgeInsets.symmetric(horizontal: 24),
+                child: SingleChildScrollView(
+                  padding: const EdgeInsets.all(24),
+                  child: Column(
+                    mainAxisSize: MainAxisSize.min,
+                    spacing: 12,
+                    children: [
+                      const V2Artwork('consult_wallet', width: 28),
+                      Text(
+                        strings['consultInsufficient'],
+                        textAlign: TextAlign.center,
+                        style: v2Type(20, 26, weight: FontWeight.w500),
                       ),
-                    ),
-                    const SizedBox(height: 3),
-                    Text(
-                      'Rs. ${money.format(safeShortfall)}',
-                      style: GoogleFonts.outfit(
-                        fontSize: 20,
-                        fontWeight: FontWeight.w500,
-                        color: AppColors.textPrimary,
+                      Text(
+                        strings['consultInsufficientDetail'],
+                        textAlign: TextAlign.center,
+                        style: v2Type(14, 20, color: V2Colors.detail),
                       ),
-                    ),
-                  ],
-                ),
-              ),
-              const SizedBox(height: 20),
-              SizedBox(
-                width: double.infinity,
-                height: 48,
-                child: FilledButton(
-                  onPressed: () => Navigator.pop(dialogContext),
-                  style: FilledButton.styleFrom(
-                    elevation: 0,
-                    backgroundColor: const Color(0xFFF2F4F6),
-                    foregroundColor: AppColors.textPrimary,
-                    shape: RoundedRectangleBorder(
-                      borderRadius: BorderRadius.circular(13),
-                    ),
-                  ),
-                  child: Text(
-                    'Got it',
-                    style: GoogleFonts.outfit(
-                      fontSize: 13.5,
-                      fontWeight: FontWeight.w500,
-                    ),
+                      DecoratedBox(
+                        decoration: BoxDecoration(
+                          color: V2Colors.neutral,
+                          borderRadius: BorderRadius.circular(15),
+                        ),
+                        child: Padding(
+                          padding: const EdgeInsets.all(14),
+                          child: Column(
+                            spacing: 8,
+                            children: [
+                              _BalanceDialogRow(
+                                label: strings['doctorConsultationFee'],
+                                value: 'Rs. ${money.format(safeRequired)}',
+                              ),
+                              _BalanceDialogRow(
+                                label: strings['consultWalletBalance'],
+                                value: 'Rs. ${money.format(safeAvailable)}',
+                              ),
+                              _BalanceDialogRow(
+                                label: strings['consultAmountNeeded'],
+                                value: 'Rs. ${money.format(safeShortfall)}',
+                              ),
+                            ],
+                          ),
+                        ),
+                      ),
+                      V2PrimaryButton(
+                        label: strings['done'],
+                        onPressed: () => Navigator.pop(dialogContext),
+                      ),
+                    ],
                   ),
                 ),
-              ),
-            ],
+              );
+            },
           ),
         ),
       ),
     );
   }
 
-  // Drop-in replacement for _cancelRequest(). Assumes the surrounding class
-  // already has: _booking, _cancelling, doctor, _repository,
-  // _bookingSubscription, _show(), _message(), and the usual
-  // AppColors / GoogleFonts imports used elsewhere in this file.
-
   Future<void> _cancelRequest() async {
+    final locale = V2LocaleHost.of(context)?.value;
+    final strings = V2Strings.forLocale(locale);
     final booking = _booking;
     if (booking == null || _cancelling) return;
     if (!_canCancelPendingRequest) {
-      _show(
-        'Cancellation becomes available after the 30-minute waiting period.',
-      );
+      _show(strings['consultCancellationDelay']);
       return;
     }
 
-    final confirmed = await showDialog<bool>(
+    final confirmed = await showModalBottomSheet<bool>(
       context: context,
-      barrierColor: Colors.black.withValues(alpha: .5),
-      builder: (dialogContext) => Dialog(
-        elevation: 0,
-        backgroundColor: Colors.transparent,
-        insetPadding: const EdgeInsets.symmetric(horizontal: 24),
-        child: Container(
-          padding: const EdgeInsets.fromLTRB(24, 28, 24, 22),
-          decoration: BoxDecoration(
-            color: Colors.white,
-            borderRadius: BorderRadius.circular(22),
-          ),
-          child: Column(
-            mainAxisSize: MainAxisSize.min,
-            children: [
-              Container(
-                width: 56,
-                height: 56,
-                decoration: const BoxDecoration(
-                  color: Color(0xFFFCEEED),
-                  shape: BoxShape.circle,
+      backgroundColor: Colors.transparent,
+      barrierColor: V2AuthSheet.scrim,
+      useSafeArea: true,
+      isScrollControlled: true,
+      builder: (_) => V2Localized(
+        child: V2Surface(
+          child: Builder(
+            builder: (context) {
+              final strings = V2Strings.of(context);
+              return V2ConfirmationSheet(
+                title: strings['consultCancelQuestion'],
+                description: strings['consultCancelDetail'].replaceFirst(
+                  '{name}',
+                  doctor.name,
                 ),
-                child: const AppIcon(
-                  Icons.event_busy_rounded,
-                  color: Color(0xFFE0503C),
-                  size: 26,
-                ),
-              ),
-              const SizedBox(height: 17),
-              Text(
-                'Cancel consultation request?',
-                textAlign: TextAlign.center,
-                style: GoogleFonts.outfit(
-                  fontSize: 18,
-                  fontWeight: FontWeight.w500,
-                  color: AppColors.textPrimary,
-                ),
-              ),
-              const SizedBox(height: 8),
-              Text(
-                'Your request to ${doctor.name} will be cancelled and the reserved fee will return to your wallet.',
-                textAlign: TextAlign.center,
-                style: GoogleFonts.outfit(
-                  fontSize: 13,
-                  height: 1.45,
-                  color: AppColors.textSecondary,
-                ),
-              ),
-              const SizedBox(height: 24),
-              Row(
-                children: [
-                  // Cancel request — de-emphasized, outlined, left side.
-                  Expanded(
-                    child: SizedBox(
-                      height: 46,
-                      child: OutlinedButton(
-                        onPressed: () => Navigator.pop(dialogContext, true),
-                        style: OutlinedButton.styleFrom(
-                          side: const BorderSide(color: Color(0xFFE3E7EC)),
-                          foregroundColor: AppColors.textSecondary,
-                          shape: RoundedRectangleBorder(
-                            borderRadius: BorderRadius.circular(13),
-                          ),
-                        ),
-                        child: Text(
-                          'Cancel',
-                          style: GoogleFonts.outfit(
-                            fontSize: 13.5,
-                            fontWeight: FontWeight.w500,
-                          ),
-                        ),
-                      ),
-                    ),
-                  ),
-                  const SizedBox(width: 10),
-                  // Keep request — primary action, filled brand color, right side.
-                  Expanded(
-                    child: SizedBox(
-                      height: 46,
-                      child: FilledButton(
-                        onPressed: () => Navigator.pop(dialogContext, false),
-                        style: FilledButton.styleFrom(
-                          backgroundColor: AppColors.brand,
-                          foregroundColor: Colors.white,
-                          elevation: 0,
-                          shape: RoundedRectangleBorder(
-                            borderRadius: BorderRadius.circular(13),
-                          ),
-                        ),
-                        child: Text(
-                          'Keep request',
-                          style: GoogleFonts.outfit(
-                            fontSize: 13.5,
-                            fontWeight: FontWeight.w500,
-                          ),
-                        ),
-                      ),
-                    ),
-                  ),
-                ],
-              ),
-            ],
+                cancelLabel: strings['consultKeepRequest'],
+                confirmLabel: strings['cancelRequest'],
+                icon: const V2Artwork('pending_schedule', width: 24),
+                destructive: true,
+                onCancel: () => Navigator.pop(context, false),
+                onConfirm: () => Navigator.pop(context, true),
+              );
+            },
           ),
         ),
       ),
@@ -595,9 +461,9 @@ class _PatientConsultationRequestScreenState
       await _repository.cancelPendingBooking(booking.id);
       await _bookingSubscription?.cancel();
       if (!mounted) return;
-      setState(() => _booking = null);
+      setState(() => _setBooking(null));
       unawaited(_refreshPatientProfile());
-      _show('Consultation request cancelled.');
+      _show(strings['consultRequestCancelled']);
     } catch (error) {
       if (mounted) _show(_message(error));
     } finally {
@@ -654,143 +520,65 @@ class _PatientConsultationRequestScreenState
       );
     }
 
+    final strings = V2Strings.of(context);
+    final photo = doctor.profileImage?.trim();
     return Scaffold(
-      backgroundColor: const Color(0xFFF0EEEA),
-      appBar: _appBar(),
-      body: _loading
-          ? const AppProfileShimmer()
-          : _error != null
-          ? _ErrorState(message: _error!, retry: _load)
-          : Column(
-              children: [
-                Expanded(
-                  child: _ConversationPrelude(
-                    doctorName: doctor.name,
+      backgroundColor: V2Colors.chatBacking,
+      body: Column(
+        children: [
+          ColoredBox(
+            color: V2Colors.surface,
+            child: SafeArea(
+              bottom: false,
+              child: Padding(
+                padding: const EdgeInsets.only(top: 11, bottom: 15),
+                child: V2ChatHeader(
+                  name: doctor.name,
+                  specialty: _subtitle,
+                  backLabel: strings['back'],
+                  videoLabel: strings['callLocked'],
+                  verifiedLabel: strings['verified'],
+                  onBack: () => Navigator.maybePop(context),
+                  onVideo: null,
+                  verified: doctor.isDoctorVerified,
+                  avatar: photo == null || photo.isEmpty
+                      ? null
+                      : CachedNetworkImageProvider(photo),
+                  avatarFallback: const V2Artwork('profile', width: 23),
+                  onPeerTap: _openDoctorProfile,
+                  trailing: V2LockedVideoAction(label: strings['callLocked']),
+                ),
+              ),
+            ),
+          ),
+          Expanded(
+            child: _loading
+                ? const AppProfileShimmer()
+                : _error != null
+                ? _ErrorState(message: _error!, retry: _load)
+                : _ConversationPrelude(
                     pending: _isPending,
                     requesting: _requesting,
                     doctorAvailable: doctor.isAvailable,
                     cancellationRemaining: _cancellationRemaining,
-                    serverTimeReady: _serverTimeAtSync != null,
                     canCancel: _canCancelPendingRequest,
                     cancelling: _cancelling,
                     onRequest: _requestConsultation,
                     onCancel: _cancelRequest,
+                    wallet: _isPending
+                        ? null
+                        : _WalletFeeBar(
+                            balance: _patient?.walletBalance,
+                            fee: doctor.consultationFee ?? 0,
+                            onAdd: _openAddMoney,
+                          ),
                   ),
-                ),
-                _WalletFeeBar(
-                  balance: _patient?.walletBalance,
-                  fee: doctor.consultationFee ?? 0,
-                  onAdd: _openAddMoney,
-                ),
-                const _DisabledComposer(),
-              ],
-            ),
-    );
-  }
-
-  PreferredSizeWidget _appBar() => AppBar(
-    backgroundColor: Colors.white,
-    surfaceTintColor: Colors.white,
-    elevation: 0,
-    scrolledUnderElevation: .5,
-    toolbarHeight: 56,
-    leading: IconButton(
-      onPressed: () => Navigator.pop(context),
-      icon: const AppIcon(Icons.arrow_back_rounded),
-    ),
-    titleSpacing: 0,
-    title: InkWell(
-      onTap: _openDoctorProfile,
-      borderRadius: BorderRadius.circular(12),
-      child: Row(
-        children: [
-          Stack(
-            clipBehavior: Clip.none,
-            children: [
-              CircleAvatar(
-                radius: 20,
-                backgroundColor: const Color(0xFFF1F3F5),
-                backgroundImage: doctor.profileImage?.trim().isNotEmpty == true
-                    ? CachedNetworkImageProvider(doctor.profileImage!)
-                    : null,
-                child: doctor.profileImage?.trim().isNotEmpty == true
-                    ? null
-                    : const AppIcon(
-                        Icons.person_rounded,
-                        color: AppColors.brand,
-                      ),
-              ),
-              Positioned(
-                right: 0,
-                bottom: 1,
-                child: Container(
-                  width: 11,
-                  height: 11,
-                  decoration: BoxDecoration(
-                    color: doctor.isAvailable
-                        ? const Color(0xFF20C86B)
-                        : const Color(0xFF9AA3AE),
-                    shape: BoxShape.circle,
-                    border: Border.all(color: Colors.white, width: 2),
-                  ),
-                ),
-              ),
-            ],
           ),
-          const SizedBox(width: 11),
-          Expanded(
-            child: Column(
-              mainAxisSize: MainAxisSize.min,
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                Row(
-                  children: [
-                    Flexible(
-                      child: Text(
-                        doctor.name,
-                        maxLines: 1,
-                        overflow: TextOverflow.ellipsis,
-                        style: GoogleFonts.outfit(
-                          fontSize: 15,
-                          fontWeight: FontWeight.w500,
-                          color: AppColors.textPrimary,
-                        ),
-                      ),
-                    ),
-                    if (doctor.isDoctorVerified) ...[
-                      const SizedBox(width: 4),
-                      const AppIcon(
-                        Icons.verified_rounded,
-                        size: 16,
-                        color: AppColors.brand,
-                      ),
-                    ],
-                  ],
-                ),
-                const SizedBox(height: 2),
-                Text(
-                  _subtitle,
-                  maxLines: 1,
-                  overflow: TextOverflow.ellipsis,
-                  style: GoogleFonts.outfit(
-                    fontSize: 9.8,
-                    color: AppColors.textSecondary,
-                  ),
-                ),
-              ],
-            ),
-          ),
+          if (!_loading && _error == null) const _LockedComposer(),
         ],
       ),
-    ),
-    actions: const [
-      _DisabledHeaderAction(
-        icon: Icons.videocam_outlined,
-        label: 'Video call unlocks after consultation starts',
-      ),
-      SizedBox(width: 4),
-    ],
-  );
+    );
+  }
 }
 
 class _BalanceDialogRow extends StatelessWidget {
@@ -801,22 +589,17 @@ class _BalanceDialogRow extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) => Row(
+    spacing: 8,
     children: [
       Expanded(
-        child: Text(
-          label,
-          style: GoogleFonts.outfit(
-            fontSize: 12.5,
-            color: AppColors.textSecondary,
-          ),
-        ),
+        child: Text(label, style: v2Type(13, 18, color: V2Colors.detail)),
       ),
-      Text(
-        value,
-        style: GoogleFonts.outfit(
-          fontSize: 13,
-          fontWeight: FontWeight.w500,
-          color: AppColors.textPrimary,
+      Flexible(
+        child: Text(
+          value,
+          textDirection: TextDirection.ltr,
+          textAlign: TextAlign.end,
+          style: v2Type(15, 20, weight: FontWeight.w500),
         ),
       ),
     ],
@@ -825,284 +608,167 @@ class _BalanceDialogRow extends StatelessWidget {
 
 class _ConversationPrelude extends StatelessWidget {
   const _ConversationPrelude({
-    required this.doctorName,
     required this.pending,
     required this.requesting,
     required this.doctorAvailable,
     required this.cancellationRemaining,
-    required this.serverTimeReady,
     required this.canCancel,
     required this.cancelling,
     required this.onRequest,
     required this.onCancel,
+    this.wallet,
   });
 
-  final String doctorName;
   final bool pending;
   final bool requesting;
   final bool doctorAvailable;
   final Duration? cancellationRemaining;
-  final bool serverTimeReady;
   final bool canCancel;
   final bool cancelling;
   final VoidCallback onRequest;
   final VoidCallback onCancel;
+  final Widget? wallet;
 
   @override
-  Widget build(BuildContext context) => V2ChatWallpaper(
-    state: pending
-        ? (cancellationRemaining == null ||
-                  cancellationRemaining == const Duration(minutes: 30)
-              ? V2WallpaperState.waitingFull
-              : V2WallpaperState.waitingPartial)
-        : V2WallpaperState.request,
-    child: Column(
-      children: [
-        Padding(
-          padding: const EdgeInsets.only(top: 15),
-          child: V2DateMarker(V2Strings.of(context)['today']),
-        ),
-        Expanded(
-          child: LayoutBuilder(
-            builder: (context, constraints) => SingleChildScrollView(
-              padding: const EdgeInsets.fromLTRB(24, 18, 24, 22),
-              child: ConstrainedBox(
-                constraints: BoxConstraints(
-                  minHeight: constraints.maxHeight > 40
-                      ? constraints.maxHeight - 40
-                      : 0,
-                ),
-                child: Center(
-                  child: Transform.translate(
-                    offset: const Offset(0, 16),
-                    child: pending
-                        ? _PendingRequestStatus(
-                            remaining: cancellationRemaining,
-                            serverTimeReady: serverTimeReady,
-                            canCancel: canCancel,
-                            cancelling: cancelling,
-                            onCancel: onCancel,
-                          )
-                        : _StartConversationPrompt(
-                            doctorName: doctorName,
-                            requesting: requesting,
-                            doctorAvailable: doctorAvailable,
-                            onRequest: onRequest,
-                          ),
+  Widget build(BuildContext context) {
+    final strings = V2Strings.of(context);
+    final state = !pending
+        ? V2WallpaperState.request
+        : cancellationRemaining == null ||
+              (cancellationRemaining!.inMilliseconds + 999) ~/ 1000 >= 1800
+        ? V2WallpaperState.waitingFull
+        : V2WallpaperState.waitingPartial;
+    return V2ChatWallpaper(
+      state: state,
+      child: LayoutBuilder(
+        builder: (context, bounds) {
+          final statusTop =
+              (bounds.maxHeight * (pending ? 212 / 613 : 218 / 613)).clamp(
+                68.0,
+                pending ? 212.0 : 218.0,
+              );
+          return Column(
+            children: [
+              Expanded(
+                child: SingleChildScrollView(
+                  padding: const EdgeInsets.fromLTRB(24, 18, 24, 12),
+                  child: Column(
+                    children: [
+                      V2DateMarker(strings['today']),
+                      SizedBox(height: statusTop - 45),
+                      if (pending)
+                        _PendingRequestStatus(
+                          remaining: cancellationRemaining,
+                          canCancel: canCancel,
+                          cancelling: cancelling,
+                          onCancel: onCancel,
+                        )
+                      else
+                        _RequestPrompt(
+                          available: doctorAvailable,
+                          requesting: requesting,
+                          onRequest: onRequest,
+                        ),
+                    ],
                   ),
                 ),
               ),
-            ),
-          ),
-        ),
-      ],
-    ),
-  );
+              if (wallet case final panel?)
+                Padding(
+                  padding: const EdgeInsets.fromLTRB(24, 0, 24, 13),
+                  child: panel,
+                ),
+            ],
+          );
+        },
+      ),
+    );
+  }
 }
 
-class _StartConversationPrompt extends StatefulWidget {
-  const _StartConversationPrompt({
-    required this.doctorName,
+class _RequestPrompt extends StatelessWidget {
+  const _RequestPrompt({
+    required this.available,
     required this.requesting,
-    required this.doctorAvailable,
     required this.onRequest,
   });
-
-  final String doctorName;
+  final bool available;
   final bool requesting;
-  final bool doctorAvailable;
   final VoidCallback onRequest;
 
   @override
-  State<_StartConversationPrompt> createState() =>
-      _StartConversationPromptState();
-}
-
-class _StartConversationPromptState extends State<_StartConversationPrompt>
-    with SingleTickerProviderStateMixin {
-  static const _blue = Color(0xFF007EFE);
-
-  late final AnimationController _pulseController;
-  bool _animationsDisabled = false;
-
-  String get _doctorNameWithoutTitle => widget.doctorName.trim().replaceFirst(
-    RegExp(r'^dr\.?\s+', caseSensitive: false),
-    '',
-  );
-
-  @override
-  void initState() {
-    super.initState();
-    _pulseController = AnimationController(
-      vsync: this,
-      duration: const Duration(milliseconds: 3000),
-    );
-    _syncPulseAnimation();
-  }
-
-  @override
-  void didChangeDependencies() {
-    super.didChangeDependencies();
-    final animationsDisabled =
-        MediaQuery.maybeOf(context)?.disableAnimations ?? false;
-    if (_animationsDisabled == animationsDisabled) return;
-
-    _animationsDisabled = animationsDisabled;
-    _syncPulseAnimation();
-  }
-
-  @override
-  void didUpdateWidget(covariant _StartConversationPrompt oldWidget) {
-    super.didUpdateWidget(oldWidget);
-    if (oldWidget.requesting != widget.requesting ||
-        oldWidget.doctorAvailable != widget.doctorAvailable) {
-      _syncPulseAnimation();
-    }
-  }
-
-  void _syncPulseAnimation() {
-    final shouldAnimate =
-        !_animationsDisabled && widget.doctorAvailable && !widget.requesting;
-    if (!shouldAnimate) {
-      _pulseController.stop();
-    } else if (!_pulseController.isAnimating) {
-      _pulseController.repeat();
-    }
-  }
-
-  @override
-  void dispose() {
-    _pulseController.dispose();
-    super.dispose();
-  }
-
-  @override
-  Widget build(BuildContext context) => ConstrainedBox(
-    constraints: const BoxConstraints(maxWidth: 330),
-    child: Column(
-      mainAxisSize: MainAxisSize.min,
-      children: [
-        SizedBox.square(
-          dimension: 156,
-          child: Stack(
-            alignment: Alignment.center,
-            clipBehavior: Clip.none,
-            children: [
-              if (_pulseController.isAnimating)
-                IgnorePointer(
-                  child: RepaintBoundary(
-                    child: AnimatedBuilder(
-                      animation: _pulseController,
-                      builder: (context, child) => Stack(
-                        alignment: Alignment.center,
-                        children: [
-                          _PulseRing(progress: _pulseController.value),
-                          _PulseRing(
-                            progress: (_pulseController.value + .5) % 1,
-                          ),
-                        ],
-                      ),
+  Widget build(BuildContext context) {
+    final strings = V2Strings.of(context);
+    return V2Tap(
+      label: strings['consultSend'],
+      onTap: available && !requesting ? onRequest : null,
+      radius: 18,
+      child: ConstrainedBox(
+        constraints: const BoxConstraints(maxWidth: 247),
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            DecoratedBox(
+              decoration: const BoxDecoration(
+                color: Color(0xffcadced),
+                shape: BoxShape.circle,
+              ),
+              child: SizedBox.square(
+                dimension: 106,
+                child: Center(
+                  child: DecoratedBox(
+                    decoration: BoxDecoration(
+                      color: available ? V2Colors.brand : V2Colors.muted,
+                      shape: BoxShape.circle,
                     ),
-                  ),
-                ),
-              Semantics(
-                button: true,
-                enabled: !widget.requesting && widget.doctorAvailable,
-                label: 'Request to talk to Dr $_doctorNameWithoutTitle',
-                child: Material(
-                  color: widget.doctorAvailable
-                      ? _blue
-                      : const Color(0xFFD5DBE3),
-                  elevation: widget.doctorAvailable ? 2 : 0,
-                  shadowColor: _blue.withValues(alpha: .24),
-                  shape: const CircleBorder(),
-                  clipBehavior: Clip.antiAlias,
-                  child: InkWell(
-                    onTap: widget.requesting || !widget.doctorAvailable
-                        ? null
-                        : widget.onRequest,
-                    customBorder: const CircleBorder(),
                     child: SizedBox.square(
-                      dimension: 84,
+                      dimension: 72,
                       child: Center(
-                        child: widget.requesting
+                        child: requesting
                             ? const SizedBox.square(
-                                dimension: 22,
+                                dimension: 24,
                                 child: CircularProgressIndicator(
-                                  strokeWidth: 2.3,
-                                  color: Colors.white,
+                                  color: V2Colors.surface,
+                                  strokeWidth: 2,
                                 ),
                               )
-                            : const Icon(
-                                Icons.videocam_rounded,
-                                size: 34,
-                                color: Colors.white,
+                            : const V2Artwork(
+                                'consult_request_send',
+                                width: 31,
+                                directional: true,
                               ),
                       ),
                     ),
                   ),
                 ),
               ),
-            ],
-          ),
-        ),
-        const SizedBox(height: 17),
-        Text(
-          'Request to talk',
-          textAlign: TextAlign.center,
-          style: GoogleFonts.outfit(
-            fontSize: 17,
-            height: 1.2,
-            fontWeight: FontWeight.w500,
-            color: AppColors.textPrimary,
-          ),
-        ),
-        const SizedBox(height: 7),
-        Text(
-          'Talk to Dr $_doctorNameWithoutTitle',
-          textAlign: TextAlign.center,
-          maxLines: 2,
-          overflow: TextOverflow.ellipsis,
-          style: GoogleFonts.outfit(
-            fontSize: 12.5,
-            height: 1.3,
-            fontWeight: FontWeight.w400,
-            color: AppColors.textSecondary,
-          ),
-        ),
-      ],
-    ),
-  );
-}
-
-class _PulseRing extends StatelessWidget {
-  const _PulseRing({required this.progress});
-
-  final double progress;
-
-  @override
-  Widget build(BuildContext context) {
-    final easedProgress = Curves.easeOutCubic.transform(progress);
-    final opacity = (1 - progress) * .2;
-
-    return Transform.scale(
-      scale: .9 + (.42 * easedProgress),
-      child: Opacity(
-        opacity: opacity,
-        child: Container(
-          width: 116,
-          height: 116,
-          decoration: BoxDecoration(
-            shape: BoxShape.circle,
-            color: const Color(0xFF007EFE).withValues(alpha: .32),
-            boxShadow: [
-              BoxShadow(
-                color: const Color(0xFF007EFE).withValues(alpha: .10),
-                blurRadius: 18,
-                spreadRadius: 2,
+            ),
+            const SizedBox(height: 20),
+            Text(
+              strings['consultSend'],
+              textAlign: TextAlign.center,
+              style: v2Type(
+                22,
+                28,
+                weight: FontWeight.w500,
+                tracking: -4,
+                percent: true,
               ),
-            ],
-          ),
+            ),
+            const SizedBox(height: 5),
+            Text(
+              strings[available ? 'consultSendDetail' : 'doctorOffline'],
+              textAlign: TextAlign.center,
+              style: v2Type(
+                15,
+                21,
+                weight: FontWeight.w500,
+                tracking: -2.8,
+                percent: true,
+                color: V2Colors.ink.withValues(alpha: .72),
+              ),
+            ),
+          ],
         ),
       ),
     );
@@ -1112,14 +778,12 @@ class _PulseRing extends StatelessWidget {
 class _PendingRequestStatus extends StatelessWidget {
   const _PendingRequestStatus({
     required this.remaining,
-    required this.serverTimeReady,
     required this.canCancel,
     required this.cancelling,
     required this.onCancel,
   });
 
   final Duration? remaining;
-  final bool serverTimeReady;
   final bool canCancel;
   final bool cancelling;
   final VoidCallback onCancel;
@@ -1133,8 +797,8 @@ class _PendingRequestStatus extends StatelessWidget {
         mainAxisSize: MainAxisSize.min,
         children: [
           V2ConsultationCountdown(
-            label: strings['waitForAcceptance'],
-            remaining: serverTimeReady ? remaining : null,
+            label: strings['waiting'],
+            remaining: remaining,
             total: _PatientConsultationRequestScreenState
                 ._patientCancellationDelay,
           ),
@@ -1169,91 +833,104 @@ class _WalletFeeBar extends StatelessWidget {
   final double? balance;
   final VoidCallback onAdd;
 
-  String _money(double value) => NumberFormat('#,##0.##').format(value);
-
   @override
-  Widget build(BuildContext context) => Container(
-    margin: const EdgeInsets.fromLTRB(16, 0, 16, 10),
-    padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 6),
-    decoration: BoxDecoration(
-      color: Colors.white,
-      borderRadius: BorderRadius.circular(15),
-      border: Border.all(color: const Color(0xFFEFF2F5)),
-    ),
-    child: Row(
-      children: [
-        Expanded(
-          child: GestureDetector(
-            onTap: onAdd,
-            child: _WalletMetric(
-              icon: Icons.account_balance_wallet_outlined,
-              label: 'Wallet',
-              value: balance == null ? 'Sign in' : 'Rs. ${_money(balance!)}',
-              trailing: TextButton(
-                onPressed: onAdd,
-                style: TextButton.styleFrom(
-                  minimumSize: const Size(40, 30),
-                  padding: const EdgeInsets.symmetric(horizontal: 7),
-                  foregroundColor: AppColors.brand,
-                  tapTargetSize: MaterialTapTargetSize.shrinkWrap,
-                  visualDensity: VisualDensity.compact,
-                ),
-                child: Text(
-                  'Add',
-                  style: GoogleFonts.outfit(
-                    fontSize: 11.5,
-                    fontWeight: FontWeight.w500,
-                  ),
+  Widget build(BuildContext context) {
+    final strings = V2Strings.of(context);
+    final money = NumberFormat('#,##0.##');
+    return DecoratedBox(
+      decoration: BoxDecoration(
+        color: V2Colors.surface,
+        borderRadius: BorderRadius.circular(15),
+      ),
+      child: Padding(
+        padding: const EdgeInsets.symmetric(horizontal: 13, vertical: 6),
+        child: Row(
+          children: [
+            Expanded(
+              flex: 159,
+              child: V2Tap(
+                label: strings['consultWalletAdd'],
+                onTap: onAdd,
+                radius: 15,
+                child: Row(
+                  children: [
+                    Expanded(
+                      child: _WalletMetric(
+                        asset: 'consult_wallet',
+                        label: strings['wallet'],
+                        value: balance == null
+                            ? strings['signIn']
+                            : 'Rs. ${money.format(balance)}',
+                        numeric: balance != null,
+                      ),
+                    ),
+                    const SizedBox(
+                      width: 36,
+                      height: 44,
+                      child: Center(
+                        child: DecoratedBox(
+                          decoration: BoxDecoration(
+                            color: Color(0xffebf4ff),
+                            shape: BoxShape.circle,
+                          ),
+                          child: SizedBox.square(
+                            dimension: 23,
+                            child: Center(
+                              child: V2Artwork('consult_add', width: 14),
+                            ),
+                          ),
+                        ),
+                      ),
+                    ),
+                  ],
                 ),
               ),
             ),
-          ),
+            Container(width: 1, height: 33, color: const Color(0xffeeedeb)),
+            const SizedBox(width: 12),
+            Expanded(
+              flex: 147,
+              child: _WalletMetric(
+                asset: 'consult_fee',
+                label: strings['consultFee'],
+                value: 'Rs. ${money.format(fee)}',
+                numeric: true,
+              ),
+            ),
+          ],
         ),
-        Container(
-          width: 1,
-          height: 39,
-          margin: const EdgeInsets.symmetric(horizontal: 10),
-          color: const Color(0xFFEEF1F4),
-        ),
-        Expanded(
-          child: _WalletMetric(
-            icon: Icons.payments_outlined,
-            label: 'Fee',
-            value: 'Rs. ${_money(fee)}',
-          ),
-        ),
-      ],
-    ),
-  );
+      ),
+    );
+  }
 }
 
 class _WalletMetric extends StatelessWidget {
   const _WalletMetric({
-    required this.icon,
+    required this.asset,
     required this.label,
     required this.value,
-    this.trailing,
+    required this.numeric,
   });
 
-  final IconData icon;
+  final String asset;
   final String label;
   final String value;
-  final Widget? trailing;
+  final bool numeric;
 
   @override
   Widget build(BuildContext context) => Row(
+    spacing: 9,
     children: [
-      Container(
-        width: 30,
-        height: 30,
+      DecoratedBox(
         decoration: BoxDecoration(
-          color: const Color(0xFFF2F7FC),
+          color: const Color(0xffebf4ff),
           borderRadius: BorderRadius.circular(10),
         ),
-        alignment: Alignment.center,
-        child: AppIcon(icon, size: 16, color: AppColors.brand),
+        child: SizedBox.square(
+          dimension: 31,
+          child: Center(child: V2Artwork(asset, width: 17)),
+        ),
       ),
-      const SizedBox(width: 9),
       Expanded(
         child: Column(
           mainAxisSize: MainAxisSize.min,
@@ -1261,133 +938,131 @@ class _WalletMetric extends StatelessWidget {
           children: [
             Text(
               label,
-              style: GoogleFonts.outfit(
-                fontSize: 10,
-                height: 1.1,
-                color: AppColors.textSecondary,
+              style: v2Type(
+                11,
+                15,
+                tracking: .1,
+                color: const Color(0xff5f6368),
               ),
             ),
-            const SizedBox(height: 3),
-            Text(
-              value,
-              maxLines: 1,
-              overflow: TextOverflow.ellipsis,
-              style: GoogleFonts.outfit(
-                fontSize: 12.5,
-                height: 1.1,
-                fontWeight: FontWeight.w500,
-                color: AppColors.textPrimary,
+            FittedBox(
+              fit: BoxFit.scaleDown,
+              alignment: AlignmentDirectional.centerStart,
+              child: Text(
+                value,
+                maxLines: 1,
+                textDirection: numeric ? TextDirection.ltr : null,
+                style: v2Type(
+                  15,
+                  19,
+                  weight: FontWeight.w500,
+                  tracking: -3,
+                  percent: true,
+                ),
               ),
             ),
           ],
         ),
       ),
-      ?trailing,
     ],
   );
 }
 
-class _DisabledComposer extends StatelessWidget {
-  const _DisabledComposer();
+class _LockedComposer extends StatelessWidget {
+  const _LockedComposer();
 
   @override
-  Widget build(BuildContext context) => SafeArea(
-    top: false,
-    child: Container(
-      color: Colors.white,
-      padding: const EdgeInsets.fromLTRB(14, 8, 14, 9),
-      child: Column(
-        mainAxisSize: MainAxisSize.min,
-        children: [
-          Row(
-            children: [
-              Expanded(
-                child: Container(
-                  height: 46,
-                  padding: const EdgeInsets.symmetric(horizontal: 12),
-                  decoration: BoxDecoration(
-                    color: const Color(0xFFF5F7FA),
-                    borderRadius: BorderRadius.circular(23),
+  Widget build(BuildContext context) {
+    final strings = V2Strings.of(context);
+    return DecoratedBox(
+      decoration: const BoxDecoration(
+        color: V2Colors.surface,
+        borderRadius: BorderRadius.vertical(top: Radius.circular(35)),
+      ),
+      child: SafeArea(
+        top: false,
+        child: Semantics(
+          enabled: false,
+          label: strings['consultMessageLocked'],
+          excludeSemantics: true,
+          child: Padding(
+            padding: const EdgeInsets.fromLTRB(11, 11, 11, 18),
+            child: Row(
+              spacing: 8,
+              children: [
+                Expanded(
+                  child: Container(
+                    constraints: const BoxConstraints(minHeight: 48),
+                    padding: const EdgeInsetsDirectional.fromSTEB(14, 6, 11, 6),
+                    decoration: BoxDecoration(
+                      color: V2Colors.field,
+                      borderRadius: BorderRadius.circular(24),
+                    ),
+                    child: Row(
+                      spacing: 6,
+                      children: [
+                        const V2Artwork('consult_lock', width: 19),
+                        Expanded(
+                          child: Text(
+                            strings['message'],
+                            style: v2Type(
+                              14,
+                              19,
+                              tracking: .1,
+                              color: const Color(0xff595959),
+                            ),
+                          ),
+                        ),
+                        const V2Artwork('consult_attach_disabled', width: 20),
+                      ],
+                    ),
                   ),
-                  child: const Row(
+                ),
+                const SizedBox.square(
+                  dimension: 48,
+                  child: Stack(
+                    clipBehavior: Clip.none,
                     children: [
-                      Expanded(
-                        child: Text(
-                          'Message…',
-                          style: TextStyle(
-                            fontSize: 13,
-                            color: Color(0xFFADB5C1),
+                      DecoratedBox(
+                        decoration: BoxDecoration(
+                          color: V2Colors.field,
+                          shape: BoxShape.circle,
+                        ),
+                        child: SizedBox.expand(
+                          child: Center(
+                            child: V2Artwork(
+                              'consult_voice_disabled',
+                              width: 21,
+                            ),
                           ),
                         ),
                       ),
-                      AppIcon(
-                        Icons.attach_file_rounded,
-                        size: 20,
-                        color: Color(0xFF9AA3AE),
+                      PositionedDirectional(
+                        end: -2,
+                        bottom: -1,
+                        child: DecoratedBox(
+                          decoration: BoxDecoration(
+                            color: Color(0xffe7e7e7),
+                            shape: BoxShape.circle,
+                          ),
+                          child: SizedBox.square(
+                            dimension: 18,
+                            child: Center(
+                              child: V2Artwork('consult_voice_lock', width: 12),
+                            ),
+                          ),
+                        ),
                       ),
                     ],
                   ),
                 ),
-              ),
-              const SizedBox(width: 8),
-              Container(
-                width: 46,
-                height: 46,
-                decoration: const BoxDecoration(
-                  color: Color(0xFFF1F3F6),
-                  shape: BoxShape.circle,
-                ),
-                alignment: Alignment.center,
-                child: const AppIcon(
-                  Icons.mic_none_rounded,
-                  size: 21,
-                  color: Color(0xFFB0B7C1),
-                ),
-              ),
-            ],
+              ],
+            ),
           ),
-          const SizedBox(height: 7),
-          Row(
-            mainAxisAlignment: MainAxisAlignment.center,
-            children: [
-              const AppIcon(
-                Icons.lock_outline_rounded,
-                size: 12,
-                color: Color(0xFF98A2B3),
-              ),
-              const SizedBox(width: 5),
-              Text(
-                'Request to talk to enable messaging',
-                style: GoogleFonts.outfit(
-                  fontSize: 10.5,
-                  color: const Color(0xFF98A2B3),
-                ),
-              ),
-            ],
-          ),
-        ],
+        ),
       ),
-    ),
-  );
-}
-
-class _DisabledHeaderAction extends StatelessWidget {
-  const _DisabledHeaderAction({required this.icon, required this.label});
-
-  final IconData icon;
-  final String label;
-
-  @override
-  Widget build(BuildContext context) => Tooltip(
-    message: label,
-    child: IconButton(
-      onPressed: null,
-      tooltip: label,
-      icon: AppIcon(icon, size: 22),
-      disabledColor: const Color(0xFFABB3BE),
-      visualDensity: VisualDensity.compact,
-    ),
-  );
+    );
+  }
 }
 
 class _ErrorState extends StatelessWidget {

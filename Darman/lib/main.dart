@@ -1,3 +1,4 @@
+import 'package:darmaan/core/services/consultation_fixture_development.dart';
 import 'package:darmaan/presentation/auth/screens/login/splash_screen.dart';
 import 'package:darmaan/core/theme/app_theme.dart';
 import 'package:flutter/material.dart';
@@ -18,6 +19,13 @@ import 'package:google_fonts/google_fonts.dart';
 
 void main() async {
   WidgetsFlutterBinding.ensureInitialized();
+
+  if (consultationFixtureDevelopment) {
+    GoogleFonts.config.allowRuntimeFetching = false;
+    await initializeConsultationFixture();
+    runApp(const MyApp());
+    return;
+  }
 
   if (publicDirectoryDevelopment) {
     GoogleFonts.config.allowRuntimeFetching = false;
@@ -95,7 +103,11 @@ class MyApp extends StatelessWidget {
                 ),
               );
             },
-            home: const SplashScreen(),
+            home: const SplashScreen(
+              loadDestination: consultationFixtureDevelopment
+                  ? consultationFixtureDestination
+                  : null,
+            ),
           ),
         ),
       ),
