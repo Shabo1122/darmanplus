@@ -3076,10 +3076,9 @@ class _MessageBubble extends StatelessWidget {
           ? AppColors.brand.withValues(alpha: .16)
           : Colors.transparent,
       padding: const EdgeInsets.symmetric(vertical: 2),
-      child: _SwipeToReply(
-        enabled: !message.isDeleted,
-        swipeLeft: mine == (Directionality.of(context) == TextDirection.ltr),
-        onReply: onReply,
+      child: V2SwipeToReply(
+        mine: mine,
+        onReply: message.isDeleted ? null : onReply,
         child: GestureDetector(
           behavior: HitTestBehavior.translucent,
           onLongPress: onDelete == null
@@ -3238,105 +3237,6 @@ class _MessageBubble extends StatelessWidget {
   }
 }
 
-class _SwipeToReply extends StatefulWidget {
-  const _SwipeToReply({
-    required this.child,
-    required this.enabled,
-    required this.swipeLeft,
-    required this.onReply,
-  });
-
-  final Widget child;
-  final bool enabled;
-  final bool swipeLeft;
-  final VoidCallback onReply;
-
-  @override
-  State<_SwipeToReply> createState() => _SwipeToReplyState();
-}
-
-class _SwipeToReplyState extends State<_SwipeToReply> {
-  double _offset = 0;
-  bool _thresholdFeedbackSent = false;
-
-  void _update(DragUpdateDetails details) {
-    if (!widget.enabled) return;
-    final next = widget.swipeLeft
-        ? (_offset + details.delta.dx).clamp(-62.0, 0.0)
-        : (_offset + details.delta.dx).clamp(0.0, 62.0);
-    final crossed = widget.swipeLeft ? next <= -44 : next >= 44;
-    if (crossed && !_thresholdFeedbackSent) {
-      HapticFeedback.selectionClick();
-      _thresholdFeedbackSent = true;
-    } else if (!crossed) {
-      _thresholdFeedbackSent = false;
-    }
-    setState(() => _offset = next);
-  }
-
-  void _end(DragEndDetails details) {
-    final shouldReply =
-        widget.enabled && (widget.swipeLeft ? _offset <= -44 : _offset >= 44);
-    setState(() => _offset = 0);
-    _thresholdFeedbackSent = false;
-    if (shouldReply) widget.onReply();
-  }
-
-  @override
-  Widget build(BuildContext context) {
-    final progress = (_offset.abs() / 62).clamp(0.0, 1.0);
-    return Stack(
-      alignment: widget.swipeLeft
-          ? Alignment.centerRight
-          : Alignment.centerLeft,
-      children: [
-        Padding(
-          padding: EdgeInsets.only(
-            left: widget.swipeLeft ? 0 : 13,
-            right: widget.swipeLeft ? 13 : 0,
-            bottom: 5,
-          ),
-          child: Opacity(
-            opacity: progress,
-            child: Transform.scale(
-              scale: .72 + progress * .28,
-              child: Container(
-                width: 36,
-                height: 36,
-                decoration: BoxDecoration(
-                  color: AppColors.brand.withValues(alpha: .12),
-                  shape: BoxShape.circle,
-                ),
-                child: const V2Artwork(
-                  'chat_reply',
-                  width: 19,
-                  directional: true,
-                  tint: V2Colors.brand,
-                ),
-              ),
-            ),
-          ),
-        ),
-        GestureDetector(
-          behavior: HitTestBehavior.translucent,
-          onHorizontalDragUpdate: _update,
-          onHorizontalDragEnd: _end,
-          onHorizontalDragCancel: () {
-            if (mounted) setState(() => _offset = 0);
-          },
-          child: AnimatedContainer(
-            duration: _offset == 0
-                ? const Duration(milliseconds: 170)
-                : Duration.zero,
-            curve: Curves.easeOutCubic,
-            transform: Matrix4.translationValues(_offset, 0, 0),
-            child: widget.child,
-          ),
-        ),
-      ],
-    );
-  }
-}
 // =============================================================================
 // TEXT MESSAGE
 // =============================================================================

@@ -416,6 +416,122 @@ void main() {
     expect(tester.takeException(), isNull);
   });
 
+  testWidgets(
+    'swipe to reply keeps a small badge and settles with the bubble',
+    (tester) async {
+      _viewport(tester, const Size(393, 852));
+      addTearDown(tester.view.reset);
+      addTearDown(tester.platformDispatcher.clearTextScaleFactorTestValue);
+
+      var replies = 0;
+      final message = find.byKey(const ValueKey('reply-test-message'));
+      final badge = find.byKey(const ValueKey('swipe-reply-badge'));
+      final arrow = find.byWidgetPredicate(
+        (widget) => widget is V2Artwork && widget.name == 'chat_reply',
+      );
+
+      Future<void> show(
+        TextDirection direction, {
+        required bool mine,
+        bool enabled = true,
+      }) {
+        return tester.pumpWidget(
+          MaterialApp(
+            home: Directionality(
+              textDirection: direction,
+              child: Scaffold(
+                body: Center(
+                  child: Padding(
+                    padding: const EdgeInsets.symmetric(horizontal: 24),
+                    child: V2SwipeToReply(
+                      mine: mine,
+                      onReply: enabled ? () => replies++ : null,
+                      child: V2MessageBubble(
+                        mine: mine,
+                        content: const SizedBox(
+                          key: ValueKey('reply-test-message'),
+                          height: 26,
+                        ),
+                      ),
+                    ),
+                  ),
+                ),
+              ),
+            ),
+          ),
+        );
+      }
+
+      Future<TestGesture> drag(double direction, double distance) async {
+        final gesture = await tester.startGesture(tester.getCenter(message));
+        await gesture.moveBy(Offset(24 * direction, 0));
+        await tester.pump();
+        await gesture.moveBy(Offset(distance * direction, 0));
+        await tester.pump();
+        return gesture;
+      }
+
+      for (final (textDirection, mine, direction) in [
+        (TextDirection.ltr, true, -1.0),
+        (TextDirection.ltr, false, 1.0),
+        (TextDirection.rtl, true, 1.0),
+        (TextDirection.rtl, false, -1.0),
+      ]) {
+        await show(textDirection, mine: mine);
+        final rest = tester.getCenter(message).dx;
+        final previous = replies;
+        expect(badge, findsNothing);
+
+        final wrongWay = await drag(-direction, 70);
+        expect(badge, findsNothing);
+        await wrongWay.moveBy(Offset(direction * 94, 0));
+        await tester.pump();
+        expect(badge, findsNothing);
+        await wrongWay.up();
+        expect(replies, previous);
+
+        final partial = await drag(direction, 14);
+        expect(badge, findsOneWidget);
+        await partial.up();
+        await tester.pumpAndSettle();
+        expect(replies, previous);
+        expect(badge, findsNothing);
+
+        final cancelled = await drag(direction, 90);
+        await cancelled.cancel();
+        await tester.pumpAndSettle();
+        expect(replies, previous);
+        expect(badge, findsNothing);
+
+        final ready = await drag(direction, 90);
+        expect(tester.getSize(badge), const Size.square(28));
+        expect(tester.getSize(arrow), const Size.square(17));
+        expect(
+          tester.getCenter(message).dx,
+          closeTo(rest + direction * 44, .01),
+        );
+        expect(replies, previous);
+        await ready.up();
+        expect(replies, previous + 1);
+        await tester.pump();
+        await tester.pump(const Duration(milliseconds: 55));
+        final settlingDistance = (tester.getCenter(message).dx - rest).abs();
+        expect(settlingDistance, greaterThan(0));
+        expect(settlingDistance, lessThan(44));
+        await tester.pumpAndSettle();
+        expect(tester.getCenter(message).dx, rest);
+        expect(badge, findsNothing);
+      }
+
+      await show(TextDirection.ltr, mine: true, enabled: false);
+      final disabled = await drag(-1, 90);
+      await disabled.up();
+      expect(replies, 4);
+      expect(badge, findsNothing);
+      expect(tester.takeException(), isNull);
+    },
+  );
+
   testWidgets('mic grows while held and still sends, discards or locks', (
     tester,
   ) async {

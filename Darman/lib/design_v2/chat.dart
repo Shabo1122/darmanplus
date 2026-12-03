@@ -1,6 +1,8 @@
 import 'dart:math' as math;
 
+import 'package:flutter/gestures.dart';
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 import 'package:flutter_svg/flutter_svg.dart';
 
 import 'foundation.dart';
@@ -510,6 +512,161 @@ class V2MessageBubble extends StatelessWidget {
       children: mine
           ? [bubble, const SizedBox(width: 8), sender]
           : [sender, const SizedBox(width: 8), bubble],
+    );
+  }
+}
+
+class V2SwipeToReply extends StatefulWidget {
+  const V2SwipeToReply({
+    super.key,
+    required this.mine,
+    required this.onReply,
+    required this.child,
+  });
+
+  final bool mine;
+  final VoidCallback? onReply;
+  final Widget child;
+
+  @override
+  State<V2SwipeToReply> createState() => _V2SwipeToReplyState();
+}
+
+class _V2SwipeToReplyState extends State<V2SwipeToReply>
+    with SingleTickerProviderStateMixin {
+  static const _replyThreshold = 36.0;
+  static const _maxDistance = 44.0;
+  static const _badgeSize = 28.0;
+
+  late final _distance = AnimationController.unbounded(vsync: this);
+  double _dragDistance = 0;
+  bool _didReachThreshold = false;
+
+  @override
+  void didUpdateWidget(V2SwipeToReply oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    if (widget.onReply == null || oldWidget.mine != widget.mine) {
+      _distance.value = 0;
+    }
+  }
+
+  void _start() {
+    _distance.stop();
+    _dragDistance = 0;
+    _didReachThreshold = false;
+  }
+
+  void _drag(double delta) {
+    _dragDistance += delta;
+    _distance.value = (_dragDistance * .85).clamp(0.0, _maxDistance);
+    if (delta > 0 &&
+        _distance.value >= _replyThreshold &&
+        !_didReachThreshold) {
+      _didReachThreshold = true;
+      HapticFeedback.selectionClick();
+    }
+  }
+
+  void _settle() {
+    if (_distance.value == 0 || MediaQuery.disableAnimationsOf(context)) {
+      _distance.value = 0;
+      return;
+    }
+    _distance.animateBack(
+      0,
+      duration: const Duration(milliseconds: 180),
+      curve: Curves.easeOutCubic,
+    );
+  }
+
+  void _finish() {
+    final reply = _didReachThreshold && _distance.value >= _replyThreshold;
+    _settle();
+    if (reply) widget.onReply?.call();
+  }
+
+  @override
+  void dispose() {
+    _distance.dispose();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final left =
+        widget.mine == (Directionality.of(context) == TextDirection.ltr);
+    final direction = left ? -1.0 : 1.0;
+    final reduceMotion = MediaQuery.disableAnimationsOf(context);
+    final enabled = widget.onReply != null;
+
+    return Listener(
+      // Flutter ends an accepted drag even if its pointer was cancelled.
+      onPointerCancel: enabled ? (_) => _didReachThreshold = false : null,
+      child: GestureDetector(
+        behavior: HitTestBehavior.translucent,
+        dragStartBehavior: DragStartBehavior.down,
+        onHorizontalDragStart: enabled ? (_) => _start() : null,
+        onHorizontalDragUpdate: enabled
+            ? (details) => _drag(details.delta.dx * direction)
+            : null,
+        onHorizontalDragEnd: enabled ? (_) => _finish() : null,
+        onHorizontalDragCancel: enabled ? _settle : null,
+        child: AnimatedBuilder(
+          animation: _distance,
+          child: widget.child,
+          builder: (context, message) {
+            final distance = _distance.value;
+            final reveal = ((distance - 14) / (_replyThreshold - 14)).clamp(
+              0.0,
+              1.0,
+            );
+            return Stack(
+              clipBehavior: Clip.none,
+              children: [
+                if (reveal > 0)
+                  Positioned(
+                    left: left ? null : 7,
+                    right: left ? 7 : null,
+                    top: 0,
+                    bottom: 0,
+                    child: IgnorePointer(
+                      child: Center(
+                        child: Opacity(
+                          opacity: reveal,
+                          child: Transform.scale(
+                            scale: reduceMotion ? 1 : .85 + reveal * .15,
+                            child: const SizedBox.square(
+                              key: ValueKey('swipe-reply-badge'),
+                              dimension: _badgeSize,
+                              child: DecoratedBox(
+                                decoration: BoxDecoration(
+                                  color: V2Colors.paleBlue,
+                                  shape: BoxShape.circle,
+                                ),
+                                child: Center(
+                                  child: V2Artwork(
+                                    'chat_reply',
+                                    width: 17,
+                                    directional: true,
+                                    tint: V2Colors.brand,
+                                  ),
+                                ),
+                              ),
+                            ),
+                          ),
+                        ),
+                      ),
+                    ),
+                  ),
+                Transform.translate(
+                  offset: Offset(direction * distance, 0),
+                  child: message,
+                ),
+              ],
+            );
+          },
+        ),
+      ),
     );
   }
 }
