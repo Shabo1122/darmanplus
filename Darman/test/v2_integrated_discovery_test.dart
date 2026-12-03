@@ -193,7 +193,7 @@ void main() {
         (widget) => widget is V2Artwork && widget.name == 'discovery_search',
       ),
     );
-    expect(searchIcon.tint, V2Colors.strongInk);
+    expect(searchIcon.tint, V2Colors.ink);
     expect(searchIcon.width, 20);
     await _capture(tester, key, 'discovery');
     await tester.tap(find.bySemanticsLabel('Wallet'));

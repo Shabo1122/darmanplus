@@ -41,10 +41,11 @@ class V2DiscoveryHeader extends StatelessWidget {
                   V2IconAction(
                     label: searchLabel,
                     onPressed: onSearch,
-                    art: V2Artwork(
+                    art: const V2Artwork(
                       'discovery_search',
                       width: 20,
-                      tint: V2Colors.strongInk,
+                      // The source artwork already carries 90% opacity.
+                      tint: V2Colors.ink,
                     ),
                     extent: 44,
                   ),
