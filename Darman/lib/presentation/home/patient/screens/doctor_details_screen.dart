@@ -1196,8 +1196,8 @@ class _DoctorHero extends StatelessWidget {
                           child: Text(
                             doctor.name,
                             style: v2Type(
-                              24,
-                              30,
+                              22,
+                              28,
                               weight: FontWeight.w500,
                               tracking: -4,
                               percent: true,

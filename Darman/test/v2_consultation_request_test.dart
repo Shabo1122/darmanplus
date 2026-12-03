@@ -1,4 +1,5 @@
 import 'package:darmaan/core/models/user_model.dart';
+import 'package:darmaan/design_v2/auth.dart';
 import 'package:darmaan/design_v2/chat.dart';
 import 'package:darmaan/design_v2/localization.dart';
 import 'package:darmaan/presentation/home/patient/screens/patient_consultation_request_screen.dart';
@@ -85,13 +86,27 @@ void main() {
     );
     await tester.pumpAndSettle();
     final subtitle = tester.widget<Text>(
-      find.text('You can cancel after 30 minutes.'),
+      find.text('The doctor has 30 minutes to accept.'),
     );
     expect(subtitle.style!.fontWeight, FontWeight.w400);
     expect(subtitle.style!.fontSize, 15);
     await tester.tap(find.bySemanticsLabel('Send request'));
     await tester.pumpAndSettle();
-    expect(find.text('Log in to request a consultation'), findsOneWidget);
+    final title = tester.widget<Text>(
+      find.text('Log in to request a consultation'),
+    );
+    expect(title.style!.fontSize, 20);
+    expect(title.style!.fontWeight, FontWeight.w500);
+    for (final text in ['Not now', 'Log in']) {
+      final label = tester.widget<Text>(
+        find.descendant(
+          of: find.byType(V2ConfirmationSheet),
+          matching: find.text(text),
+        ),
+      );
+      expect(label.style!.fontSize, 16);
+      expect(label.style!.fontWeight, FontWeight.w500);
+    }
     expect(find.byType(V2ConsultationCountdown), findsNothing);
     await tester.tap(find.bySemanticsLabel('Not now'));
     await tester.pumpAndSettle();

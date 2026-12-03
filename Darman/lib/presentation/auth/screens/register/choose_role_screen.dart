@@ -284,7 +284,7 @@ class _ChooseRoleScreenState extends State<ChooseRoleScreen> {
                 children: [
                   Text(
                     strings['chooseRole'],
-                    style: v2Type(24, 30, weight: FontWeight.w600),
+                    style: v2Type(22, 28, weight: FontWeight.w500),
                   ),
                   const SizedBox(height: 24),
                   option(UserRole.patient, strings['choosePatient'], 'profile'),

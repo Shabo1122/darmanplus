@@ -316,6 +316,8 @@ void main() {
       await waitForFixture(tester, find.text('Dr. Amina Example'));
       final language = find.text('App language');
       await tester.scrollUntilVisible(language, 120);
+      await tester.ensureVisible(language);
+      await tester.pumpAndSettle();
       await tester.tap(language);
       await tester.pumpAndSettle();
       await tester.tap(find.bySemanticsLabel('اردو'));

@@ -349,7 +349,7 @@
   "callEndedBeforeConnection": "کال منسلک ہونے سے پہلے ختم ہو گئی۔",
   "photoMessage": "تصویر",
   "consultSend": "درخواست بھیجیں",
-  "consultSendDetail": "آپ ۳۰ منٹ بعد درخواست منسوخ کر سکتے ہیں۔",
+  "consultSendDetail": "ڈاکٹر کے پاس درخواست قبول کرنے کے لیے ۳۰ منٹ ہیں۔",
   "consultWalletAdd": "رقم شامل کریں",
   "consultFee": "فیس",
   "consultMessageLocked": "ڈاکٹر کے قبول کرنے پر پیغام رسانی کھلے گی۔",

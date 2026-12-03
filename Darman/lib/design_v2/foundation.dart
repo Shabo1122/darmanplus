@@ -219,9 +219,9 @@ class V2PrimaryButton extends StatelessWidget {
       style:
           (labelStyle ??
                   v2Type(
-                    19,
-                    25,
-                    weight: FontWeight.w700,
+                    16,
+                    22,
+                    weight: FontWeight.w500,
                     tracking: tracking,
                     percent: true,
                   ))

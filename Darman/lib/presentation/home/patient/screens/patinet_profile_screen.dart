@@ -251,10 +251,10 @@ class _PatientProfileScreenState extends State<PatientProfileScreen> {
                   Text(
                     patient.name,
                     style: v2Type(
-                      24,
-                      30,
+                      21,
+                      27,
                       weight: FontWeight.w500,
-                      tracking: -4,
+                      tracking: -2,
                       percent: true,
                     ),
                   ),
@@ -708,13 +708,7 @@ class _EditPatientSheetState extends State<_EditPatientSheet> {
                         )
                       : V2PrimaryButton(
                           label: strings['saveChanges'],
-                          labelStyle: v2Type(
-                            19,
-                            25,
-                            weight: FontWeight.w500,
-                            tracking: -2.6,
-                            percent: true,
-                          ),
+                          tracking: -2.6,
                           onPressed: editable ? _save : null,
                         ),
                 ),

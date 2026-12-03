@@ -84,10 +84,10 @@ class V2GuestProfilePrompt extends StatelessWidget {
         title,
         textAlign: TextAlign.center,
         style: v2Type(
-          25,
-          32,
+          21,
+          27,
           weight: FontWeight.w500,
-          tracking: -4,
+          tracking: -2,
           percent: true,
         ),
       ),
@@ -363,10 +363,10 @@ class V2AuthSheetHeading extends StatelessWidget {
               child: Text(
                 title,
                 style: v2Type(
-                  25,
-                  32,
+                  22,
+                  28,
                   weight: FontWeight.w500,
-                  tracking: -4,
+                  tracking: -2,
                   percent: true,
                 ),
               ),
@@ -716,10 +716,10 @@ class V2ConfirmationSheet extends StatelessWidget {
             Text(
               title,
               style: v2Type(
-                22,
-                28,
+                20,
+                26,
                 weight: FontWeight.w500,
-                tracking: -4,
+                tracking: -2,
                 percent: true,
               ),
             ),
