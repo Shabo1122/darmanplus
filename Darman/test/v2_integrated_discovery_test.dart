@@ -69,27 +69,15 @@ final _doctors = [
 
 void main() {
   TestWidgetsFlutterBinding.ensureInitialized();
-  List<String>? verificationRequests;
+  Future<http.Response> Function(http.Request)? verificationBackend;
   setUpAll(() async {
     SharedPreferences.setMockInitialValues({});
     await Supabase.initialize(
       url: 'http://127.0.0.1:9',
       publishableKey: 'discovery-widget-fixture',
       httpClient: MockClient((request) async {
-        final path = request.url.path;
-        if (verificationRequests != null) {
-          if (path == '/auth/v1/logout') {
-            return http.Response('', 204, request: request);
-          }
-          verificationRequests!.add('${request.method} $path');
-          if (path == '/rest/v1/doctor_spoken_language_preferences') {
-            return http.Response(
-              jsonEncode({'code': 'PGRST205', 'message': 'Missing table'}),
-              404,
-              headers: {'content-type': 'application/json'},
-              request: request,
-            );
-          }
+        if (verificationBackend case final respond?) {
+          return respond(request);
         }
         throw StateError('The signed-out discovery route must stay local.');
       }),
@@ -206,7 +194,7 @@ void main() {
     expect(tester.takeException(), isNull);
   });
 
-  testWidgets('verification keeps the filled form after a backend failure', (
+  testWidgets('verification keeps the form on failure and completes on retry', (
     tester,
   ) async {
     const doctorId = 'verification-fixture';
@@ -224,10 +212,65 @@ void main() {
         )
         .replaceAll('=', '');
     final auth = Supabase.instance.client.auth;
-    verificationRequests = [];
+    final calls = <String>[];
+    var backendAvailable = false;
+    String? licenceObject;
+    verificationBackend = (request) async {
+      final path = request.url.path;
+      http.Response respond(int status, [Object? payload]) => http.Response(
+        payload == null ? '' : jsonEncode(payload),
+        status,
+        headers: {'content-type': 'application/json'},
+        request: request,
+      );
+
+      if (path == '/auth/v1/logout') return respond(204);
+      if (path == '/rest/v1/doctor_spoken_language_preferences') {
+        calls.add('languages ${request.method}');
+        if (!backendAvailable) {
+          return respond(404, {'code': 'PGRST205', 'message': 'Missing table'});
+        }
+        expect(request.method, 'POST');
+        expect(jsonDecode(request.body), {
+          'doctor_id': doctorId,
+          'language_codes': ['en'],
+          'source': 'doctor_selected',
+        });
+        return respond(201);
+      }
+      const objectPath = '/storage/v1/object/';
+      if (path.startsWith('${objectPath}doctor-avatars/$doctorId/')) {
+        expect(request.method, 'POST');
+        calls.add('photo');
+        return respond(200, {'Key': path.substring(objectPath.length)});
+      }
+      const licencePath = '${objectPath}doctor-documents/';
+      if (path.startsWith('$licencePath$doctorId/')) {
+        expect(request.method, 'POST');
+        calls.add('licence');
+        licenceObject = path.substring(licencePath.length);
+        return respond(200, {'Key': path.substring(objectPath.length)});
+      }
+      if (path == '/rest/v1/users') {
+        expect(request.method, 'PATCH');
+        expect(request.url.queryParameters['uid'], 'eq.$doctorId');
+        final profile = jsonDecode(request.body) as Map<String, dynamic>;
+        expect(profile['name'], 'Dr. Verification Fixture');
+        expect(
+          profile['profile_image'],
+          contains('/doctor-avatars/$doctorId/'),
+        );
+        expect(profile['doctor_documents'], [licenceObject]);
+        expect(profile['is_doctor_verified'], false);
+        expect(profile['is_profile_completed'], false);
+        calls.add('pending profile');
+        return respond(204);
+      }
+      throw StateError('Unexpected verification fixture request: $path');
+    };
     addTearDown(() async {
       await auth.signOut(scope: SignOutScope.local);
-      verificationRequests = null;
+      verificationBackend = null;
     });
     await auth.setInitialSession(
       jsonEncode({
@@ -244,12 +287,16 @@ void main() {
 
     final messenger = tester.binding.defaultBinaryMessenger;
     final photo = File('tool/v2/fixtures/monitor.png').absolute.path;
+    final directory = Directory.systemTemp.createTempSync('verification-');
+    addTearDown(() => directory.deleteSync(recursive: true));
+    final licence = File('${directory.path}/fixture-licence.pdf')
+      ..writeAsStringSync('%PDF-1.4\n% Isolated verification upload fixture');
     final cropper = ImageCropperPlatform.instance;
     ImageCropperPlatform.instance = _VerificationPhotoCropper();
     addTearDown(() => ImageCropperPlatform.instance = cropper);
     final pickerResults = {
       'plugins.flutter.io/image_picker': photo,
-      'plugins.flutter.io/file_selector': ['fixture-licence.pdf'],
+      'plugins.flutter.io/file_selector': [licence.path.replaceAll('\\', '/')],
     };
     for (final entry in pickerResults.entries) {
       final channel = MethodChannel(entry.key);
@@ -287,17 +334,41 @@ void main() {
       );
       expect(find.text('Dr. Verification Fixture'), findsOneWidget);
       expect(find.text('Change photo'), findsOneWidget);
-      expect(find.text('fixture-licence.pdf'), findsOneWidget);
+      expect(find.text('Change medical licence'), findsOneWidget);
       expect(
         tester.getSemantics(language).flagsCollection.isSelected,
         ui.Tristate.isTrue,
       );
     }
-    expect(verificationRequests, [
-      'GET /rest/v1/doctor_spoken_language_preferences',
-      'POST /rest/v1/doctor_spoken_language_preferences',
-      'POST /rest/v1/doctor_spoken_language_preferences',
+    expect(calls, ['languages GET', 'languages POST', 'languages POST']);
+
+    backendAvailable = true;
+    await tester.ensureVisible(submit);
+    await tester.tap(submit);
+    final receipt = find.text('Your documents were received.');
+    // Multipart uploads read files asynchronously outside the widget clock.
+    await tester.runAsync(() async {
+      for (
+        var attempt = 0;
+        attempt < 80 && !calls.contains('pending profile');
+        attempt++
+      ) {
+        await Future<void>.delayed(const Duration(milliseconds: 15));
+        await tester.pump(const Duration(milliseconds: 20));
+      }
+    });
+    await tester.pumpAndSettle();
+    expect(calls, [
+      'languages GET',
+      'languages POST',
+      'languages POST',
+      'languages POST',
+      'photo',
+      'licence',
+      'pending profile',
     ]);
+    expect(find.text('Verification pending'), findsOneWidget);
+    expect(receipt, findsOneWidget);
   });
 
   testWidgets(
