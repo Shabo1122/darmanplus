@@ -12,6 +12,7 @@
   "back": "Back",
   "specialties": "Specialties",
   "languages": "Languages",
+  "spokenLanguagesUnavailable": "Spoken-language information is unavailable for this directory.",
   "all": "All",
   "results": "results",
   "result": "result",

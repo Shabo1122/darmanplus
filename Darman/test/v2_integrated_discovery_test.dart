@@ -142,6 +142,41 @@ void main() {
     expect(tester.takeException(), isNull);
   });
 
+  testWidgets('search explains an older directory without language data', (
+    tester,
+  ) async {
+    SharedPreferences.setMockInitialValues({});
+    await tester.pumpWidget(
+      MaterialApp(
+        home: PatientHomeScreen(
+          loadGuestCatalogue: () async => [
+            UserModel.fromMap({
+              'uid': 'synthetic-legacy',
+              'name': 'Dr. Example',
+              'role': 'doctor',
+              'is_available': true,
+            }),
+          ],
+        ),
+      ),
+    );
+    await tester.pumpAndSettle();
+    await tester.tap(find.bySemanticsLabel('Search...'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.byKey(const ValueKey('fa')));
+    await tester.pumpAndSettle();
+    expect(find.text('0 results'), findsOneWidget);
+    expect(
+      find.text(
+        'Spoken-language information is unavailable for this directory.',
+      ),
+      findsOneWidget,
+    );
+    await tester.tap(find.byKey(const ValueKey('all')));
+    await tester.pumpAndSettle();
+    expect(find.text('Dr. Example'), findsOneWidget);
+  });
+
   testWidgets('startup reveals only the resolved destination', (tester) async {
     SharedPreferences.setMockInitialValues({});
     var resolutions = 0;

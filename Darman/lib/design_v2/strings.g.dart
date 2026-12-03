@@ -13,6 +13,8 @@ const v2Translations = <String, Map<String, String>>{
     "back": "Back",
     "specialties": "Specialties",
     "languages": "Languages",
+    "spokenLanguagesUnavailable":
+        "Spoken-language information is unavailable for this directory.",
     "all": "All",
     "results": "results",
     "result": "result",
@@ -158,6 +160,8 @@ const v2Translations = <String, Map<String, String>>{
     "back": "بازگشت",
     "specialties": "تخصص‌ها",
     "languages": "زبان‌ها",
+    "spokenLanguagesUnavailable":
+        "اطلاعات زبان‌های گفتاری این فهرست در دسترس نیست.",
     "all": "همه",
     "results": "نتیجه",
     "result": "نتیجه",
@@ -303,6 +307,8 @@ const v2Translations = <String, Map<String, String>>{
     "back": "واپس",
     "specialties": "تخصصات",
     "languages": "زبانیں",
+    "spokenLanguagesUnavailable":
+        "اس فہرست میں ڈاکٹروں کی زبانوں کی معلومات دستیاب نہیں ہیں۔",
     "all": "تمام",
     "results": "نتائج",
     "result": "نتیجہ",

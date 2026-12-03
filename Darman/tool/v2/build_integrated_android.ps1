@@ -241,13 +241,33 @@ $signing
 Get-FileHash -LiteralPath $apk -Algorithm SHA256
 Write-Output "Verified isolated development APK: $apk"
 if ($Run) {
+    if (!$PublicDirectory) { throw 'Use -PublicDirectory for an interactive Android session.' }
     $deviceOption = @()
     if ($Device) { $deviceOption += @('-d', $Device) }
+    $debugTemp = Join-Path $stage 'debug-runtime'
+    New-Item -ItemType Directory -Path $debugTemp -Force | Out-Null
+    $originalTemp = $env:TEMP
+    $originalTmp = $env:TMP
     Push-Location -LiteralPath $stage
     try {
-        flutter run --debug --no-pub --use-application-binary $apk @buildDefines @deviceOption
-        if ($LASTEXITCODE -ne 0) { throw 'The development application could not be run.' }
+        $adbDevice = @()
+        if ($Device) { $adbDevice += @('-s', $Device) }
+        if ((adb @adbDevice get-state) -ne 'device') { throw 'Connect an authorized Android device.' }
+        if ((adb @adbDevice shell dumpsys window policy) -match '^\s*showing=true\s*$') {
+            throw 'Unlock the device before launching the development application.'
+        }
+        adb @adbDevice install -r $apk
+        if ($LASTEXITCODE -ne 0) { throw 'The development application could not be installed.' }
+        adb @adbDevice shell am start -W -n "$identity/.MainActivity"
+        if ($LASTEXITCODE -ne 0) { throw 'The development application could not be launched.' }
+
+        $env:TEMP = $debugTemp
+        $env:TMP = $debugTemp
+        flutter attach --app-id $identity --initialize-from-dill build/app/intermediates/flutter/debug/flutter_assets/kernel_blob.bin @buildDefines @deviceOption
+        if ($LASTEXITCODE -ne 0) { throw 'Flutter could not attach to the development application.' }
     } finally {
+        $env:TEMP = $originalTemp
+        $env:TMP = $originalTmp
         Pop-Location
     }
 }

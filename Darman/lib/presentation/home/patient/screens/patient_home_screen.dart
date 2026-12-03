@@ -515,6 +515,11 @@ class _PatientHomeScreenState extends State<PatientHomeScreen>
             builder: (context, snapshot) {
               final ranked = snapshot.data ?? const <UserModel>[];
               final doctors = _visibleDoctors(ranked, filter);
+              final languagesUnavailable =
+                  doctors.isEmpty &&
+                  _language != null &&
+                  ranked.isNotEmpty &&
+                  ranked.every((doctor) => doctor.spokenLanguageCodes.isEmpty);
               final title = filter.isActive
                   ? '${doctors.length} ${strings[doctors.length == 1 ? 'result' : 'results']}'
                   : strings['doctors'];
@@ -612,7 +617,9 @@ class _PatientHomeScreenState extends State<PatientHomeScreen>
                                             : AppErrorMessage.from(
                                                 snapshot.error,
                                               ))
-                                      : strings['noDoctors'],
+                                      : strings[languagesUnavailable
+                                            ? 'spokenLanguagesUnavailable'
+                                            : 'noDoctors'],
                                 ),
                               ),
                             )
