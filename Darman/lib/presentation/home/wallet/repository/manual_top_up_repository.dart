@@ -1,65 +1,101 @@
 import 'dart:io';
 
 import 'package:supabase_flutter/supabase_flutter.dart';
-class ManualTopUpRequest {
-  final String id;
-  final int? amount;
-  final String status;
-  final String receiptUrl;
-  final DateTime createdAt;
 
-  ManualTopUpRequest({
-    required this.id,
-    required this.amount,
-    required this.status,
-    required this.receiptUrl,
-    required this.createdAt,
+class ManualPaymentAccount {
+  const ManualPaymentAccount({
+    required this.code,
+    required this.country,
+    required this.holder,
+    this.persianHolder,
+    required this.fields,
   });
 
-  factory ManualTopUpRequest.fromMap(Map<String, dynamic> map) {
-    return ManualTopUpRequest(
-      id: map['id']?.toString() ?? '',
-      amount: map['amount'] == null
-          ? null
-          : (map['amount'] as num).toInt(),
-      status: map['status']?.toString() ?? 'pending',
-      receiptUrl: map['receipt_url']?.toString() ?? '',
-      createdAt: DateTime.parse(
-        map['created_at'].toString(),
-      ),
+  final String code;
+  final String country;
+  final String holder;
+  final String? persianHolder;
+  final List<({String key, String value})> fields;
+
+  factory ManualPaymentAccount.fromMap(Map<String, dynamic> map) {
+    return ManualPaymentAccount(
+      code: map['code'] as String,
+      country: map['country'] as String,
+      holder: map['holder'] as String,
+      persianHolder: map['holder_fa'] as String?,
+      fields: (map['fields'] as List)
+          .map(
+            (field) =>
+                (key: field['key'] as String, value: field['value'] as String),
+          )
+          .toList(growable: false),
     );
   }
+
+  static String? labelKey(String? code) => switch (code) {
+    'ubl' => 'walletProviderUbl',
+    'sadapay' => 'walletProviderSadapay',
+    'easypaisa' => 'walletProviderEasypaisa',
+    'mehr_iran' => 'walletProviderMehr',
+    _ => null,
+  };
 }
 
+class ManualTopUpRequest {
+  ManualTopUpRequest.fromMap(Map<String, dynamic> map)
+    : amount = (map['amount'] as num?)?.toDouble(),
+      status = map['status'] as String,
+      createdAt = DateTime.parse(map['created_at'] as String),
+      accountCode = map['payment_account_code'] as String?;
+
+  final double? amount;
+  final String status;
+  final DateTime createdAt;
+  final String? accountCode;
+}
 
 class ManualTopUpRepository {
+  ManualTopUpRepository({SupabaseClient? client})
+    : _supabase = client ?? Supabase.instance.client;
+
   final SupabaseClient _supabase;
 
-  ManualTopUpRepository({SupabaseClient? client})
-      : _supabase = client ?? Supabase.instance.client;
-
-  Future<String> getPaymentQrUrl() async {
-    final response = await _supabase.functions.invoke('get-manual-payment-qr');
-    final data = response.data;
-    if (response.status < 200 || response.status >= 300 || data is! Map) {
-      final message = data is Map ? data['error']?.toString() : null;
-      throw Exception(message ?? 'Payment QR is temporarily unavailable.');
-    }
-    final qrUrl = data['qr_url']?.toString().trim() ?? '';
-    if (qrUrl.isEmpty) throw Exception('Payment QR has not been configured yet.');
-    return qrUrl;
+  Future<Map<String, dynamic>> _call(Map<String, dynamic> body) async {
+    final response = await _supabase.functions.invoke(
+      'create-manual-wallet-top-up',
+      body: body,
+    );
+    return Map<String, dynamic>.from(response.data as Map);
   }
 
-  /// Upload receipt to a PRIVATE Supabase Storage bucket.
-  /// Create a bucket called `wallet-receipts` and keep it private.
+  Future<List<ManualPaymentAccount>> getPaymentAccounts() async {
+    final data = await _call({'action': 'list_accounts'});
+    return (data['accounts'] as List)
+        .map(
+          (row) => ManualPaymentAccount.fromMap(
+            Map<String, dynamic>.from(row as Map),
+          ),
+        )
+        .where((account) => ManualPaymentAccount.labelKey(account.code) != null)
+        .toList();
+  }
+
+  Future<List<ManualTopUpRequest>> getMyTopUps() async {
+    final data = await _call({'action': 'list_requests'});
+    return (data['requests'] as List)
+        .map(
+          (row) =>
+              ManualTopUpRequest.fromMap(Map<String, dynamic>.from(row as Map)),
+        )
+        .toList();
+  }
+
   Future<String> uploadReceipt(File file) async {
     final user = _supabase.auth.currentUser;
-    if (user == null) throw Exception('Not authenticated');
-
+    if (user == null) throw StateError('Not authenticated');
     final extension = file.path.split('.').last.toLowerCase();
     final path =
-        '${user.id}/${DateTime.now().millisecondsSinceEpoch}.$extension';
-
+        '${user.id}/${DateTime.now().microsecondsSinceEpoch}.$extension';
     await _supabase.storage
         .from('wallet-receipts')
         .upload(
@@ -70,118 +106,19 @@ class ManualTopUpRepository {
             cacheControl: '31536000',
           ),
         );
-
-    // Store the storage path, not a permanent public URL.
     return path;
   }
-Future<ManualTopUpRequest> createTopUp({
-  required String receiptPath,
-}) async {
-  try {
-    final response = await _supabase.functions.invoke(
-      'create-manual-wallet-top-up',
-      body: {
-        'receipt_url': receiptPath,
-      },
-    );
 
-    final data = response.data;
-
-    print('MANUAL TOP UP STATUS: ${response.status}');
-    print('MANUAL TOP UP RESPONSE: $data');
-
-    if (data == null) {
-      throw Exception(
-        'Server returned an empty response (HTTP ${response.status})',
-      );
+  Future<void> createTopUp({
+    required String receiptPath,
+    required String accountCode,
+  }) async {
+    final result = await _call({
+      'receipt_url': receiptPath,
+      'payment_account_code': accountCode,
+    });
+    if (result['top_up'] is! Map) {
+      throw StateError('Server did not return a top-up request');
     }
-
-    if (data is! Map) {
-      throw Exception(
-        'Invalid server response: $data',
-      );
-    }
-
-    final responseMap = Map<String, dynamic>.from(data);
-
-    // Edge Function returned an error
-    if (responseMap['error'] != null) {
-      throw Exception(
-        responseMap['error'].toString(),
-      );
-    }
-
-    final topUpData = responseMap['top_up'];
-
-    if (topUpData == null || topUpData is! Map) {
-      throw Exception(
-        'Server did not return a top-up request: $responseMap',
-      );
-    }
-
-    return ManualTopUpRequest.fromMap(
-      Map<String, dynamic>.from(topUpData),
-    );
-  } on FunctionException catch (e) {
-    print('FUNCTION ERROR: ${e.details}');
-    print('FUNCTION REASON: ${e.reasonPhrase}');
-
-    final details = e.details;
-
-    if (details is Map && details['error'] != null) {
-      throw Exception(details['error'].toString());
-    }
-
-    throw Exception(
-      e.reasonPhrase ?? 'Unable to create top-up',
-    );
-  } catch (e) {
-    print('MANUAL TOP UP ERROR: $e');
-    rethrow;
-  }
-}
-
-  Future<ManualTopUpRequest> submitReceipt({
-  required File receipt,
-}) async {
-  try {
-    print('Uploading receipt...');
-
-    final path = await uploadReceipt(receipt);
-
-    print('Receipt uploaded: $path');
-
-    final result = await createTopUp(
-      receiptPath: path,
-    );
-
-    print('Top-up created: ${result.id}');
-
-    return result;
-  } catch (e) {
-    print('SUBMIT RECEIPT ERROR: $e');
-    rethrow;
-  }
-}
-  Future<ManualTopUpRequest?> getTopUp(String id) async {
-    final row = await _supabase
-        .from('wallet_top_up_requests')
-        .select()
-        .eq('id', id)
-        .maybeSingle();
-
-    if (row == null) return null;
-    return ManualTopUpRequest.fromMap(row);
-  }
-
-  Future<List<ManualTopUpRequest>> getMyTopUps() async {
-    final rows = await _supabase
-        .from('wallet_top_up_requests')
-        .select()
-        .order('created_at', ascending: false);
-
-    return rows
-        .map((row) => ManualTopUpRequest.fromMap(row))
-        .toList();
   }
 }

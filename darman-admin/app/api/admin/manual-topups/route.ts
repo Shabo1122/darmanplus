@@ -19,7 +19,7 @@ export async function GET(request: NextRequest) {
 
   const { data: requests, error } = await client
     .from("wallet_top_up_requests")
-    .select("id,user_id,amount,currency,payment_method,provider,receipt_url,status,response_message,provider_reference,wallet_transaction_id,created_at,submitted_at,completed_at,updated_at")
+    .select("id,user_id,amount,currency,payment_method,provider,payment_account_code,receipt_url,status,response_message,provider_reference,wallet_transaction_id,created_at,submitted_at,completed_at,updated_at")
     .not("receipt_url", "is", null)
     .order("created_at", { ascending: false })
     .limit(100);
@@ -38,7 +38,8 @@ export async function GET(request: NextRequest) {
       const signed = await client.storage.from("wallet-receipts").createSignedUrl(x.receipt_url, 60 * 10);
       receipt_signed_url = signed.data?.signedUrl ?? x.receipt_url;
     }
-    return { ...x, receipt_signed_url, user: byId.get(x.user_id) ?? null };
+    const payment_country = x.payment_account_code === 'mehr_iran' ? 'IR' : 'PK';
+    return { ...x, payment_country, receipt_signed_url, user: byId.get(x.user_id) ?? null };
   }));
 
   return NextResponse.json({ requests: rows });

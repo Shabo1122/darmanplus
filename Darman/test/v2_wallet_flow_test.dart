@@ -1,13 +1,16 @@
 import 'dart:convert';
 
+import 'package:darmaan/core/models/user_model.dart';
 import 'package:darmaan/design_v2/auth.dart';
 import 'package:darmaan/design_v2/foundation.dart';
 import 'package:darmaan/design_v2/localization.dart';
 import 'package:darmaan/design_v2/money.dart';
+import 'package:darmaan/presentation/home/patient/screens/patient_consultation_request_screen.dart';
 import 'package:darmaan/presentation/home/wallet/screens/doctor_withdrawal_screen.dart';
-import 'package:darmaan/presentation/home/wallet/screens/jazzcash_payment_screen.dart';
+import 'package:darmaan/presentation/home/wallet/screens/manual_transfer_payment_screen.dart';
 import 'package:darmaan/presentation/home/wallet/screens/wallet_transactions_screen.dart';
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:http/http.dart' as http;
 import 'package:http/testing.dart';
@@ -49,11 +52,6 @@ void expectGrayWalletBalance(
 void main() {
   TestWidgetsFlutterBinding.ensureInitialized();
   const userId = 'fixture-patient';
-  final paymentQr = find.byWidgetPredicate(
-    (widget) =>
-        widget is Image &&
-        widget.image == const NetworkImage('http://127.0.0.1:9/test-qr.png'),
-  );
   final calls = <String>[];
   String? receiptPath;
   var doctorWallet = false;
@@ -77,6 +75,9 @@ void main() {
         Object payload;
         if (path == '/rest/v1/users') {
           payload = {
+            'uid': userId,
+            'role': 'patient',
+            'name': 'Fixture Patient',
             'wallet_balance': 700,
             'wallet_reserved_balance': 250,
             'wallet_recovery_due': 100,
@@ -124,10 +125,6 @@ void main() {
             Map<String, dynamic>.from(jsonDecode(request.body) as Map),
           );
           payload = {'ok': true};
-        } else if (path == '/functions/v1/get-manual-payment-qr') {
-          expect(request.method, 'POST');
-          calls.add('qr');
-          payload = {'qr_url': 'http://127.0.0.1:9/test-qr.png'};
         } else if (path.startsWith('/storage/v1/object/wallet-receipts/')) {
           expect(request.method, 'POST');
           calls.add('upload');
@@ -135,16 +132,58 @@ void main() {
           expect(receiptPath, startsWith('$userId/'));
           payload = {'Key': 'wallet-receipts/$receiptPath'};
         } else if (path == '/functions/v1/create-manual-wallet-top-up') {
-          calls.add('submit');
-          expect(jsonDecode(request.body), {'receipt_url': receiptPath});
-          payload = {
-            'top_up': {
-              'id': 'fixture-top-up',
-              'status': 'pending',
-              'receipt_url': receiptPath,
-              'created_at': stamp,
-            },
-          };
+          final body = jsonDecode(request.body) as Map<String, dynamic>;
+          switch (body['action']) {
+            case 'list_accounts':
+              payload = {
+                'accounts': [
+                  for (final (code, country, key, value) in [
+                    ('ubl', 'PK', 'iban', 'PK0000000000000000000000'),
+                    ('sadapay', 'PK', 'account_number', '03000000000'),
+                    ('easypaisa', 'PK', 'account_number', '03000000001'),
+                    ('mehr_iran', 'IR', 'sheba', 'IR000000000000000000000000'),
+                  ])
+                    {
+                      'code': code,
+                      'country': country,
+                      'holder': 'Fixture recipient',
+                      'fields': [
+                        {'key': key, 'value': value},
+                      ],
+                    },
+                ],
+              };
+            case 'list_requests':
+              payload = {
+                'requests': [
+                  {
+                    'status': 'pending',
+                    'payment_account_code': 'sadapay',
+                    'created_at': stamp,
+                  },
+                  {
+                    'status': 'failed',
+                    'payment_account_code': 'easypaisa',
+                    'created_at': stamp,
+                  },
+                  {
+                    'status': 'succeeded',
+                    'payment_account_code': null,
+                    'created_at': stamp,
+                    'amount': 900,
+                  },
+                ],
+              };
+            default:
+              calls.add('submit');
+              expect(body, {
+                'receipt_url': receiptPath,
+                'payment_account_code': 'sadapay',
+              });
+              payload = {
+                'top_up': {'id': 'fixture-top-up', 'status': 'pending'},
+              };
+          }
         } else {
           throw StateError('Unexpected wallet fixture request: $path');
         }
@@ -186,115 +225,234 @@ void main() {
 
   tearDownAll(() => Supabase.instance.dispose());
 
-  testWidgets('patient Wallet loads balance, filters, details and JazzCash', (
+  testWidgets(
+    'patient Wallet shows transfer status, preserves transactions and opens Add money',
+    (tester) async {
+      tester.view.devicePixelRatio = 1;
+      tester.view.physicalSize = const Size(320, 680);
+      addTearDown(tester.view.reset);
+      await tester.pumpWidget(
+        const V2LocaleHost(
+          child: MaterialApp(home: WalletTransactionsScreen(embedded: true)),
+        ),
+      );
+      await waitForWallet(tester, find.text('Rs. 700.00'));
+      await tester.pumpAndSettle();
+      expect(
+        find.text('Rs. 700.00'),
+        findsOneWidget,
+        reason: tester
+            .widgetList<Text>(find.byType(Text))
+            .map((widget) => widget.data)
+            .join(' | '),
+      );
+      expectGrayWalletBalance(tester, find.text('Rs. 700.00'), 'Add money');
+      expect(find.text('Reserved for consultations'), findsOneWidget);
+      expect(find.text('Amount due from a reversed payment'), findsOneWidget);
+      await waitForWallet(tester, find.textContaining('Pending review'));
+      expect(find.textContaining('Rejected'), findsOneWidget);
+      expect(find.textContaining('Approved'), findsOneWidget);
+      await tester.scrollUntilVisible(find.text('Wallet top-up'), 100);
+      expect(find.text('Wallet top-up'), findsOneWidget);
+      await tester.scrollUntilVisible(find.bySemanticsLabel('Money out'), -100);
+      await tester.tap(find.bySemanticsLabel('Money out'));
+      await tester.pumpAndSettle();
+      await tester.ensureVisible(find.text('Consultation payment'));
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('Consultation payment'));
+      await tester.pumpAndSettle();
+      expect(find.text('Dr. Fixture'), findsOneWidget);
+      expect(find.text('Balance after'), findsOneWidget);
+      await tester.tap(find.bySemanticsLabel('Done'));
+      await tester.pumpAndSettle();
+      await tester.scrollUntilVisible(find.bySemanticsLabel('Add money'), -100);
+      await tester.pumpAndSettle();
+      await tester.tap(find.bySemanticsLabel('Add money'));
+      await waitForWallet(tester, find.text('UBL'));
+      expect(find.byType(ManualTransferPaymentScreen), findsOneWidget);
+      expect(find.byType(EditableText), findsNothing);
+      expect(find.text('Bank Mehr Iran'), findsNothing);
+      await tester.tap(find.bySemanticsLabel('Iran'));
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('Bank Mehr Iran'));
+      await tester.pumpAndSettle();
+      expect(find.text('IR000000000000000000000000'), findsOneWidget);
+      expect(
+        tester
+            .widget<Text>(find.text('IR000000000000000000000000'))
+            .textDirection,
+        TextDirection.ltr,
+      );
+      expect(find.text('UBL'), findsNothing);
+    },
+  );
+
+  testWidgets(
+    'manual transfer copies identifiers and uploads before amount-free submission',
+    (tester) async {
+      calls.clear();
+      const image = 'assets/images/branding/jazzcash_icon.png';
+      ImageSource? selected;
+      bool? result;
+      await tester.pumpWidget(
+        V2LocaleHost(
+          child: MaterialApp(
+            home: Builder(
+              builder: (context) => TextButton(
+                onPressed: () async {
+                  result = await Navigator.of(context).push<bool>(
+                    MaterialPageRoute(
+                      builder: (_) => ManualTransferPaymentScreen(
+                        pickReceipt: (source) async {
+                          selected = source;
+                          return XFile(image);
+                        },
+                      ),
+                    ),
+                  );
+                },
+                child: const Text('Open payment'),
+              ),
+            ),
+          ),
+        ),
+      );
+      await tester.tap(find.text('Open payment'));
+      await waitForWallet(tester, find.text('SadaPay'));
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('UBL'));
+      await tester.pumpAndSettle();
+      expect(find.text('PK0000000000000000000000'), findsOneWidget);
+      await tester.tap(find.text('Easypaisa'));
+      await tester.pumpAndSettle();
+      expect(find.text('03000000001'), findsOneWidget);
+      await tester.tap(find.text('SadaPay'));
+      await tester.pumpAndSettle();
+      String? copied;
+      final messenger =
+          TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger;
+      messenger.setMockMethodCallHandler(SystemChannels.platform, (call) async {
+        if (call.method == 'Clipboard.setData')
+          copied = call.arguments['text'] as String;
+        return null;
+      });
+      addTearDown(
+        () => messenger.setMockMethodCallHandler(SystemChannels.platform, null),
+      );
+      await tester.tap(find.byTooltip('Copy payment details'));
+      expect(copied, '03000000000');
+      await tester.pumpAndSettle();
+      await tester.pump(const Duration(seconds: 3));
+      await tester.pumpAndSettle();
+      expect(find.byType(EditableText), findsNothing);
+      final submit = find.widgetWithText(V2PrimaryButton, 'Submit receipt');
+      expect(tester.widget<V2PrimaryButton>(submit).onPressed, isNull);
+      expect(tester.widget<V2PrimaryButton>(submit).fill, V2Colors.brand);
+      await tester.scrollUntilVisible(find.text('Upload receipt'), 120);
+      await tester.pumpAndSettle();
+      await tester.ensureVisible(find.text('Upload receipt'));
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('Upload receipt'));
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('Gallery'));
+      await tester.pumpAndSettle();
+      expect(selected, ImageSource.gallery);
+      await tester.runAsync(() async {
+        await tester.tap(submit);
+        for (var i = 0; i < 60 && !calls.contains('submit'); i++) {
+          await Future<void>.delayed(const Duration(milliseconds: 10));
+        }
+      });
+      await waitForWallet(tester, find.text('Receipt submitted'));
+      await tester.pump(const Duration(milliseconds: 400));
+      expect(calls, ['upload', 'submit']);
+      expect(find.text('Receipt submitted'), findsOneWidget);
+      await tester.tap(find.bySemanticsLabel('Done'));
+      await tester.pumpAndSettle();
+      expect(result, isTrue);
+    },
+  );
+  testWidgets('consultation low balance opens the top-up and returns', (
+    tester,
+  ) async {
+    tester.view.devicePixelRatio = 1;
+    tester.view.physicalSize = const Size(393, 852);
+    addTearDown(tester.view.reset);
+    tester.platformDispatcher.accessibilityFeaturesTestValue =
+        const FakeAccessibilityFeatures(disableAnimations: true);
+    addTearDown(tester.platformDispatcher.clearAccessibilityFeaturesTestValue);
+    final doctor = UserModel(
+      uid: 'fixture-doctor',
+      role: UserRole.doctor,
+      name: 'Dr. Sara Example',
+      consultationFee: 1500,
+      isAvailable: true,
+      isDoctorVerified: true,
+    );
+    await tester.pumpWidget(
+      V2LocaleHost(
+        child: MaterialApp(
+          home: PatientConsultationRequestScreen(
+            doctor: doctor,
+            startNewConsultation: true,
+          ),
+        ),
+      ),
+    );
+    final send = find.bySemanticsLabel('Send request');
+    await waitForWallet(tester, send);
+    await tester.tap(send);
+    await tester.pumpAndSettle();
+    final dialog = find.byType(Dialog);
+    expect(dialog, findsOneWidget);
+    await tester.tap(
+      find.descendant(of: dialog, matching: find.bySemanticsLabel('Add money')),
+    );
+    await waitForWallet(tester, find.text('UBL'));
+    await tester.pumpAndSettle();
+    expect(find.byType(ManualTransferPaymentScreen), findsOneWidget);
+    expect(find.byType(EditableText), findsNothing);
+    await tester.tap(find.bySemanticsLabel('Back'));
+    await tester.pumpAndSettle();
+    expect(send, findsOneWidget);
+    expect(find.byType(Dialog), findsNothing);
+    expect(find.byType(ManualTransferPaymentScreen), findsNothing);
+  });
+
+  testWidgets('transfer country stays on Pakistan in Persian and Urdu RTL', (
     tester,
   ) async {
     tester.view.devicePixelRatio = 1;
     tester.view.physicalSize = const Size(320, 680);
     addTearDown(tester.view.reset);
-    await tester.pumpWidget(
-      const V2LocaleHost(
-        child: MaterialApp(home: WalletTransactionsScreen(embedded: true)),
-      ),
-    );
-    await waitForWallet(tester, find.text('Rs. 700.00'));
-    await tester.pumpAndSettle();
-    expect(
-      find.text('Rs. 700.00'),
-      findsOneWidget,
-      reason: tester
-          .widgetList<Text>(find.byType(Text))
-          .map((widget) => widget.data)
-          .join(' | '),
-    );
-    expectGrayWalletBalance(tester, find.text('Rs. 700.00'), 'Add money');
-    expect(find.text('Reserved for consultations'), findsOneWidget);
-    expect(find.text('Amount due from a reversed payment'), findsOneWidget);
-    expect(find.text('Wallet top-up'), findsOneWidget);
-    await tester.tap(find.bySemanticsLabel('Money out'));
-    await tester.pumpAndSettle();
-    await tester.ensureVisible(find.text('Consultation payment'));
-    await tester.pumpAndSettle();
-    await tester.tap(find.text('Consultation payment'));
-    await tester.pumpAndSettle();
-    expect(find.text('Dr. Fixture'), findsOneWidget);
-    expect(find.text('Balance after'), findsOneWidget);
-    await tester.tap(find.bySemanticsLabel('Done'));
-    await tester.pumpAndSettle();
-    await tester.ensureVisible(find.bySemanticsLabel('Add money'));
-    await tester.pumpAndSettle();
-    await tester.tap(find.bySemanticsLabel('Add money'));
-    await waitForWallet(tester, paymentQr);
-    await tester.pumpAndSettle();
-    expect(find.byType(JazzCashPaymentScreen), findsOneWidget);
-    expect(find.text('Pay with JazzCash'), findsOneWidget);
-    expect(find.text('FindUs'), findsOneWidget);
-    expect(paymentQr, findsOneWidget);
-    final save = find.widgetWithText(V2PrimaryButton, 'Save QR code');
-    expect(tester.widget<V2PrimaryButton>(save).foreground, V2Colors.ink);
-    expect(tester.widget<V2PrimaryButton>(save).onPressed, isNotNull);
-    expect(calls, ['qr']);
+    addTearDown(() => SharedPreferences.setMockInitialValues({}));
+
+    for (final locale in const [Locale('fa'), Locale('ur')]) {
+      SharedPreferences.setMockInitialValues({
+        V2LocalePreference.preferenceKey: locale.languageCode,
+      });
+      final strings = V2Strings.forLocale(locale);
+      await tester.pumpWidget(
+        V2LocaleHost(
+          key: ValueKey(locale),
+          child: const MaterialApp(home: ManualTransferPaymentScreen()),
+        ),
+      );
+      await waitForWallet(tester, find.text(strings['walletProviderUbl']));
+      await tester.pumpAndSettle();
+      expect(find.text(strings['walletProviderMehr']), findsNothing);
+      await tester.tap(find.bySemanticsLabel(strings['walletIran']));
+      await tester.pumpAndSettle();
+      await tester.tap(find.text(strings['walletProviderMehr']));
+      await tester.pumpAndSettle();
+      final sheba = find.text('IR000000000000000000000000');
+      expect(Directionality.of(tester.element(sheba)), TextDirection.rtl);
+      expect(tester.widget<Text>(sheba).textDirection, TextDirection.ltr);
+      expect(find.byType(EditableText), findsNothing);
+      expect(tester.takeException(), isNull);
+    }
   });
 
-  testWidgets('JazzCash receipt still uploads before submission', (
-    tester,
-  ) async {
-    calls.clear();
-    const image = 'assets/images/branding/jazzcash_icon.png';
-    ImageSource? selected;
-    bool? result;
-    await tester.pumpWidget(
-      V2LocaleHost(
-        child: MaterialApp(
-          home: Builder(
-            builder: (context) => TextButton(
-              onPressed: () async {
-                result = await Navigator.of(context).push<bool>(
-                  MaterialPageRoute(
-                    builder: (_) => JazzCashPaymentScreen(
-                      pickReceipt: (source) async {
-                        selected = source;
-                        return XFile(image);
-                      },
-                    ),
-                  ),
-                );
-              },
-              child: const Text('Open payment'),
-            ),
-          ),
-        ),
-      ),
-    );
-    await tester.tap(find.text('Open payment'));
-    await waitForWallet(tester, paymentQr);
-    await tester.pumpAndSettle();
-    final submit = find.widgetWithText(V2PrimaryButton, 'Submit receipt');
-    expect(tester.widget<V2PrimaryButton>(submit).onPressed, isNull);
-    expect(tester.widget<V2PrimaryButton>(submit).fill, V2Colors.brand);
-    await tester.scrollUntilVisible(find.text('Upload receipt'), 120);
-    await tester.pumpAndSettle();
-    await tester.ensureVisible(find.text('Upload receipt'));
-    await tester.pumpAndSettle();
-    await tester.tap(find.text('Upload receipt'));
-    await tester.pumpAndSettle();
-    await tester.tap(find.text('Gallery'));
-    await tester.pumpAndSettle();
-    expect(selected, ImageSource.gallery);
-    await tester.runAsync(() async {
-      await tester.tap(submit);
-      for (var i = 0; i < 60 && !calls.contains('submit'); i++) {
-        await Future<void>.delayed(const Duration(milliseconds: 10));
-      }
-    });
-    await waitForWallet(tester, find.text('Receipt submitted'));
-    await tester.pumpAndSettle();
-    expect(calls, ['qr', 'upload', 'submit']);
-    expect(find.text('Receipt submitted'), findsOneWidget);
-    await tester.tap(find.bySemanticsLabel('Done'));
-    await tester.pumpAndSettle();
-    expect(result, isTrue);
-  });
   testWidgets(
     'doctor wallet uses V2 activity, receipt and withdrawal controls',
     (tester) async {

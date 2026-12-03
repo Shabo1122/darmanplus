@@ -512,3 +512,52 @@ String _walletTransactionIcon(WalletTransactionModel transaction) =>
       WalletTransactionType.consultationRefund => 'doctors',
       _ => 'consult_fee',
     };
+
+class _PatientTopUpHistory extends StatelessWidget {
+  const _PatientTopUpHistory({required this.requests});
+
+  final Future<List<ManualTopUpRequest>>? requests;
+
+  @override
+  Widget build(BuildContext context) => FutureBuilder(
+    future: requests,
+    builder: (context, snapshot) {
+      final entries = snapshot.data;
+      if (entries == null || entries.isEmpty) return const SizedBox.shrink();
+      final strings = V2Strings.of(context);
+      final dates = MaterialLocalizations.of(context);
+      return Padding(
+        padding: const EdgeInsets.only(bottom: 16),
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            Text(
+              strings['walletRecentRequests'],
+              style: v2Type(15, 22, weight: FontWeight.w500),
+            ),
+            for (final entry in entries)
+              ListTile(
+                dense: true,
+                contentPadding: EdgeInsets.zero,
+                title: Text(
+                  strings[ManualPaymentAccount.labelKey(entry.accountCode) ??
+                      'walletLegacyJazzcash'],
+                ),
+                subtitle: Text(
+                  '${dates.formatMediumDate(entry.createdAt.toLocal())} · ${strings[switch (entry.status) {
+                    'failed' || 'rejected' => 'walletRequestRejected',
+                    'succeeded' || 'verified' => 'walletRequestApproved',
+                    'expired' => 'walletRequestExpired',
+                    _ => 'walletRequestPending',
+                  }]}',
+                ),
+                trailing: entry.amount == null
+                    ? null
+                    : Text(formatPkr(context, entry.amount!)),
+              ),
+          ],
+        ),
+      );
+    },
+  );
+}

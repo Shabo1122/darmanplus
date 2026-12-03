@@ -82,26 +82,6 @@ async function notifyPatient(client: any, userId: string, payload: { title: stri
   }
 }
 
-async function createWalletTopUpTransaction(client: any, topUp: any, amount: number, newBalance: number, email: string) {
-  const base = {
-    user_id: topUp.user_id,
-    booking_id: null,
-    transaction_type: "wallet_top_up",
-    amount,
-    balance_after: newBalance,
-    reserved_balance_after: null,
-    description: "JazzCash wallet top-up approved by admin",
-    metadata: { provider: "jazzcash", receipt_url: topUp.receipt_url, manual_admin_email: email },
-  };
-  const withTopUpId = { ...base, top_up_request_id: topUp.id };
-  let result = await client.from("wallet_transactions").insert(withTopUpId).select("id").single();
-  if (!result.error) return result;
-  if (String(result.error.message ?? "").includes("top_up_request_id")) {
-    result = await client.from("wallet_transactions").insert(base).select("id").single();
-  }
-  return result;
-}
-
 export async function PATCH(request: NextRequest, { params }: { params: Promise<{ id: string }> }) {
   const access = await admin(request);
   if (!access) return NextResponse.json({ error: "Unauthorized" }, { status: 403 });
@@ -113,71 +93,36 @@ export async function PATCH(request: NextRequest, { params }: { params: Promise<
   const reason = String(body.reason ?? "").trim();
   const { client, email } = access;
 
-  const { data: topUp, error: loadError } = await client
-    .from("wallet_top_up_requests")
-    .select("*")
-    .eq("id", id)
-    .single();
-  if (loadError || !topUp) return NextResponse.json({ error: loadError?.message ?? "Top-up request not found" }, { status: 404 });
-  if (!["pending", "submitted"].includes(topUp.status)) return NextResponse.json({ error: "This request is already processed." }, { status: 409 });
-
-  if (action === "reject") {
-    const { error } = await client.from("wallet_top_up_requests").update({
-      status: "failed",
-      response_message: reason || "Manual payment rejected by admin",
-      response_payload: { ...(topUp.response_payload ?? {}), manual_admin_email: email, rejection_reason: reason || null },
-      completed_at: new Date().toISOString(),
-      updated_at: new Date().toISOString(),
-    }).eq("id", id);
-    if (error) return NextResponse.json({ error: error.message }, { status: 500 });
-    await notifyPatient(client, topUp.user_id, {
-      title: "Wallet top-up rejected",
-      body: reason ? `Your payment receipt was rejected: ${reason}` : "Your  payment was rejected. Please upload a valid receipt.",
-      type: "wallet_top_up_rejected",
-      topUpId: id,
-      reason,
-    });
-    return NextResponse.json({ ok: true });
+  if (action !== "reject" &&
+      (action !== "approve" || !Number.isFinite(amount) || amount <= 0 || !/^\d+(?:\.\d{1,2})?$/.test(String(body.amount)))) {
+    return NextResponse.json({ error: "Enter a valid PKR credit." }, { status: 400 });
   }
 
-  if (action !== "approve" || !Number.isFinite(amount) || amount <= 0) {
-    return NextResponse.json({ error: "Enter a valid approved amount." }, { status: 400 });
+  const { data: userId, error } = await client.rpc("admin_decide_manual_top_up", {
+    p_request_id: id,
+    p_action: action,
+    p_amount: action === "approve" ? amount : null,
+    p_reason: reason,
+    p_admin_email: email,
+  });
+  if (error) {
+    const status = error.code === "PT409" ? 409 : error.code === "PT404" ? 404 :
+      error.code === "PT400" ? 400 : 500;
+    return NextResponse.json({ error: error.message }, { status });
   }
 
-  const { data: user, error: userError } = await client
-    .from("users")
-    .select("uid,wallet_balance")
-    .eq("uid", topUp.user_id)
-    .single();
-  if (userError || !user) return NextResponse.json({ error: userError?.message ?? "User not found" }, { status: 404 });
-
-  const newBalance = Number(user.wallet_balance ?? 0) + amount;
-  const now = new Date().toISOString();
-  const { error: balanceError } = await client.from("users").update({ wallet_balance: newBalance, updated_at: now }).eq("uid", topUp.user_id);
-  if (balanceError) return NextResponse.json({ error: balanceError.message }, { status: 500 });
-
-  const { data: tx, error: txError } = await createWalletTopUpTransaction(client, topUp, amount, newBalance, email);
-  if (txError) return NextResponse.json({ error: txError.message }, { status: 500 });
-
-  const { error: updateError } = await client.from("wallet_top_up_requests").update({
-    amount,
-    amount_minor: Math.round(amount * 100),
-    status: "succeeded",
-    response_code: "MANUAL_APPROVED",
-    response_message: "Manual payment approved by admin",
-    response_payload: { ...(topUp.response_payload ?? {}), manual_admin_email: email },
-    wallet_transaction_id: tx.id,
-    completed_at: now,
-    updated_at: now,
-  }).eq("id", id);
-
-  if (updateError) return NextResponse.json({ error: updateError.message }, { status: 500 });
-  await notifyPatient(client, topUp.user_id, {
+  await notifyPatient(client, userId, action === "approve" ? {
     title: "Wallet credited",
     body: `Rs. ${amount.toLocaleString("en-PK")} has been credited to your wallet.`,
     type: "wallet_top_up_approved",
     topUpId: id,
     amount,
+  } : {
+    title: "Wallet top-up rejected",
+    body: reason ? `Your payment receipt was rejected: ${reason}` : "Your payment was rejected. Please upload a valid receipt.",
+    type: "wallet_top_up_rejected",
+    topUpId: id,
+    reason,
   });
   return NextResponse.json({ ok: true });
 }

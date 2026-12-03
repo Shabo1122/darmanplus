@@ -11,7 +11,7 @@ import 'package:darmaan/core/utils/app_error_message.dart';
 import 'package:darmaan/presentation/home/chat/chat_room.dart';
 import 'package:darmaan/presentation/home/patient/repository/patient_repository.dart';
 import 'package:darmaan/presentation/home/patient/screens/doctor_details_screen.dart';
-import 'package:darmaan/presentation/home/wallet/screens/jazzcash_payment_screen.dart';
+import 'package:darmaan/presentation/home/wallet/screens/manual_transfer_payment_screen.dart';
 import 'package:darmaan/widgets/guest_access.dart';
 import 'package:darmaan/widgets/app_shimmer.dart';
 import 'package:flutter/material.dart';
@@ -331,7 +331,7 @@ class _PatientConsultationRequestScreenState
     }
 
     final added = await Navigator.of(context).push<bool>(
-      MaterialPageRoute<bool>(builder: (_) => const JazzCashPaymentScreen()),
+      MaterialPageRoute<bool>(builder: (_) => const ManualTransferPaymentScreen()),
     );
     if (added == true && mounted) await _refreshPatientProfile();
   }
@@ -348,7 +348,7 @@ class _PatientConsultationRequestScreenState
         ? shortfall
         : (safeRequired - safeAvailable).clamp(0.0, double.infinity).toDouble();
 
-    await showDialog<void>(
+    final add = await showDialog<bool>(
       context: context,
       useRootNavigator: false,
       barrierColor: Colors.black.withValues(alpha: .48),
@@ -407,8 +407,8 @@ class _PatientConsultationRequestScreenState
                         ),
                       ),
                       V2PrimaryButton(
-                        label: strings['done'],
-                        onPressed: () => Navigator.pop(dialogContext),
+                        label: strings['consultWalletAdd'],
+                        onPressed: () => Navigator.pop(dialogContext, true),
                       ),
                     ],
                   ),
@@ -419,6 +419,7 @@ class _PatientConsultationRequestScreenState
         ),
       ),
     );
+    if (add == true && mounted) await _openAddMoney();
   }
 
   Future<void> _cancelRequest() async {

@@ -63,6 +63,9 @@ type D = {
   pagination: { page: number; pageSize: number; total: number; totalPages: number };
 };
 type TopUp = {
+  payment_account_code?: string | null;
+  payment_country?: string;
+  submitted_at?: string;
   id: string;
   user_id: string;
   amount: number | null;
@@ -651,6 +654,20 @@ function Login() {
   );
 }
 
+const paymentProviders: Record<string, string> = {
+  ubl: "UBL",
+  sadapay: "SadaPay",
+  easypaisa: "Easypaisa",
+  mehr_iran: "Bank Mehr Iran",
+};
+
+function topUpMethod(row: TopUp) {
+  const provider = row.payment_account_code
+    ? paymentProviders[row.payment_account_code] ?? row.payment_account_code
+    : "JazzCash";
+  return `${row.payment_country === "IR" ? "Iran" : "Pakistan"} · ${provider}`;
+}
+
 function ManualTopUps({ token }: { token: string }) {
   const [rows, setRows] = useState<TopUp[]>([]),
     [loading, setLoading] = useState(true),
@@ -757,7 +774,7 @@ function ManualTopUps({ token }: { token: string }) {
       n == null ? "Amount pending" : `Rs. ${Number(n).toLocaleString("en-PK")}`;
   const visible = rows
     .filter((x) =>
-      filter === "all" || filter === "pending"
+      filter === "all" ? true : filter === "pending"
         ? ["pending", "submitted"].includes(x.status)
         : filter === "approved"
         ? x.status === "succeeded"
@@ -863,7 +880,8 @@ function ManualTopUps({ token }: { token: string }) {
                 </div>
                 <span>
                   <small>Submitted</small>
-                  <b>{new Date(x.created_at).toLocaleString()}</b>
+                  <b>{new Date(x.submitted_at ?? x.created_at).toLocaleString()}</b>
+                  <small>{topUpMethod(x)}</small>
                 </span>
                 <i className={`status ${x.status}`}>{x.status}</i>
                 <span>
@@ -925,8 +943,8 @@ function ManualTopUps({ token }: { token: string }) {
                 : "Reject manual payment"}
             </h2>
             <p>
-              {dialog.row.user?.name || "This patient"} submitted a JazzCash
-              receipt. Review it before confirming.
+              {dialog.row.user?.name || "This patient"} submitted a receipt
+              for {topUpMethod(dialog.row)}. Review it before confirming.
             </p>
             <a
               className="receipt-link dialog-receipt"
@@ -936,9 +954,12 @@ function ManualTopUps({ token }: { token: string }) {
               <Eye />
               Open receipt
             </a>
+            {dialog.action === "approve" && dialog.row.payment_country === "IR" && (
+              <p>Verify the receipt amount and its unit, then use Darman’s approved conversion policy to calculate the PKR credit.</p>
+            )}
             {dialog.action === "approve" ? (
               <label>
-                Credited amount
+                PKR Wallet credit
                 <input
                   type="number"
                   min="0.01"

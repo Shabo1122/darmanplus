@@ -19,6 +19,11 @@ class ConsultationFixture {
   int? rating;
   int generation = 0;
   bool autoplay = false;
+  bool walletReview = false;
+  final receiptPaths = <String>{};
+  final topUps = <Json>[];
+  final ledger = <Json>[];
+  double walletBalance = 500;
 
   final doctorProfile = <String, dynamic>{
     'uid': doctor,
@@ -39,7 +44,11 @@ class ConsultationFixture {
     'uid': patient,
     'role': 'patient',
     'name': 'Amina Example',
-    'wallet_balance': booking == null ? 3200 : 1700,
+    'wallet_balance': walletReview
+        ? walletBalance
+        : booking == null
+        ? 3200
+        : 1700,
     'phone': '+920000000000',
     'gender': 'female',
     'is_profile_completed': true,
@@ -215,6 +224,17 @@ class ConsultationFixture {
       return;
     }
     try {
+      if (walletReview &&
+          request.method == 'POST' &&
+          path.startsWith('/storage/v1/object/wallet-receipts/$patient/')) {
+        await request.drain<void>();
+        final receiptPath = path.substring(
+          '/storage/v1/object/wallet-receipts/'.length,
+        );
+        receiptPaths.add(receiptPath);
+        respond(request, {'Key': 'wallet-receipts/$receiptPath'}, 201);
+        return;
+      }
       final body = await utf8.decoder.bind(request).join();
       final decoded = body.isEmpty ? null : jsonDecode(body);
       final json = decoded is Map
@@ -260,11 +280,84 @@ class ConsultationFixture {
     if (path == '/_fixture/reset' && method == 'POST') {
       generation++;
       autoplay = json['autoplay'] == true;
+      walletReview = json['wallet_review'] == true;
+      receiptPaths.clear();
+      topUps.clear();
+      ledger.clear();
+      walletBalance = 500;
       booking = null;
       messages.clear();
       events.clear();
       rating = null;
       respond(request, {'reset': true, 'autoplay': autoplay});
+      return;
+    }
+    if (walletReview &&
+        path == '/functions/v1/create-manual-wallet-top-up' &&
+        method == 'POST') {
+      if (json['action'] == 'list_accounts') {
+        respond(request, {'accounts': _reviewAccounts});
+        return;
+      }
+      if (json['action'] == 'list_requests') {
+        respond(request, {'requests': topUps.reversed.toList()});
+        return;
+      }
+      final code = json['payment_account_code'];
+      final receipt = json['receipt_url'];
+      if (json.length != 2 ||
+          !receiptPaths.contains(receipt) ||
+          !_reviewAccounts.any((account) => account['code'] == code)) {
+        respond(request, {'error': 'Invalid fixture top-up'}, 400);
+        return;
+      }
+      final existing = topUps
+          .where((row) => row['receipt_url'] == receipt)
+          .firstOrNull;
+      if (existing != null) {
+        respond(request, {'top_up': existing});
+        return;
+      }
+      final row = <String, dynamic>{
+        'id': 'fixture-manual-${topUps.length + 1}',
+        'status': 'pending',
+        'payment_account_code': code,
+        'receipt_url': receipt,
+        'created_at': now(),
+      };
+      topUps.add(row);
+      respond(request, {'top_up': row});
+      return;
+    }
+    if (walletReview &&
+        path == '/_fixture/top-up-decision' &&
+        method == 'POST') {
+      final row = topUps.where((item) => item['id'] == json['id']).firstOrNull;
+      if (row == null || row['status'] != 'pending') {
+        respond(request, {'error': 'Already processed or unknown'}, 409);
+        return;
+      }
+      if (json['action'] == 'reject') {
+        row['status'] = 'failed';
+      } else if (json['action'] == 'approve' &&
+          json['amount'] is num &&
+          json['amount'] > 0) {
+        final amount = (json['amount'] as num).toDouble();
+        walletBalance += amount;
+        row['amount'] = amount;
+        row['status'] = 'succeeded';
+        ledger.add({
+          'id': row['id'],
+          'amount': amount,
+          'transaction_type': 'wallet_top_up',
+          'created_at': now(),
+          'balance_after': walletBalance,
+        });
+      } else {
+        respond(request, {'error': 'Invalid decision'}, 400);
+        return;
+      }
+      respond(request, row);
       return;
     }
     if (path == '/functions/v1/public-doctors') {
@@ -328,6 +421,9 @@ class ConsultationFixture {
       case 'ensure_chat_room':
         respond(request, roomId);
       case 'create_patient_booking_secure'
+          when walletReview && walletBalance < 1500:
+        respond(request, {'message': 'Insufficient Wallet balance'}, 400);
+      case 'create_patient_booking_secure'
           when booking == null && json['p_doctor_id'] == doctor:
         final stamp = now();
         booking = {
@@ -370,8 +466,9 @@ class ConsultationFixture {
       case 'get_doctor_review_summary':
         respond(request, {'average_rating': 0, 'review_count': 0});
       case 'get_doctor_reviews':
-      case 'get_my_wallet_transactions':
         respond(request, []);
+      case 'get_my_wallet_transactions':
+        respond(request, ledger);
       case 'mark_chat_room_read' || 'mark_chat_room_delivered':
         respond(request, null);
       default:
@@ -380,6 +477,44 @@ class ConsultationFixture {
     }
   }
 }
+
+const _reviewAccounts = [
+  {
+    'code': 'ubl',
+    'country': 'PK',
+    'holder': 'Review account',
+    'fields': [
+      {'key': 'iban', 'value': 'PK0000000000000000000000'},
+    ],
+  },
+  {
+    'code': 'sadapay',
+    'country': 'PK',
+    'holder': 'Review account',
+    'fields': [
+      {'key': 'account_number', 'value': '03000000000'},
+    ],
+  },
+  {
+    'code': 'easypaisa',
+    'country': 'PK',
+    'holder': 'Review account',
+    'fields': [
+      {'key': 'account_number', 'value': '03000000001'},
+    ],
+  },
+  {
+    'code': 'mehr_iran',
+    'country': 'IR',
+    'holder': 'Review account',
+    'holder_fa': 'حساب آزمایشی',
+    'fields': [
+      {'key': 'card_number', 'value': '0000000000000000'},
+      {'key': 'account_number', 'value': '000000000000000000'},
+      {'key': 'sheba', 'value': 'IR000000000000000000000000'},
+    ],
+  },
+];
 
 Future<void> main() async {
   final server = await HttpServer.bind(InternetAddress.loopbackIPv4, 38173);

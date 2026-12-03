@@ -8,8 +8,9 @@ import 'package:darmaan/design_v2/discovery.dart';
 import 'package:darmaan/design_v2/foundation.dart';
 import 'package:darmaan/design_v2/localization.dart';
 import 'package:darmaan/design_v2/money.dart';
-import 'package:darmaan/presentation/home/wallet/screens/jazzcash_payment_screen.dart';
+import 'package:darmaan/presentation/home/wallet/screens/manual_transfer_payment_screen.dart';
 import 'package:darmaan/presentation/home/wallet/repository/wallet_repository.dart';
+import 'package:darmaan/presentation/home/wallet/repository/manual_top_up_repository.dart';
 import 'package:darmaan/presentation/home/wallet/screens/doctor_withdrawal_screen.dart';
 import 'package:flutter/material.dart';
 import 'package:google_fonts/google_fonts.dart';
@@ -55,6 +56,8 @@ class _WalletTransactionsScreenState
         List<WalletTransactionModel> items,
       })> _wallet;
 
+  Future<List<ManualTopUpRequest>>? _topUps;
+
   late _TransactionFilter _filter;
 
   _EarningsPeriod _earningsPeriod = _EarningsPeriod.month;
@@ -68,6 +71,7 @@ class _WalletTransactionsScreenState
     _filter = _TransactionFilter.moneyIn;
 
     _wallet = _load();
+    if (!widget.isDoctor) _topUps = ManualTopUpRepository().getMyTopUps().catchError((Object _) => <ManualTopUpRequest>[]);
   }
 
   @override
@@ -78,6 +82,7 @@ class _WalletTransactionsScreenState
 
     if (oldWidget.refreshToken != widget.refreshToken) {
       _wallet = _load();
+      if (!widget.isDoctor) _topUps = ManualTopUpRepository().getMyTopUps().catchError((Object _) => <ManualTopUpRequest>[]);
     }
 
     if (oldWidget.isDoctor != widget.isDoctor) {
@@ -117,6 +122,7 @@ class _WalletTransactionsScreenState
   Future<void> _refresh() async {
     setState(() {
       _wallet = _load();
+      if (!widget.isDoctor) _topUps = ManualTopUpRepository().getMyTopUps().catchError((Object _) => <ManualTopUpRequest>[]);
     });
 
     await _wallet;
@@ -125,7 +131,7 @@ class _WalletTransactionsScreenState
   Future<void> _openAddMoney() async {
     final added = await Navigator.of(context).push<bool>(
       MaterialPageRoute<bool>(
-        builder: (_) => const JazzCashPaymentScreen(),
+        builder: (_) => const ManualTransferPaymentScreen(),
       ),
     );
     if (added == true && mounted) await _refresh();
@@ -244,6 +250,13 @@ class _WalletTransactionsScreenState
                           ),
                         ),
                       ),
+                      if (!widget.isDoctor && _filter == _TransactionFilter.moneyIn)
+                        SliverPadding(
+                          padding: const EdgeInsets.symmetric(horizontal: V2Metrics.edge),
+                          sliver: SliverToBoxAdapter(
+                            child: _PatientTopUpHistory(requests: _topUps),
+                          ),
+                        ),
                       if (visibleItems.isEmpty)
                         SliverFillRemaining(
                           hasScrollBody: false,

@@ -1,6 +1,7 @@
 import { createClient } from "https://esm.sh/@supabase/supabase-js@2";
 import { adminAlertEmails, sendEmail } from "../_shared/email.ts";
 import { sendDiscordWebhook } from "../_shared/discord.ts";
+import { enabledPaymentAccounts } from "./accounts.ts";
 
 Deno.serve(async (req) => {
   if (req.method !== "POST") {
@@ -62,6 +63,26 @@ Deno.serve(async (req) => {
   try {
     const body = await req.json();
 
+    const paymentAccounts = () => enabledPaymentAccounts(
+      Deno.env.get("DARMAN_WALLET_TRANSFER_ACCOUNTS"),
+      Deno.env.get("DARMAN_WALLET_IRAN_ENABLED") === "true",
+    );
+    if (body.action === "list_accounts") return json({ accounts: paymentAccounts() });
+
+    const serviceClient = () => createClient(
+      Deno.env.get("SUPABASE_URL")!,
+      Deno.env.get("SUPABASE_SERVICE_ROLE_KEY")!,
+      { auth: { persistSession: false } },
+    );
+    if (body.action === "list_requests") {
+      const { data, error } = await serviceClient().from("wallet_top_up_requests")
+        .select("id, amount, status, payment_account_code, created_at")
+        .eq("user_id", user.id).not("receipt_url", "is", null)
+        .order("created_at", { ascending: false }).limit(20);
+      return error ? json({ error: "Payment history is unavailable." }, 500) : json({ requests: data });
+    }
+    if (body.action != null) return json({ error: "Invalid action" }, 400);
+
     const receiptUrl = String(
       body.receipt_url ?? "",
     ).trim();
@@ -84,12 +105,17 @@ Deno.serve(async (req) => {
     // Create manual top-up request.
     // Amount is intentionally NOT provided.
     // The Darman team will determine the amount from the receipt.
-    const { data, error } = await supabase.rpc(
-      "create_manual_wallet_top_up",
-      {
-        p_receipt_url: receiptUrl,
-      },
-    );
+    const accountCode = body.payment_account_code;
+    if (accountCode != null && !paymentAccounts().some((account) => account.code === accountCode)) {
+      return json({ error: "This payment account is unavailable." }, 400);
+    }
+    const { data, error } = accountCode == null
+      ? await supabase.rpc("create_manual_wallet_top_up", { p_receipt_url: receiptUrl })
+      : await serviceClient().rpc("create_transfer_wallet_top_up", {
+          p_user_id: user.id,
+          p_receipt_path: receiptUrl,
+          p_payment_account_code: accountCode,
+        });
 
     if (error) {
       console.error("RPC ERROR:", {
@@ -291,4 +317,8 @@ function escapeHtml(value: string) {
     .replaceAll(">", "&gt;")
     .replaceAll('"', "&quot;")
     .replaceAll("'", "&#039;");
+}
+
+function json(body: unknown, status = 200) {
+  return new Response(JSON.stringify(body), { status, headers: { "Content-Type": "application/json" } });
 }
