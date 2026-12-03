@@ -14,6 +14,7 @@ import 'package:darmaan/presentation/home/patient/repository/doctor_discovery_fi
 import 'package:darmaan/presentation/home/patient/repository/patient_repository.dart';
 import 'package:darmaan/presentation/home/patient/screens/doctor_details_screen.dart';
 import 'package:darmaan/presentation/home/patient/screens/doctor_reviews_screen.dart';
+import 'package:darmaan/presentation/home/patient/screens/patient_appointment_history_screen.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_secure_storage/flutter_secure_storage.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -65,6 +66,89 @@ Future<void> waitForFixture(
 }
 
 void main() {
+  testWidgets('patient history shows older consultations on first open', (
+    tester,
+  ) async {
+    const patientId = 'history-fixture-patient';
+    final older = DateTime.now().toUtc().subtract(const Duration(days: 50));
+    final bookings = [
+      for (final (status, doctor) in [
+        ('completed', 'Completed doctor'),
+        ('cancelled', 'Cancelled doctor'),
+        ('pending', 'Pending doctor'),
+      ])
+        {
+          'id': 'booking-$status',
+          'patient_id': patientId,
+          'doctor_id': doctor,
+          'status': status,
+          'created_at': older.toIso8601String(),
+          'updated_at': older.toIso8601String(),
+        },
+    ];
+    FlutterSecureStorage.setMockInitialValues({});
+    final client = await isolatedClient(tester, (request) async {
+      switch (request.url.path) {
+        case '/rest/v1/bookings':
+          expect(request.method, 'GET');
+          expect(request.url.queryParameters['patient_id'], 'eq.$patientId');
+          return jsonResponse(bookings);
+        case '/rest/v1/users':
+          return jsonResponse([
+            for (final booking in bookings)
+              {
+                'uid': booking['doctor_id'],
+                'name': booking['doctor_id'],
+                'role': 'doctor',
+              },
+          ]);
+        case '/rest/v1/consultation_ratings':
+          return jsonResponse([]);
+        default:
+          throw StateError('Unexpected fixture request');
+      }
+    });
+    addTearDown(client.dispose);
+    final expires = DateTime.now().add(const Duration(hours: 1));
+    final token = base64Url.encode(
+      utf8.encode(
+        jsonEncode({
+          'exp': expires.millisecondsSinceEpoch ~/ 1000,
+          'sub': patientId,
+        }),
+      ),
+    );
+    await client.auth.setInitialSession(
+      jsonEncode({
+        'access_token': 'e30.$token.fixture',
+        'refresh_token': 'fixture',
+        'token_type': 'bearer',
+        'user': {
+          'id': patientId,
+          'aud': 'authenticated',
+          'app_metadata': {},
+          'user_metadata': {},
+          'created_at': '2026-01-01T00:00:00Z',
+        },
+      }),
+    );
+    await tester.pumpWidget(
+      MaterialApp(
+        home: PatientAppointmentHistoryScreen(
+          repository: PatientRepository(client: client),
+        ),
+      ),
+    );
+    await waitForFixture(tester, find.text('Completed doctor'));
+    expect(find.text('Cancelled doctor'), findsOneWidget);
+    expect(find.text('Pending doctor'), findsNothing);
+    expect(find.text('All dates'), findsOneWidget);
+    await tester.tap(find.bySemanticsLabel('Cancelled'));
+    await tester.pump();
+    expect(find.text('Completed doctor'), findsNothing);
+    expect(find.text('Cancelled doctor'), findsOneWidget);
+  });
+
   testWidgets('shared rating retries and only submits the selected rating', (
     tester,
   ) async {

@@ -149,6 +149,7 @@ const v2Translations = <String, Map<String, String>>{
     "cancelRequest": "Cancel request",
     "completed": "Completed",
     "cancelled": "Cancelled",
+    "allDates": "All dates",
     "day": "Day",
     "week": "Week",
     "month": "Month",
@@ -156,6 +157,8 @@ const v2Translations = <String, Map<String, String>>{
     "historyEmpty": "No consultations yet",
     "historyEmptyDescription":
         "Completed and cancelled consultations appear here.",
+    "historyNoMatches": "No consultations match these filters",
+    "historyNoMatchesDescription": "Try another date range or status.",
     "completeProfile": "Complete your profile",
     "addPhoto": "Add photo",
     "changePhoto": "Change photo",
@@ -577,6 +580,7 @@ const v2Translations = <String, Map<String, String>>{
     "cancelRequest": "لغو درخواست",
     "completed": "تکمیل‌شده",
     "cancelled": "لغوشده",
+    "allDates": "همه تاریخ‌ها",
     "day": "روز",
     "week": "هفته",
     "month": "ماه",
@@ -584,6 +588,8 @@ const v2Translations = <String, Map<String, String>>{
     "historyEmpty": "هنوز مشاوره‌ای ندارید",
     "historyEmptyDescription":
         "مشاوره‌های تکمیل‌شده و لغوشده در اینجا نمایش داده می‌شوند.",
+    "historyNoMatches": "مشاوره‌ای با این فیلترها یافت نشد",
+    "historyNoMatchesDescription": "بازهٔ زمانی یا وضعیت دیگری را انتخاب کنید.",
     "completeProfile": "پروفایل خود را تکمیل کنید",
     "addPhoto": "افزودن عکس",
     "changePhoto": "تغییر عکس",
@@ -1003,6 +1009,7 @@ const v2Translations = <String, Map<String, String>>{
     "cancelRequest": "درخواست منسوخ کریں",
     "completed": "مکمل",
     "cancelled": "منسوخ",
+    "allDates": "تمام تاریخیں",
     "day": "دن",
     "week": "ہفتہ",
     "month": "مہینہ",
@@ -1010,6 +1017,9 @@ const v2Translations = <String, Map<String, String>>{
     "historyEmpty": "ابھی کوئی مشاورت نہیں",
     "historyEmptyDescription":
         "مکمل اور منسوخ شدہ مشاورتیں یہاں دکھائی جائیں گی۔",
+    "historyNoMatches": "ان فلٹرز کے مطابق کوئی مشاورت نہیں ملی",
+    "historyNoMatchesDescription":
+        "تاریخ کی دوسری حد یا کوئی اور حیثیت منتخب کریں۔",
     "completeProfile": "اپنی پروفائل مکمل کریں",
     "addPhoto": "تصویر شامل کریں",
     "changePhoto": "تصویر بدلیں",

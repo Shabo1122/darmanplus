@@ -16,12 +16,17 @@ import 'package:google_fonts/google_fonts.dart';
 import 'package:intl/intl.dart';
 import 'package:cached_network_image/cached_network_image.dart';
 
-enum _HistoryPeriod { day, week, month }
+enum _HistoryPeriod { allDates, day, week, month }
 
 class PatientAppointmentHistoryScreen extends StatefulWidget {
-  const PatientAppointmentHistoryScreen({super.key, this.refreshToken = 0});
+  const PatientAppointmentHistoryScreen({
+    super.key,
+    this.refreshToken = 0,
+    this.repository,
+  });
 
   final int refreshToken;
+  final PatientRepository? repository;
 
   @override
   State<PatientAppointmentHistoryScreen> createState() =>
@@ -30,13 +35,14 @@ class PatientAppointmentHistoryScreen extends StatefulWidget {
 
 class _PatientAppointmentHistoryScreenState
     extends State<PatientAppointmentHistoryScreen> {
-  final PatientRepository _repository = PatientRepository();
+  late final PatientRepository _repository =
+      widget.repository ?? PatientRepository();
   bool _isLoading = true;
   String? _error;
   List<BookingModel> _bookings = [];
   Map<String, UserModel> _doctors = {};
   Map<String, int> _ratingsByBookingId = {};
-  _HistoryPeriod _period = _HistoryPeriod.day;
+  _HistoryPeriod _period = _HistoryPeriod.allDates;
   BookingStatus? _status;
   DateTime _selectedDate = DateTime.now();
   String? _expandedBookingId;
@@ -89,90 +95,93 @@ class _PatientAppointmentHistoryScreenState
       (booking.completedAt ?? booking.cancelledAt ?? booking.updatedAt)
           .toLocal();
 
-  DateTime get _rangeStart {
-    final day = DateTime(
-      _selectedDate.year,
-      _selectedDate.month,
-      _selectedDate.day,
-    );
+  DateTimeRange? get _dateRange {
+    final year = _selectedDate.year;
+    final month = _selectedDate.month;
+    final day = _selectedDate.day;
     switch (_period) {
+      case _HistoryPeriod.allDates:
+        return null;
       case _HistoryPeriod.day:
-        return day;
+        return DateTimeRange(
+          start: DateTime(year, month, day),
+          end: DateTime(year, month, day + 1),
+        );
       case _HistoryPeriod.week:
-        return day.subtract(Duration(days: day.weekday - DateTime.monday));
+        final monday = day - _selectedDate.weekday + DateTime.monday;
+        return DateTimeRange(
+          start: DateTime(year, month, monday),
+          end: DateTime(year, month, monday + 7),
+        );
       case _HistoryPeriod.month:
-        return DateTime(day.year, day.month);
+        return DateTimeRange(
+          start: DateTime(year, month),
+          end: DateTime(year, month + 1),
+        );
     }
   }
 
-  DateTime get _rangeEnd {
-    switch (_period) {
-      case _HistoryPeriod.day:
-        return _rangeStart.add(const Duration(days: 1));
-      case _HistoryPeriod.week:
-        return _rangeStart.add(const Duration(days: 7));
-      case _HistoryPeriod.month:
-        return DateTime(_selectedDate.year, _selectedDate.month + 1);
-    }
-  }
+  bool _isClosed(BookingModel booking) =>
+      booking.status == BookingStatus.completed ||
+      booking.status == BookingStatus.cancelled;
 
   List<BookingModel> get _history {
+    final range = _dateRange;
     final result = _bookings.where((booking) {
-      if (booking.status != BookingStatus.completed &&
-          booking.status != BookingStatus.cancelled)
-        return false;
+      if (!_isClosed(booking)) return false;
       if (_status != null && booking.status != _status) return false;
+      if (range == null) return true;
       final date = _historyDate(booking);
-      return !date.isBefore(_rangeStart) && date.isBefore(_rangeEnd);
+      return !date.isBefore(range.start) && date.isBefore(range.end);
     }).toList();
     result.sort((a, b) => _historyDate(b).compareTo(_historyDate(a)));
     return result;
   }
 
-  String get _selectorLabel {
+  String _selectorLabel(V2Strings strings) {
     switch (_period) {
+      case _HistoryPeriod.allDates:
+        return strings['allDates'];
       case _HistoryPeriod.day:
         return DateFormat('dd MMM yyyy').format(_selectedDate);
       case _HistoryPeriod.week:
-        final end = _rangeEnd.subtract(const Duration(days: 1));
-        return '${DateFormat('dd MMM').format(_rangeStart)} - ${DateFormat('dd MMM yyyy').format(end)}';
+        final range = _dateRange!;
+        final end = DateTime(
+          range.end.year,
+          range.end.month,
+          range.end.day - 1,
+        );
+        return '${DateFormat('dd MMM').format(range.start)} - ${DateFormat('dd MMM yyyy').format(end)}';
       case _HistoryPeriod.month:
         return DateFormat('MMMM yyyy').format(_selectedDate);
     }
   }
 
-  Future<void> _pickDate(BuildContext context) async {
-    final picked = await showDatePicker(
-      context: context,
-      builder: (context, child) {
-        final theme = Theme.of(context);
-        return Theme(
-          data: theme.copyWith(
-            colorScheme: theme.colorScheme.copyWith(
-              primary: AppColors.brand,
-              onPrimary: Colors.white,
-              onSurface: Colors.black,
+  Future<DateTime?> _pickDate(BuildContext context, _HistoryPeriod period) =>
+      showDatePicker(
+        context: context,
+        builder: (context, child) {
+          final theme = Theme.of(context);
+          return Theme(
+            data: theme.copyWith(
+              colorScheme: theme.colorScheme.copyWith(
+                primary: AppColors.brand,
+                onPrimary: Colors.white,
+                onSurface: Colors.black,
+              ),
             ),
-          ),
-          child: child!,
-        );
-      },
-      initialDate: _selectedDate,
-      firstDate: DateTime(2020),
-      lastDate: DateTime.now(),
-      helpText: _period == _HistoryPeriod.day
-          ? 'SELECT DAY'
-          : _period == _HistoryPeriod.week
-          ? 'SELECT ANY DAY IN THE WEEK'
-          : 'SELECT ANY DAY IN THE MONTH',
-    );
-    if (picked != null && mounted) {
-      setState(() {
-        _selectedDate = picked;
-        _expandedBookingId = null;
-      });
-    }
-  }
+            child: child!,
+          );
+        },
+        initialDate: _period == period ? _selectedDate : DateTime.now(),
+        firstDate: DateTime(2020),
+        lastDate: DateTime.now(),
+        helpText: period == _HistoryPeriod.day
+            ? 'SELECT DAY'
+            : period == _HistoryPeriod.week
+            ? 'SELECT ANY DAY IN THE WEEK'
+            : 'SELECT ANY DAY IN THE MONTH',
+      );
 
   void _openDoctor(BookingModel booking) {
     final doctor = _doctors[booking.doctorId];
@@ -282,7 +291,7 @@ class _PatientAppointmentHistoryScreenState
                   onPressed: () => _openDateRange(context),
                   style: TextButton.styleFrom(padding: EdgeInsets.zero),
                   child: Text(
-                    _selectorLabel,
+                    _selectorLabel(strings),
                     style: v2Type(
                       14,
                       20,
@@ -328,12 +337,15 @@ class _PatientAppointmentHistoryScreenState
       ),
     );
     if (period == null || !context.mounted) return;
+    final picked = period == _HistoryPeriod.allDates
+        ? _selectedDate
+        : await _pickDate(context, period);
+    if (picked == null || !context.mounted) return;
     setState(() {
-      if (_period != period) _selectedDate = DateTime.now();
+      _selectedDate = picked;
       _period = period;
       _expandedBookingId = null;
     });
-    await _pickDate(context);
   }
 
   Widget _content(BuildContext context) {
@@ -356,10 +368,14 @@ class _PatientAppointmentHistoryScreenState
     }
     final history = _history;
     if (history.isEmpty) {
+      final hasHistory = _bookings.any(_isClosed);
       return _MessageState(
         icon: Icons.history_rounded,
-        title: strings['historyEmpty'],
-        message: strings['historyEmptyDescription'],
+        title: strings[hasHistory ? 'historyNoMatches' : 'historyEmpty'],
+        message:
+            strings[hasHistory
+                ? 'historyNoMatchesDescription'
+                : 'historyEmptyDescription'],
         onRefresh: _load,
       );
     }
