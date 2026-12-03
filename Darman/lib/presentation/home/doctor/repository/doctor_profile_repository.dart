@@ -10,16 +10,6 @@ class DoctorProfileRepository {
 
   final SupabaseClient _supabase;
 
-  String _safeFileExtension(File file, {required String fallback}) {
-    final fileName = file.path.split(RegExp(r'[/\\]')).last;
-    final dot = fileName.lastIndexOf('.');
-    if (dot < 0 || dot == fileName.length - 1) return fallback;
-    final extension = fileName.substring(dot + 1).toLowerCase();
-    return RegExp(r'^[a-z0-9]{1,10}$').hasMatch(extension)
-        ? extension
-        : fallback;
-  }
-
   Future<UserModel> getDoctorProfile() async {
     final authUser = _supabase.auth.currentUser;
     final doctorId =
@@ -76,17 +66,6 @@ class DoctorProfileRepository {
     return _supabase.storage.from(bucket).getPublicUrl(storagePath);
   }
 
-  String? _doctorIntroStoragePath(String? publicUrl, String uid) {
-    if (publicUrl == null || publicUrl.trim().isEmpty) return null;
-    final uri = Uri.tryParse(publicUrl.trim());
-    if (uri == null) return null;
-    const marker = '/doctor-intro-videos/';
-    final markerIndex = uri.path.indexOf(marker);
-    if (markerIndex < 0) return null;
-    final path = uri.path.substring(markerIndex + marker.length);
-    return path.startsWith('$uid/') ? path : null;
-  }
-
   /// Updates whichever fields are passed. Pass only what changed —
   /// null fields are left untouched in the database.
   Future<void> updateProfile({
@@ -97,8 +76,6 @@ class DoctorProfileRepository {
     String? gender,
     double? consultationFee,
     File? profilePhoto,
-    File? introMedia,
-    String? introMediaType,
   }) async {
     final authUser = _supabase.auth.currentUser;
 
@@ -107,19 +84,6 @@ class DoctorProfileRepository {
     }
 
     try {
-      String? previousIntroPath;
-      if (introMedia != null) {
-        final current = await _supabase
-            .from('users')
-            .select('intro_video_url')
-            .eq('uid', authUser.id)
-            .maybeSingle();
-        previousIntroPath = _doctorIntroStoragePath(
-          current?['intro_video_url']?.toString(),
-          authUser.id,
-        );
-      }
-
       final Map<String, dynamic> updates = {
         'updated_at': DateTime.now().toIso8601String(),
       };
@@ -158,32 +122,7 @@ class DoctorProfileRepository {
         updates['profile_image'] = url;
       }
 
-      if (introMedia != null) {
-        final isAudio = introMediaType == 'audio';
-        final url = await _uploadFile(
-          file: introMedia,
-          bucket: 'doctor-intro-videos',
-          uid: authUser.id,
-          extension: _safeFileExtension(
-            introMedia,
-            fallback: isAudio ? 'm4a' : 'mp4',
-          ),
-          contentType: isAudio ? 'audio/*' : 'video/*',
-        );
-        updates['intro_video_url'] = url;
-      }
-
       await _supabase.from('users').update(updates).eq('uid', authUser.id);
-
-      if (previousIntroPath != null) {
-        try {
-          await _supabase.storage.from('doctor-intro-videos').remove([
-            previousIntroPath,
-          ]);
-        } catch (_) {
-          // The new introduction is already saved; cleanup can be retried later.
-        }
-      }
 
       final profile = await _supabase
           .from('users')

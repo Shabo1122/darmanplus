@@ -3,6 +3,7 @@ import 'dart:convert';
 import 'dart:io';
 import 'dart:ui' as ui;
 
+import 'package:cached_network_image/cached_network_image.dart';
 import 'package:darmaan/core/models/user_model.dart';
 import 'package:darmaan/design_v2/auth.dart';
 import 'package:darmaan/design_v2/chat.dart';
@@ -14,12 +15,14 @@ import 'package:darmaan/design_v2/splash.dart';
 import 'package:darmaan/presentation/auth/screens/login/splash_screen.dart';
 import 'package:darmaan/presentation/auth/screens/register/doctor_document_screen.dart';
 import 'package:darmaan/presentation/auth/screens/register/doctor_verification_screen.dart';
+import 'package:darmaan/presentation/home/doctor/screens/doctor_profile_screen.dart';
 import 'package:darmaan/presentation/home/patient/repository/doctor_discovery_filter.dart';
 import 'package:darmaan/presentation/home/patient/screens/patient_home_screen.dart';
 import 'package:darmaan/widgets/auth_customer_care_button.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/rendering.dart';
 import 'package:flutter/services.dart';
+import 'package:flutter_screenutil/flutter_screenutil.dart';
 import 'package:flutter_secure_storage/flutter_secure_storage.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:http/http.dart' as http;
@@ -69,14 +72,14 @@ final _doctors = [
 
 void main() {
   TestWidgetsFlutterBinding.ensureInitialized();
-  Future<http.Response> Function(http.Request)? verificationBackend;
+  Future<http.Response> Function(http.Request)? doctorFixtureBackend;
   setUpAll(() async {
     SharedPreferences.setMockInitialValues({});
     await Supabase.initialize(
       url: 'http://127.0.0.1:9',
       publishableKey: 'discovery-widget-fixture',
       httpClient: MockClient((request) async {
-        if (verificationBackend case final respond?) {
+        if (doctorFixtureBackend case final respond?) {
           return respond(request);
         }
         throw StateError('The signed-out discovery route must stay local.');
@@ -215,7 +218,7 @@ void main() {
     final calls = <String>[];
     var backendAvailable = false;
     String? licenceObject;
-    verificationBackend = (request) async {
+    doctorFixtureBackend = (request) async {
       final path = request.url.path;
       http.Response respond(int status, [Object? payload]) => http.Response(
         payload == null ? '' : jsonEncode(payload),
@@ -270,7 +273,7 @@ void main() {
     };
     addTearDown(() async {
       await auth.signOut(scope: SignOutScope.local);
-      verificationBackend = null;
+      doctorFixtureBackend = null;
     });
     await auth.setInitialSession(
       jsonEncode({
@@ -369,6 +372,165 @@ void main() {
     ]);
     expect(find.text('Verification pending'), findsOneWidget);
     expect(receipt, findsOneWidget);
+  });
+
+  testWidgets('doctor profile completion and editing omit legacy intros', (
+    tester,
+  ) async {
+    const id = 'profile-fixture';
+    final auth = Supabase.instance.client.auth;
+    final expires = DateTime.now().add(const Duration(hours: 1));
+    final claims = base64Url
+        .encode(
+          utf8.encode(
+            jsonEncode({
+              'sub': id,
+              'exp': expires.millisecondsSinceEpoch ~/ 1000,
+            }),
+          ),
+        )
+        .replaceAll('=', '');
+    await auth.setInitialSession(
+      jsonEncode({
+        'access_token': 'e30.$claims.Zml4dHVyZQ',
+        'refresh_token': 'fixture',
+        'token_type': 'bearer',
+        'user': {
+          'id': id,
+          'aud': 'authenticated',
+          'created_at': '2026-12-03T00:00:00Z',
+        },
+      }),
+    );
+    FlutterSecureStorage.setMockInitialValues({});
+    tester.view.physicalSize = const Size(393, 852);
+    tester.view.devicePixelRatio = 1;
+    addTearDown(tester.view.reset);
+    addTearDown(() async {
+      await auth.signOut(scope: SignOutScope.local);
+      doctorFixtureBackend = null;
+    });
+
+    const photo = 'http://127.0.0.1:9/profile-photo.png';
+    const provider = CachedNetworkImageProvider(photo);
+    final recorder = ui.PictureRecorder();
+    ui.Canvas(recorder).drawColor(V2Colors.neutral, BlendMode.src);
+    final picture = recorder.endRecording();
+    final avatar = picture.toImageSync(1, 1);
+    picture.dispose();
+    final cache = PaintingBinding.instance.imageCache;
+    cache.putIfAbsent(
+      provider,
+      () =>
+          OneFrameImageStreamCompleter(Future.value(ImageInfo(image: avatar))),
+    );
+    addTearDown(() => cache.evict(provider));
+
+    final profile = <String, dynamic>{
+      'uid': id,
+      'name': 'Dr. Profile Fixture',
+      'role': 'doctor',
+      'profile_image': photo,
+      'specialization': 'Cardiologist',
+      'title': 'MBBS',
+      'experience_years': 12,
+      'gender': 'female',
+      'is_doctor_verified': true,
+      'is_profile_completed': false,
+    };
+    final profileWrites = <Map<String, dynamic>>[];
+    doctorFixtureBackend = (request) async {
+      http.Response respond(int status, [Object? data]) => http.Response(
+        data == null ? '' : jsonEncode(data),
+        status,
+        headers: {'content-type': 'application/json'},
+        request: request,
+      );
+      switch (request.url.path) {
+        case '/auth/v1/logout':
+          return respond(204);
+        case '/rest/v1/doctor_spoken_language_preferences':
+          expect(request.method, 'GET');
+          return respond(200, [
+            {
+              'language_codes': ['en', 'ur', 'bal'],
+            },
+          ]);
+        case '/rest/v1/users':
+          expect(request.url.queryParameters['uid'], 'eq.$id');
+          if (request.method == 'GET') return respond(200, profile);
+          expect(request.method, 'PATCH');
+          final updates = jsonDecode(request.body) as Map<String, dynamic>;
+          profileWrites.add(updates);
+          profile.addAll(updates);
+          return respond(204);
+        default:
+          fail(
+            'Unexpected doctor profile fixture request: ${request.url.path}',
+          );
+      }
+    };
+
+    Future<void> waitFor(Finder finder) async {
+      for (var attempt = 0; attempt < 100; attempt++) {
+        await tester.pump(const Duration(milliseconds: 20));
+        if (finder.evaluate().isNotEmpty) return;
+        await tester.runAsync(
+          () => Future<void>.delayed(const Duration(milliseconds: 10)),
+        );
+      }
+      expect(finder, findsOneWidget);
+    }
+
+    for (final legacyIntro in [null, 'fixture-intro.m4a']) {
+      profile['intro_video_url'] = legacyIntro;
+      profile['consultation_fee'] = legacyIntro == null ? null : 1200;
+      profile['is_profile_completed'] = legacyIntro != null;
+      profileWrites.clear();
+      await tester.pumpWidget(
+        ScreenUtilInit(
+          key: ValueKey(legacyIntro),
+          designSize: const Size(375, 812),
+          builder: (_, _) => const MaterialApp(home: DoctorProfileScreen()),
+        ),
+      );
+      await waitFor(find.text('Dr. Profile Fixture'));
+      expect(find.text('Intro video'), findsNothing);
+      await tester.tap(
+        legacyIntro == null
+            ? find.text('Complete your profile')
+            : find.bySemanticsLabel('Edit profile'),
+      );
+      final languages = find.text('Languages spoken');
+      await waitFor(languages);
+      await tester.pumpAndSettle();
+      await tester.ensureVisible(languages);
+      expect(languages, findsOneWidget);
+      expect(find.text('Introduction'), findsNothing);
+      expect(find.text('Intro video'), findsNothing);
+      expect(find.text('Intro audio'), findsNothing);
+
+      final fee = find.byWidgetPredicate(
+        (widget) =>
+            widget is TextField && widget.decoration?.hintText == '1500',
+      );
+      await tester.ensureVisible(fee);
+      await tester.enterText(fee, '1500');
+      await tester.tap(find.text('Save changes'));
+      await waitFor(find.text('Profile updated'));
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('Done'));
+      await waitFor(find.text('Profile complete'));
+      expect(profileWrites, hasLength(2));
+      expect(profileWrites.first, containsPair('consultation_fee', 1500));
+      expect(profileWrites.last, containsPair('is_profile_completed', true));
+      expect(
+        profileWrites.any((write) => write.containsKey('intro_video_url')),
+        isFalse,
+      );
+      expect(profile['intro_video_url'], legacyIntro);
+      expect(tester.takeException(), isNull);
+    }
   });
 
   testWidgets(
