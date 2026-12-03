@@ -23,7 +23,12 @@ class V2GuestWallet extends StatelessWidget {
                   V2GuestProfilePrompt(
                     title: strings['walletGuestTitle'],
                     description: strings['walletGuestDescription'],
-                    icon: const V2Artwork('consult_wallet', width: 30),
+                    icon: V2Artwork(
+                      'consult_wallet',
+                      width: 30,
+                      tint: V2Colors.strongInk,
+                    ),
+                    iconFill: V2Colors.field,
                   ),
                   SizedBox(
                     width: 174,
@@ -78,7 +83,7 @@ class _WalletBalanceCard extends StatelessWidget {
     final balance = Container(
       padding: const EdgeInsets.all(18),
       decoration: BoxDecoration(
-        color: isDoctor ? V2Colors.field : V2Colors.paleBlue,
+        color: V2Colors.field,
         borderRadius: BorderRadius.circular(22),
       ),
       child: Column(
@@ -88,11 +93,7 @@ class _WalletBalanceCard extends StatelessWidget {
           Row(
             spacing: 10,
             children: [
-              _WalletIcon(
-                'consult_wallet',
-                fill: V2Colors.surface,
-                neutral: isDoctor,
-              ),
+              const _WalletIcon('consult_wallet', fill: V2Colors.surface),
               Expanded(
                 child: Text(
                   strings['walletAvailable'],
@@ -123,11 +124,9 @@ class _WalletBalanceCard extends StatelessWidget {
               value: _walletAmount(summary.recoveryDue),
               color: const Color(0xffa03027),
             ),
-          if (!isDoctor) action,
         ],
       ),
     );
-    if (!isDoctor) return balance;
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       spacing: 12,
@@ -137,11 +136,10 @@ class _WalletBalanceCard extends StatelessWidget {
 }
 
 class _WalletIcon extends StatelessWidget {
-  const _WalletIcon(this.art, {this.fill, this.neutral = false});
+  const _WalletIcon(this.art, {this.fill = V2Colors.field});
 
   final String art;
-  final Color? fill;
-  final bool neutral;
+  final Color fill;
 
   @override
   Widget build(BuildContext context) => Container(
@@ -149,14 +147,10 @@ class _WalletIcon extends StatelessWidget {
     height: 42,
     alignment: Alignment.center,
     decoration: BoxDecoration(
-      color: fill ?? (neutral ? V2Colors.field : V2Colors.paleBlue),
+      color: fill,
       borderRadius: BorderRadius.circular(13),
     ),
-    child: V2Artwork(
-      art,
-      width: 22,
-      tint: neutral ? V2Colors.strongInk : V2Colors.brand,
-    ),
+    child: V2Artwork(art, width: 22, tint: V2Colors.strongInk),
   );
 }
 
@@ -199,12 +193,10 @@ class _WalletTransactionTile extends StatelessWidget {
   const _WalletTransactionTile({
     required this.transaction,
     required this.description,
-    required this.isDoctor,
     required this.onTap,
   });
   final WalletTransactionModel transaction;
   final String description;
-  final bool isDoctor;
   final VoidCallback onTap;
 
   @override
@@ -222,10 +214,7 @@ class _WalletTransactionTile extends StatelessWidget {
             child: Row(
               spacing: 10,
               children: [
-                _WalletIcon(
-                  _walletTransactionIcon(transaction),
-                  neutral: isDoctor,
-                ),
+                _WalletIcon(_walletTransactionIcon(transaction)),
                 Expanded(
                   child: Column(
                     crossAxisAlignment: CrossAxisAlignment.start,
@@ -252,14 +241,7 @@ class _WalletTransactionTile extends StatelessWidget {
                     _walletTransactionAmount(transaction),
                     textAlign: TextAlign.end,
                     textDirection: TextDirection.ltr,
-                    style: v2Type(
-                      14,
-                      19,
-                      weight: FontWeight.w500,
-                      color: !isDoctor && transaction.isCredit
-                          ? _walletCredit
-                          : V2Colors.ink,
-                    ),
+                    style: v2Type(14, 19, weight: FontWeight.w500),
                   ),
                 ),
                 const V2Artwork('profile_next', width: 14, directional: true),
@@ -306,24 +288,12 @@ class _WalletTransactionReceipt extends StatelessWidget {
             crossAxisAlignment: CrossAxisAlignment.stretch,
             spacing: 14,
             children: [
-              Center(
-                child: _WalletIcon(
-                  _walletTransactionIcon(transaction),
-                  neutral: isDoctor,
-                ),
-              ),
+              Center(child: _WalletIcon(_walletTransactionIcon(transaction))),
               Text(
                 _walletTransactionAmount(transaction),
                 textAlign: TextAlign.center,
                 textDirection: TextDirection.ltr,
-                style: v2Type(
-                  25,
-                  32,
-                  weight: FontWeight.w500,
-                  color: !isDoctor && transaction.isCredit
-                      ? _walletCredit
-                      : V2Colors.ink,
-                ),
+                style: v2Type(25, 32, weight: FontWeight.w500),
               ),
               Text(
                 isDoctor
@@ -461,8 +431,6 @@ List<Widget> _doctorEarningDetails(
     ),
   ];
 }
-
-const _walletCredit = Color(0xff16834a);
 
 String _walletAmount(double amount) =>
     'Rs. ${NumberFormat('#,##0.00', 'en').format(amount)}';

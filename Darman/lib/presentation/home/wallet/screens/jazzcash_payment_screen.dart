@@ -133,7 +133,7 @@ class _JazzCashPaymentScreenState extends State<JazzCashPaymentScreen> {
                             icon: V2Artwork(
                               icon,
                               width: 22,
-                              tint: V2Colors.brand,
+                              tint: V2Colors.ink,
                             ),
                             onTap: () => Navigator.pop(sheetContext, value),
                           ),
@@ -221,7 +221,11 @@ class _JazzCashPaymentScreenState extends State<JazzCashPaymentScreen> {
                     spacing: 12,
                     children: [
                       const Center(
-                        child: V2Artwork('connected_check', width: 38),
+                        child: V2Artwork(
+                          'connected_check',
+                          width: 38,
+                          tint: V2Colors.ink,
+                        ),
                       ),
                       Text(
                         strings['walletReceiptSubmitted'],
@@ -332,8 +336,12 @@ class _JazzCashPaymentScreenState extends State<JazzCashPaymentScreen> {
                               ? null
                               : _saveQrCode,
                           fill: V2Colors.surface,
-                          foreground: V2Colors.brand,
-                          leading: const Icon(Icons.download_rounded, size: 18),
+                          foreground: V2Colors.ink,
+                          leading: const Icon(
+                            Icons.download_rounded,
+                            size: 18,
+                            color: V2Colors.ink,
+                          ),
                         ),
                       ],
                     ),
@@ -351,7 +359,7 @@ class _JazzCashPaymentScreenState extends State<JazzCashPaymentScreen> {
                     icon: V2Artwork(
                       receipt == null ? 'onboarding_upload' : 'profile_edit',
                       width: 22,
-                      tint: V2Colors.brand,
+                      tint: V2Colors.ink,
                     ),
                     onTap: _submitting ? null : _chooseReceiptSource,
                   ),
@@ -399,7 +407,9 @@ class _JazzCashPaymentScreenState extends State<JazzCashPaymentScreen> {
   }
 
   Widget _buildQr(V2Strings strings) {
-    if (_qrLoading) return const CircularProgressIndicator();
+    if (_qrLoading) {
+      return const CircularProgressIndicator(color: V2Colors.detail);
+    }
     final url = _qrUrl;
     if (url == null) return _qrUnavailable(strings, _qrError);
     return Image.network(
@@ -425,8 +435,8 @@ class _JazzCashPaymentScreenState extends State<JazzCashPaymentScreen> {
       V2PrimaryButton(
         label: strings['retry'],
         onPressed: _loadQrCode,
-        fill: V2Colors.paleBlue,
-        foreground: V2Colors.brand,
+        fill: V2Colors.field,
+        foreground: V2Colors.ink,
       ),
     ],
   );

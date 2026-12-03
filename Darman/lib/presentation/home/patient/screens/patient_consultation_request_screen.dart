@@ -314,7 +314,11 @@ class _PatientConsultationRequestScreenState
         descriptionKey: 'walletLoginToAddDescription',
         confirmKey: 'signIn',
         cancelKey: 'notNow',
-        icon: const V2Artwork('consult_wallet', width: 23),
+        icon: const V2Artwork(
+          'consult_wallet',
+          width: 23,
+          tint: V2Colors.ink,
+        ),
       );
       if (signIn == true && mounted) openLogin(context, useV2: true);
       return;

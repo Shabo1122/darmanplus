@@ -61,11 +61,13 @@ class V2GuestProfilePrompt extends StatelessWidget {
     required this.title,
     required this.description,
     this.icon = const V2Artwork('guest_profile', width: 30),
+    this.iconFill = V2Colors.paleBlue,
   });
 
   final String title;
   final String description;
   final Widget icon;
+  final Color iconFill;
 
   @override
   Widget build(BuildContext context) => Column(
@@ -76,7 +78,7 @@ class V2GuestProfilePrompt extends StatelessWidget {
         height: 64,
         alignment: Alignment.center,
         decoration: BoxDecoration(
-          color: V2Colors.paleBlue,
+          color: iconFill,
           borderRadius: BorderRadius.circular(20),
         ),
         child: icon,

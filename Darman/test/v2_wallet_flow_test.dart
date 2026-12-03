@@ -24,6 +24,26 @@ Future<void> waitForWallet(WidgetTester tester, Finder finder) async {
   expect(finder, findsOneWidget);
 }
 
+void expectGrayWalletBalance(
+  WidgetTester tester,
+  Finder balance,
+  String actionLabel,
+) {
+  final balancePanel = find.ancestor(
+    of: balance,
+    matching: find.byWidgetPredicate(
+      (widget) =>
+          widget is Container &&
+          widget.decoration is BoxDecoration &&
+          (widget.decoration as BoxDecoration).color == V2Colors.field,
+    ),
+  );
+  expect(balancePanel, findsOneWidget);
+  final action = find.widgetWithText(V2PrimaryButton, actionLabel);
+  expect(tester.widget<V2PrimaryButton>(action).fill, V2Colors.brand);
+  expect(find.descendant(of: balancePanel, matching: action), findsNothing);
+}
+
 void main() {
   TestWidgetsFlutterBinding.ensureInitialized();
   const userId = 'fixture-patient';
@@ -180,6 +200,7 @@ void main() {
           .map((widget) => widget.data)
           .join(' | '),
     );
+    expectGrayWalletBalance(tester, find.text('Rs. 700.00'), 'Add money');
     expect(find.text('Reserved for consultations'), findsOneWidget);
     expect(find.text('Amount due from a reversed payment'), findsOneWidget);
     expect(find.text('Wallet top-up'), findsOneWidget);
@@ -201,6 +222,15 @@ void main() {
     expect(find.byType(JazzCashPaymentScreen), findsOneWidget);
     expect(find.text('Pay with JazzCash'), findsOneWidget);
     expect(find.text('FindUs'), findsOneWidget);
+    final qr = find.byWidgetPredicate(
+      (widget) =>
+          widget is Image &&
+          widget.image == const NetworkImage('http://127.0.0.1:9/test-qr.png'),
+    );
+    expect(qr, findsOneWidget);
+    final save = find.widgetWithText(V2PrimaryButton, 'Save QR code');
+    expect(tester.widget<V2PrimaryButton>(save).foreground, V2Colors.ink);
+    expect(tester.widget<V2PrimaryButton>(save).onPressed, isNotNull);
     expect(calls, ['qr']);
   });
 
@@ -239,6 +269,7 @@ void main() {
     await tester.pumpAndSettle();
     final submit = find.widgetWithText(V2PrimaryButton, 'Submit receipt');
     expect(tester.widget<V2PrimaryButton>(submit).onPressed, isNull);
+    expect(tester.widget<V2PrimaryButton>(submit).fill, V2Colors.brand);
     await tester.scrollUntilVisible(find.text('Upload receipt'), 120);
     await tester.pumpAndSettle();
     await tester.ensureVisible(find.text('Upload receipt'));
@@ -282,27 +313,7 @@ void main() {
       final balance = find.text('Rs. 700.00');
       expect(balance, findsOneWidget);
       expect(find.text('Add money'), findsNothing);
-      final balancePanel = find.ancestor(
-        of: balance,
-        matching: find.byWidgetPredicate(
-          (widget) =>
-              widget is Container &&
-              (widget.decoration as BoxDecoration?)?.color == V2Colors.field,
-        ),
-      );
-      expect(balancePanel, findsOneWidget);
-      final withdrawalAction = find.widgetWithText(
-        V2PrimaryButton,
-        'Withdraw funds',
-      );
-      expect(
-        tester.widget<V2PrimaryButton>(withdrawalAction).fill,
-        V2Colors.brand,
-      );
-      expect(
-        find.descendant(of: balancePanel, matching: withdrawalAction),
-        findsNothing,
-      );
+      expectGrayWalletBalance(tester, balance, 'Withdraw funds');
 
       final earning = find.text('Consultation earning');
       await tester.ensureVisible(earning);
