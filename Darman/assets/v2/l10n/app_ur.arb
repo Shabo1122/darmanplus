@@ -335,5 +335,17 @@
   "otpInvalidError": "کوڈ غلط ہے۔ دوبارہ کوشش کریں۔",
   "otpExpiredError": "یہ کوڈ ختم ہو چکا ہے۔ نیا کوڈ مانگیں۔",
   "otpSessionError": "لاگ ان سیشن نہیں بن سکا۔",
-  "otpVerificationError": "تصدیق نہیں ہو سکی۔ دوبارہ کوشش کریں۔"
+  "otpVerificationError": "تصدیق نہیں ہو سکی۔ دوبارہ کوشش کریں۔",
+  "deleteForEveryone": "سب کے لیے حذف کریں",
+  "deletedMessage": "یہ پیغام حذف ہو گیا",
+  "scheduleFollowUpQuestion": "فالو اپ مقرر کریں؟",
+  "scheduleFollowUpDetail": "مریض کو اطلاع دی جائے گی اور وہ منتخب تاریخ پر آپ کو مفت پیغام بھیج سکے گا۔",
+  "scheduleFollowUp": "فالو اپ مقرر کریں",
+  "chooseFollowUpDate": "تاریخ منتخب کریں",
+  "noFollowUp": "فالو اپ نہیں",
+  "callDeclinedByPeer": "{name} نے کال رد کر دی۔",
+  "callTimedOut": "جواب نہیں ملا۔ کال کا وقت ختم ہو گیا۔",
+  "callCancelledNotice": "کال منسوخ ہو گئی۔",
+  "callEndedBeforeConnection": "کال منسلک ہونے سے پہلے ختم ہو گئی۔",
+  "photoMessage": "تصویر"
 }

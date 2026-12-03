@@ -335,5 +335,17 @@
   "otpInvalidError": "The code is incorrect. Try again.",
   "otpExpiredError": "This code expired. Request a new code.",
   "otpSessionError": "Could not create the login session.",
-  "otpVerificationError": "Verification failed. Try again."
+  "otpVerificationError": "Verification failed. Try again.",
+  "deleteForEveryone": "Delete for everyone",
+  "deletedMessage": "This message was deleted",
+  "scheduleFollowUpQuestion": "Schedule a follow-up?",
+  "scheduleFollowUpDetail": "The patient will be notified and can message you free on the selected date.",
+  "scheduleFollowUp": "Schedule follow-up",
+  "chooseFollowUpDate": "Choose a date",
+  "noFollowUp": "No follow-up",
+  "callDeclinedByPeer": "{name} declined the call.",
+  "callTimedOut": "No answer. The call timed out.",
+  "callCancelledNotice": "The call was cancelled.",
+  "callEndedBeforeConnection": "The call ended before it connected.",
+  "photoMessage": "Photo"
 }

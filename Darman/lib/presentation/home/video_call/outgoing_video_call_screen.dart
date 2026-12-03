@@ -3,6 +3,7 @@ import 'package:darmaan/core/models/video_call_invite.dart';
 import 'package:darmaan/presentation/home/video_call/video_call_invite_repository.dart';
 import 'package:darmaan/presentation/home/video_call/video_call_screen.dart';
 import 'package:darmaan/design_v2/call.dart';
+import 'package:darmaan/design_v2/localization.dart';
 import 'package:flutter/material.dart';
 
 class OutgoingVideoCallScreen extends StatefulWidget {
@@ -101,13 +102,13 @@ class _OutgoingVideoCallScreenState extends State<OutgoingVideoCallScreen> {
       _finished = true;
       _timeout?.cancel();
       _watchRetryTimer?.cancel();
-      final message = switch (invite.status) {
-        VideoCallInviteStatus.declined => '$_peerName declined the call.',
-        VideoCallInviteStatus.expired => 'No answer. The call timed out.',
-        VideoCallInviteStatus.cancelled => 'The call was cancelled.',
-        _ => 'The call ended before it connected.',
+      final key = switch (invite.status) {
+        VideoCallInviteStatus.declined => 'callDeclinedByPeer',
+        VideoCallInviteStatus.expired => 'callTimedOut',
+        VideoCallInviteStatus.cancelled => 'callCancelledNotice',
+        _ => 'callEndedBeforeConnection',
       };
-      Navigator.pop(context, message);
+      _closeWithMessage(key);
     }
   }
 
@@ -119,11 +120,14 @@ class _OutgoingVideoCallScreenState extends State<OutgoingVideoCallScreen> {
     _subscription?.cancel();
     unawaited(_repository.cancel(widget.invite.id).catchError((_) {}));
     if (mounted) {
-      Navigator.pop(
-        context,
-        timedOut ? 'No answer. The call timed out.' : 'The call was cancelled.',
-      );
+      _closeWithMessage(timedOut ? 'callTimedOut' : 'callCancelledNotice');
     }
+  }
+
+  void _closeWithMessage(String key) {
+    final locale = V2LocaleHost.of(context)?.value;
+    final strings = V2Strings.forLocale(locale);
+    Navigator.pop(context, strings[key].replaceFirst('{name}', _peerName));
   }
 
   @override

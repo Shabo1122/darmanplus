@@ -39,6 +39,12 @@ class V2Strings {
   static V2Strings of(BuildContext context) =>
       Localizations.of<V2Strings>(context, V2Strings)!;
 
+  static V2Strings forLocale(Locale? locale) => V2Strings._(
+    v2Translations[V2LocalePreference.resolve(
+      locale?.languageCode,
+    ).languageCode]!,
+  );
+
   String operator [](String key) => _values[key]!;
 }
 
@@ -112,13 +118,8 @@ class _V2StringsDelegate extends LocalizationsDelegate<V2Strings> {
       v2Locales.contains(Locale(locale.languageCode));
 
   @override
-  Future<V2Strings> load(Locale locale) => SynchronousFuture(
-    V2Strings._(
-      v2Translations[V2LocalePreference.resolve(
-        locale.languageCode,
-      ).languageCode]!,
-    ),
-  );
+  Future<V2Strings> load(Locale locale) =>
+      SynchronousFuture(V2Strings.forLocale(locale));
 
   @override
   bool shouldReload(_V2StringsDelegate old) => false;

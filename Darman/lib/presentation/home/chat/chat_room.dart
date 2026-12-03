@@ -1,3 +1,4 @@
+import 'package:darmaan/design_v2/auth.dart';
 import 'package:darmaan/design_v2/rating.dart';
 import 'dart:async';
 import 'dart:io';
@@ -1912,154 +1913,93 @@ class _ChatRoomScreenState extends State<ChatRoomScreen>
 
   Future<DateTime?> _showFollowUpDialog() {
     DateTime? selectedDate;
-    return showDialog<DateTime?>(
+    return showDialog<DateTime>(
       context: context,
       barrierDismissible: false,
-      barrierColor: Colors.black.withValues(alpha: 0.50),
-      builder: (dialogContext) => StatefulBuilder(
-        builder: (context, setDialogState) {
-          final label = selectedDate == null
-              ? 'Choose a date'
-              : DateFormat('d MMMM yyyy').format(selectedDate!);
-          return Dialog(
-            elevation: 0,
-            backgroundColor: Colors.transparent,
-            insetPadding: const EdgeInsets.symmetric(horizontal: 24),
-            child: Container(
-              width: double.infinity,
-              padding: const EdgeInsets.fromLTRB(24, 28, 24, 20),
-              decoration: BoxDecoration(
-                color: Colors.white,
-                borderRadius: BorderRadius.circular(24),
-              ),
-              child: Column(
-                mainAxisSize: MainAxisSize.min,
-                children: [
-                  const _DialogIcon(
-                    icon: Icons.event_repeat_rounded,
-                    backgroundColor: Color(0xFFEAF3FF),
-                    iconColor: AppColors.brand,
-                  ),
-                  const SizedBox(height: 20),
-                  Text(
-                    'Schedule a follow-up?',
-                    textAlign: TextAlign.center,
-                    style: GoogleFonts.outfit(
-                      fontSize: 20,
-                      fontWeight: FontWeight.w500,
-                      letterSpacing: -0.35,
-                      color: AppColors.textPrimary,
-                    ),
-                  ),
-                  const SizedBox(height: 8),
-                  Text(
-                    'The patient will be notified and can message you free on the selected date.',
-                    textAlign: TextAlign.center,
-                    style: GoogleFonts.outfit(
-                      fontSize: 12.5,
-                      height: 1.5,
-                      color: AppColors.textSecondary,
-                    ),
-                  ),
-                  const SizedBox(height: 20),
-                  Material(
-                    color: const Color(0xFFF6F7F9),
-                    borderRadius: BorderRadius.circular(14),
-                    child: InkWell(
-                      borderRadius: BorderRadius.circular(14),
-                      onTap: () async {
-                        final now = DateTime.now();
-                        final firstDate = DateTime(
-                          now.year,
-                          now.month,
-                          now.day + 1,
-                        );
-                        final picked = await showDatePicker(
-                          context: dialogContext,
-                          initialDate: selectedDate ?? firstDate,
-                          firstDate: firstDate,
-                          lastDate: firstDate.add(const Duration(days: 365)),
-                        );
-                        if (picked != null) {
-                          setDialogState(() => selectedDate = picked);
-                        }
-                      },
-                      child: Padding(
-                        padding: const EdgeInsets.symmetric(
-                          horizontal: 16,
-                          vertical: 15,
-                        ),
-                        child: Row(
-                          children: [
-                            const AppIcon(
-                              Icons.calendar_today_outlined,
-                              size: 19,
-                              color: AppColors.brand,
-                            ),
-                            const SizedBox(width: 11),
-                            Expanded(
-                              child: Text(
-                                label,
-                                style: GoogleFonts.outfit(
-                                  fontSize: 13.5,
-                                  fontWeight: FontWeight.w500,
-                                  color: selectedDate == null
-                                      ? AppColors.textSecondary
-                                      : AppColors.textPrimary,
-                                ),
-                              ),
-                            ),
-                            const AppIcon(
-                              Icons.chevron_right_rounded,
-                              color: AppColors.textSecondary,
-                            ),
-                          ],
+      barrierColor: Colors.black.withValues(alpha: .50),
+      builder: (dialogContext) => V2Localized(
+        child: V2Surface(
+          child: StatefulBuilder(
+            builder: (context, setDialogState) {
+              final strings = V2Strings.of(context);
+              final localDates = MaterialLocalizations.of(context);
+              return Dialog(
+                backgroundColor: V2Colors.surface,
+                insetPadding: const EdgeInsets.symmetric(horizontal: 24),
+                shape: RoundedRectangleBorder(
+                  borderRadius: BorderRadius.circular(24),
+                ),
+                child: SingleChildScrollView(
+                  padding: const EdgeInsets.all(24),
+                  child: Column(
+                    mainAxisSize: MainAxisSize.min,
+                    spacing: 12,
+                    children: [
+                      const V2Artwork(
+                        'pending_schedule',
+                        width: 32,
+                        tint: V2Colors.brand,
+                      ),
+                      Text(
+                        strings['scheduleFollowUpQuestion'],
+                        textAlign: TextAlign.center,
+                        style: v2Type(
+                          20,
+                          26,
+                          weight: FontWeight.w500,
+                          tracking: -4,
+                          percent: true,
                         ),
                       ),
-                    ),
-                  ),
-                  const SizedBox(height: 18),
-                  SizedBox(
-                    width: double.infinity,
-                    height: 48,
-                    child: FilledButton(
-                      onPressed: selectedDate == null
-                          ? null
-                          : () => Navigator.pop(dialogContext, selectedDate),
-                      style: FilledButton.styleFrom(
-                        elevation: 0,
-                        backgroundColor: AppColors.brand,
-                        foregroundColor: Colors.white,
-                        shape: RoundedRectangleBorder(
-                          borderRadius: BorderRadius.circular(13),
+                      Text(
+                        strings['scheduleFollowUpDetail'],
+                        textAlign: TextAlign.center,
+                        style: v2Type(14, 20, color: V2Colors.detail),
+                      ),
+                      V2OnboardingAction(
+                        title: selectedDate == null
+                            ? strings['chooseFollowUpDate']
+                            : localDates.formatFullDate(selectedDate!),
+                        leading: const V2Artwork('pending_schedule', width: 22),
+                        onTap: () async {
+                          final now = DateTime.now();
+                          final firstDate = DateTime(
+                            now.year,
+                            now.month,
+                            now.day + 1,
+                          );
+                          final picked = await showDatePicker(
+                            context: context,
+                            locale: Localizations.localeOf(context),
+                            initialDate: selectedDate ?? firstDate,
+                            firstDate: firstDate,
+                            lastDate: firstDate.add(const Duration(days: 365)),
+                          );
+                          if (picked != null && context.mounted) {
+                            setDialogState(() => selectedDate = picked);
+                          }
+                        },
+                      ),
+                      V2PrimaryButton(
+                        label: strings['scheduleFollowUp'],
+                        onPressed: selectedDate == null
+                            ? null
+                            : () => Navigator.pop(dialogContext, selectedDate),
+                      ),
+                      TextButton(
+                        onPressed: () => Navigator.pop(dialogContext),
+                        child: Text(
+                          strings['noFollowUp'],
+                          style: v2Type(14, 20, color: V2Colors.ink),
                         ),
                       ),
-                      child: Text(
-                        'Schedule follow-up',
-                        style: GoogleFonts.outfit(
-                          fontSize: 14,
-                          fontWeight: FontWeight.w500,
-                        ),
-                      ),
-                    ),
+                    ],
                   ),
-                  const SizedBox(height: 7),
-                  TextButton(
-                    onPressed: () => Navigator.pop(dialogContext),
-                    child: Text(
-                      'No follow-up',
-                      style: GoogleFonts.outfit(
-                        fontSize: 13,
-                        fontWeight: FontWeight.w500,
-                        color: AppColors.textSecondary,
-                      ),
-                    ),
-                  ),
-                ],
-              ),
-            ),
-          );
-        },
+                ),
+              );
+            },
+          ),
+        ),
       ),
     );
   }
@@ -2955,45 +2895,41 @@ class _MessageBubble extends StatelessWidget {
   }
 
   void _showMessageActions(BuildContext context) {
+    final deleteMessage = onDelete;
+    if (deleteMessage == null) return;
     showModalBottomSheet<void>(
       context: context,
       backgroundColor: Colors.transparent,
       useSafeArea: true,
-      builder: (sheetContext) {
-        return Container(
-          decoration: const BoxDecoration(
-            color: Colors.white,
-            borderRadius: BorderRadius.vertical(top: Radius.circular(24)),
-          ),
-          padding: const EdgeInsets.fromLTRB(16, 10, 16, 18),
-          child: Column(
-            mainAxisSize: MainAxisSize.min,
-            children: [
-              Container(
-                width: 36,
-                height: 4,
-                decoration: BoxDecoration(
-                  color: const Color(0xFFD8DBDF),
-                  borderRadius: BorderRadius.circular(30),
+      isScrollControlled: true,
+      barrierColor: V2AuthSheet.scrim,
+      builder: (sheetContext) => V2Localized(
+        child: V2Surface(
+          child: Builder(
+            builder: (context) {
+              final strings = V2Strings.of(context);
+              return V2SheetSurface(
+                child: SafeArea(
+                  top: false,
+                  child: Padding(
+                    padding: const EdgeInsets.all(24),
+                    child: V2PrimaryButton(
+                      label: strings['deleteForEveryone'],
+                      fill: V2Colors.neutral,
+                      foreground: Theme.of(context).colorScheme.error,
+                      leading: const V2Artwork('profile_delete', width: 22),
+                      onPressed: () {
+                        Navigator.pop(sheetContext);
+                        deleteMessage();
+                      },
+                    ),
+                  ),
                 ),
-              ),
-
-              const SizedBox(height: 14),
-
-              if (onDelete != null)
-                _MessageAction(
-                  icon: Icons.delete_outline_rounded,
-                  title: 'Delete for everyone',
-                  destructive: true,
-                  onTap: () {
-                    Navigator.pop(sheetContext);
-                    onDelete!();
-                  },
-                ),
-            ],
+              );
+            },
           ),
-        );
-      },
+        ),
+      ),
     );
   }
 }
@@ -4089,7 +4025,7 @@ class _ReplyBubble extends StatelessWidget {
   final bool mine;
   final VoidCallback? onTap;
 
-  String get _text {
+  String _text(V2Strings strings) {
     if (message == null) {
       return 'Message';
     }
@@ -4099,18 +4035,18 @@ class _ReplyBubble extends StatelessWidget {
     }
 
     if (message!.type == MessageType.image) {
-      return 'Photo';
+      return strings['photoMessage'];
     }
 
     if (message!.type == MessageType.voice) {
-      return 'Voice message';
+      return strings['voice'];
     }
 
     if (message!.fileName?.trim().isNotEmpty == true) {
       return message!.fileName!;
     }
 
-    return 'Document';
+    return strings['document'];
   }
 
   IconData get _icon {
@@ -4143,8 +4079,8 @@ class _ReplyBubble extends StatelessWidget {
               ? Colors.white.withValues(alpha: 0.13)
               : Colors.black.withValues(alpha: 0.045),
           borderRadius: BorderRadius.circular(8),
-          border: Border(
-            left: BorderSide(
+          border: BorderDirectional(
+            start: BorderSide(
               width: 3,
               color: mine
                   ? Colors.white.withValues(alpha: 0.85)
@@ -4163,7 +4099,7 @@ class _ReplyBubble extends StatelessWidget {
             const SizedBox(width: 7),
             Expanded(
               child: Text(
-                _text,
+                _text(V2Strings.of(context)),
                 maxLines: 2,
                 overflow: TextOverflow.ellipsis,
                 style: GoogleFonts.outfit(
@@ -4200,12 +4136,14 @@ class _DeletedMessage extends StatelessWidget {
 
         const SizedBox(width: 6),
 
-        Text(
-          'This message was deleted',
-          style: GoogleFonts.outfit(
-            fontSize: 12,
-            fontStyle: FontStyle.italic,
-            color: color,
+        Flexible(
+          child: Text(
+            V2Strings.of(context)['deletedMessage'],
+            style: v2Type(
+              12,
+              16,
+              color: color,
+            ).copyWith(fontStyle: FontStyle.italic),
           ),
         ),
       ],
@@ -4285,57 +4223,6 @@ class _MessageMeta extends StatelessWidget {
 }
 // =============================================================================
 // MESSAGE ACTION
-// =============================================================================
-
-class _MessageAction extends StatelessWidget {
-  const _MessageAction({
-    required this.icon,
-    required this.title,
-    required this.onTap,
-    this.destructive = false,
-  });
-
-  final IconData icon;
-  final String title;
-  final VoidCallback onTap;
-
-  final bool destructive;
-
-  @override
-  Widget build(BuildContext context) {
-    final color = destructive ? const Color(0xFFB42318) : AppColors.textPrimary;
-
-    return Material(
-      color: Colors.transparent,
-      child: InkWell(
-        onTap: onTap,
-        borderRadius: BorderRadius.circular(13),
-        child: Padding(
-          padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 13),
-          child: Row(
-            children: [
-              AppIcon(icon, size: 20, color: color),
-
-              const SizedBox(width: 13),
-
-              Text(
-                title,
-                style: GoogleFonts.outfit(
-                  fontSize: 14,
-                  fontWeight: FontWeight.w500,
-                  color: color,
-                ),
-              ),
-            ],
-          ),
-        ),
-      ),
-    );
-  }
-}
-
-// =============================================================================
-// COMPOSER
 // =============================================================================
 
 class _Composer extends StatelessWidget {

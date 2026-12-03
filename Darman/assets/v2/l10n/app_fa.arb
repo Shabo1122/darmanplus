@@ -335,5 +335,17 @@
   "otpInvalidError": "کد اشتباه است. دوباره تلاش کنید.",
   "otpExpiredError": "این کد منقضی شد. کد جدید درخواست کنید.",
   "otpSessionError": "ایجاد جلسهٔ ورود ممکن نشد.",
-  "otpVerificationError": "تأیید انجام نشد. دوباره تلاش کنید."
+  "otpVerificationError": "تأیید انجام نشد. دوباره تلاش کنید.",
+  "deleteForEveryone": "حذف برای همه",
+  "deletedMessage": "این پیام حذف شد",
+  "scheduleFollowUpQuestion": "پیگیری برنامه‌ریزی شود؟",
+  "scheduleFollowUpDetail": "به بیمار اطلاع داده می‌شود و در تاریخ انتخابی می‌تواند رایگان به شما پیام بدهد.",
+  "scheduleFollowUp": "برنامه‌ریزی پیگیری",
+  "chooseFollowUpDate": "انتخاب تاریخ",
+  "noFollowUp": "بدون پیگیری",
+  "callDeclinedByPeer": "{name} تماس را رد کرد.",
+  "callTimedOut": "پاسخی دریافت نشد و زمان تماس به پایان رسید.",
+  "callCancelledNotice": "تماس لغو شد.",
+  "callEndedBeforeConnection": "تماس پیش از برقراری اتصال پایان یافت.",
+  "photoMessage": "عکس"
 }
