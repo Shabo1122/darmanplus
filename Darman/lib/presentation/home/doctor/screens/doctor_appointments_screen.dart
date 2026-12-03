@@ -1,4 +1,5 @@
 import 'package:darmaan/design_v2/auth.dart';
+import 'package:darmaan/design_v2/calendar.dart';
 import 'dart:async';
 
 import 'package:darmaan/core/models/booking_model.dart';
@@ -227,39 +228,18 @@ class _DoctorAppointmentsScreenState extends State<DoctorAppointmentsScreen>
   }
 
   Future<void> _pickHistoryDate() async {
-    final picked = await showDatePicker(
+    final picked = await showV2DatePicker(
       context: context,
-      builder: _blackDatePickerTheme,
       initialDate: _historyDate,
       firstDate: DateTime(2020),
       lastDate: DateTime.now(),
-      helpText: _historyPeriod == 0
-          ? 'SELECT DAY'
-          : _historyPeriod == 1
-          ? 'SELECT ANY DAY IN THE WEEK'
-          : 'SELECT ANY DAY IN THE MONTH',
+      purpose: switch (_historyPeriod) {
+        0 => V2CalendarPurpose.date,
+        1 => V2CalendarPurpose.week,
+        _ => V2CalendarPurpose.month,
+      },
     );
     if (picked != null && mounted) setState(() => _historyDate = picked);
-  }
-
-  Widget _blackDatePickerTheme(BuildContext context, Widget? child) {
-    final theme = Theme.of(context);
-    return Theme(
-      data: theme.copyWith(
-        colorScheme: theme.colorScheme.copyWith(
-          primary: AppColors.brand,
-          onPrimary: Colors.white,
-          onSurface: Colors.black,
-        ),
-        datePickerTheme: const DatePickerThemeData(
-          headerForegroundColor: Colors.black,
-          weekdayStyle: TextStyle(color: Colors.black),
-          dayStyle: TextStyle(color: Colors.black),
-          yearStyle: TextStyle(color: Colors.black),
-        ),
-      ),
-      child: child!,
-    );
   }
 
   Future<void> _acceptBooking(

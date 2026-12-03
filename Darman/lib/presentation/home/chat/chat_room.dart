@@ -1,4 +1,5 @@
 import 'package:darmaan/design_v2/auth.dart';
+import 'package:darmaan/design_v2/calendar.dart';
 import 'package:darmaan/design_v2/rating.dart';
 import 'dart:async';
 import 'dart:io';
@@ -2159,9 +2160,9 @@ class _ChatRoomScreenState extends State<ChatRoomScreen>
                             now.month,
                             now.day + 1,
                           );
-                          final picked = await showDatePicker(
+                          final picked = await showV2DatePicker(
                             context: context,
-                            locale: Localizations.localeOf(context),
+                            purpose: V2CalendarPurpose.followUp,
                             initialDate: selectedDate ?? firstDate,
                             firstDate: firstDate,
                             lastDate: firstDate.add(const Duration(days: 365)),

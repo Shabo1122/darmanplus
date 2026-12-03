@@ -3,6 +3,7 @@ import 'package:darmaan/core/models/wallet_transaction_model.dart';
 import 'package:darmaan/core/theme/app_colors.dart';
 import 'package:darmaan/core/utils/app_error_message.dart';
 import 'package:darmaan/design_v2/auth.dart';
+import 'package:darmaan/design_v2/calendar.dart';
 import 'package:darmaan/design_v2/discovery.dart';
 import 'package:darmaan/design_v2/foundation.dart';
 import 'package:darmaan/design_v2/localization.dart';
@@ -449,40 +450,16 @@ List<WalletTransactionModel> _filteredItems(
   }
 
   Future<void> _pickEarningsDate() async {
-    final picked = await showDatePicker(
+    final picked = await showV2DatePicker(
       context: context,
-
-      builder: (
-        context,
-        child,
-      ) {
-        final theme = Theme.of(context);
-
-        return Theme(
-          data: theme.copyWith(
-            colorScheme:
-                theme.colorScheme.copyWith(
-              primary: AppColors.brand,
-              onPrimary: Colors.white,
-              onSurface: Colors.black,
-            ),
-          ),
-          child: child!,
-        );
-      },
-
       initialDate: _earningsDate,
       firstDate: DateTime(2020),
       lastDate: DateTime.now(),
 
-      helpText: switch (_earningsPeriod) {
-        _EarningsPeriod.day => 'SELECT DAY',
-
-        _EarningsPeriod.week =>
-          'SELECT ANY DAY IN THE WEEK',
-
-        _EarningsPeriod.month =>
-          'SELECT ANY DAY IN THE MONTH',
+      purpose: switch (_earningsPeriod) {
+        _EarningsPeriod.day => V2CalendarPurpose.date,
+        _EarningsPeriod.week => V2CalendarPurpose.week,
+        _EarningsPeriod.month => V2CalendarPurpose.month,
       },
     );
 

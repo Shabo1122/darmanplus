@@ -3,6 +3,7 @@ import 'dart:io';
 import 'package:darmaan/core/models/user_model.dart';
 import 'package:darmaan/core/theme/app_colors.dart';
 import 'package:darmaan/design_v2/auth.dart';
+import 'package:darmaan/design_v2/calendar.dart';
 import 'package:darmaan/design_v2/foundation.dart';
 import 'package:darmaan/design_v2/localization.dart';
 import 'package:darmaan/design_v2/profile.dart';
@@ -520,9 +521,9 @@ class _EditPatientSheetState extends State<_EditPatientSheet> {
   }
 
   Future<void> _selectBirthDate() async {
-    final selected = await showDatePicker(
+    final selected = await showV2DatePicker(
       context: context,
-      locale: Localizations.localeOf(context),
+      purpose: V2CalendarPurpose.birthDate,
       initialDate: _dateOfBirth ?? DateTime(2000),
       firstDate: DateTime(1900),
       lastDate: DateTime.now(),

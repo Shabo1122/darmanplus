@@ -2,6 +2,7 @@ import 'package:darmaan/core/models/booking_model.dart';
 import 'package:darmaan/core/models/user_model.dart';
 import 'package:darmaan/core/theme/app_colors.dart';
 import 'package:darmaan/design_v2/auth.dart';
+import 'package:darmaan/design_v2/calendar.dart';
 import 'package:darmaan/design_v2/foundation.dart';
 import 'package:darmaan/design_v2/localization.dart';
 import 'package:darmaan/presentation/home/chat/chat_room.dart';
@@ -158,29 +159,17 @@ class _PatientAppointmentHistoryScreenState
   }
 
   Future<DateTime?> _pickDate(BuildContext context, _HistoryPeriod period) =>
-      showDatePicker(
+      showV2DatePicker(
         context: context,
-        builder: (context, child) {
-          final theme = Theme.of(context);
-          return Theme(
-            data: theme.copyWith(
-              colorScheme: theme.colorScheme.copyWith(
-                primary: AppColors.brand,
-                onPrimary: Colors.white,
-                onSurface: Colors.black,
-              ),
-            ),
-            child: child!,
-          );
-        },
         initialDate: _period == period ? _selectedDate : DateTime.now(),
         firstDate: DateTime(2020),
         lastDate: DateTime.now(),
-        helpText: period == _HistoryPeriod.day
-            ? 'SELECT DAY'
-            : period == _HistoryPeriod.week
-            ? 'SELECT ANY DAY IN THE WEEK'
-            : 'SELECT ANY DAY IN THE MONTH',
+        purpose: switch (period) {
+          _HistoryPeriod.allDates => V2CalendarPurpose.date,
+          _HistoryPeriod.day => V2CalendarPurpose.date,
+          _HistoryPeriod.week => V2CalendarPurpose.week,
+          _HistoryPeriod.month => V2CalendarPurpose.month,
+        },
       );
 
   void _openDoctor(BookingModel booking) {
