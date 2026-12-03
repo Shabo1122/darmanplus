@@ -29,7 +29,7 @@ final _doctors = [
     name: 'Dr. Sara Example',
     role: UserRole.doctor,
     specialization: 'Cardiologist',
-    experienceYears: 8,
+    experienceYears: 12,
     consultationFee: 1500,
     isAvailable: true,
     isDoctorVerified: true,
@@ -159,7 +159,7 @@ void main() {
             expect(gap, closeTo(4, .1));
             expect(
               nameBounds.width + gap + badgeBounds.width,
-              lessThanOrEqualTo(144),
+              lessThanOrEqualTo(168),
             );
           }
           expect(tester.takeException(), isNull);
@@ -231,6 +231,10 @@ void main() {
     await tester.pumpAndSettle();
     expect(find.byType(V2PortraitPreview), findsOneWidget);
     expect(find.text('Rs. 1,500'), findsOneWidget);
+    final years = find.text('12 years');
+    expect(years, findsOneWidget);
+    expect(tester.widget<Text>(years).maxLines, 1);
+    expect(tester.widget<Text>(years).softWrap, isFalse);
     expect(
       tester.getTopLeft(find.byType(V2PortraitPreview)).dy,
       closeTo(200, 1),
@@ -308,6 +312,7 @@ void main() {
   testWidgets(
     'startup waits for readiness and respects reduced motion on resume',
     (tester) async {
+      final initialization = Completer<void>();
       final destination = Completer<Widget>();
       var resolutions = 0;
       await tester.pumpWidget(
@@ -317,6 +322,7 @@ void main() {
             child: child!,
           ),
           home: SplashScreen(
+            initialize: () => initialization.future,
             loadDestination: (_) {
               resolutions++;
               return destination.future;
@@ -328,6 +334,11 @@ void main() {
       await tester.pump(const Duration(seconds: 2));
       expect(tester.widget<V2SplashFrame>(frame).progress, 0);
       expect(find.byType(V2DiscoveryHeader), findsNothing);
+      expect(resolutions, 0);
+      initialization.complete();
+      await tester.idle();
+      expect(resolutions, 1);
+      expect(tester.widget<V2SplashFrame>(frame).progress, 0);
       destination.complete(const Scaffold(body: Text('Resolved onboarding')));
       await tester.idle();
       await tester.pump();
@@ -436,7 +447,14 @@ void main() {
       final legacyLocale = Localizations.localeOf(scaffold);
       await tester.tap(find.bySemanticsLabel('My profile'));
       await tester.pumpAndSettle();
-      await tester.tap(find.text('App language'));
+      expect(
+        find.descendant(
+          of: find.byType(V2AccountBar),
+          matching: find.byIcon(Icons.language_rounded),
+        ),
+        findsOneWidget,
+      );
+      await tester.tap(find.bySemanticsLabel('App language'));
       await tester.pumpAndSettle();
       await tester.tap(find.bySemanticsLabel(v2DisplayLanguageNames['fa']!));
       await tester.tap(find.text('Use this language'));

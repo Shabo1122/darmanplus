@@ -299,14 +299,25 @@ class V2Avatar extends StatelessWidget {
         ),
         if (available)
           const PositionedDirectional(
-            end: 5,
-            bottom: 2,
+            end: 3.5,
+            bottom: .5,
             child: DecoratedBox(
               decoration: BoxDecoration(
-                color: V2Colors.available,
+                color: V2Colors.surface,
                 shape: BoxShape.circle,
               ),
-              child: SizedBox.square(dimension: 8),
+              child: Padding(
+                padding: EdgeInsets.all(1.5),
+                child: SizedBox.square(
+                  dimension: 8,
+                  child: DecoratedBox(
+                    decoration: BoxDecoration(
+                      color: V2Colors.available,
+                      shape: BoxShape.circle,
+                    ),
+                  ),
+                ),
+              ),
             ),
           ),
       ],

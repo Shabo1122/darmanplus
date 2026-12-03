@@ -3,14 +3,16 @@ import 'package:darmaan/core/utils/auth_navigator.dart';
 import 'package:darmaan/core/services/offline_cache_service.dart';
 import 'package:darmaan/core/services/public_directory_development.dart';
 import 'package:darmaan/design_v2/foundation.dart';
+import 'package:darmaan/design_v2/localization.dart';
 import 'package:darmaan/design_v2/splash.dart';
 import 'package:darmaan/presentation/home/patient/screens/patient_home_screen.dart';
 import 'package:flutter/material.dart';
 import 'package:supabase_flutter/supabase_flutter.dart';
 
 class SplashScreen extends StatefulWidget {
-  const SplashScreen({super.key, this.loadDestination});
+  const SplashScreen({super.key, this.initialize, this.loadDestination});
 
+  final Future<void> Function()? initialize;
   final Future<Widget?> Function(BuildContext)? loadDestination;
 
   @override
@@ -19,7 +21,10 @@ class SplashScreen extends StatefulWidget {
 
 class _SplashScreenState extends State<SplashScreen> {
   Widget? _target;
-  late final bool _joiningCall =
+  bool _startupFailed = false;
+  late bool _joiningCall = widget.initialize == null && _hasAcceptedCall;
+
+  bool get _hasAcceptedCall =>
       !publicDirectoryDevelopment &&
       widget.loadDestination == null &&
       PushNotificationService.instance.hasPendingAcceptedIncomingCall;
@@ -34,6 +39,24 @@ class _SplashScreenState extends State<SplashScreen> {
   }
 
   Future<void> _decideNextScreen() async {
+    if (widget.initialize case final initialize?) {
+      if (_startupFailed) setState(() => _startupFailed = false);
+      try {
+        await initialize();
+      } catch (error, stack) {
+        FlutterError.reportError(
+          FlutterErrorDetails(
+            exception: error,
+            stack: stack,
+            context: ErrorDescription('while initializing Darman'),
+          ),
+        );
+        if (mounted) setState(() => _startupFailed = true);
+        return;
+      }
+      if (!mounted) return;
+      if (_hasAcceptedCall) setState(() => _joiningCall = true);
+    }
     final destination = widget.loadDestination;
     if (destination != null) {
       final target = await destination(context);
@@ -121,9 +144,33 @@ class _SplashScreenState extends State<SplashScreen> {
         ),
       );
     }
-    return const V2SplashFrame(
+    const frame = V2SplashFrame(
       progress: 0,
       child: ColoredBox(color: V2Colors.surface),
+    );
+    if (!_startupFailed) return frame;
+    return Stack(
+      fit: StackFit.expand,
+      children: [
+        frame,
+        SafeArea(
+          minimum: const EdgeInsets.all(24),
+          child: Align(
+            alignment: Alignment.bottomCenter,
+            child: SizedBox(
+              width: 174,
+              child: V2PrimaryButton(
+                label: V2Strings.forLocale(
+                  V2LocaleHost.of(context)?.value,
+                )['retry'],
+                onPressed: _decideNextScreen,
+                fill: V2Colors.surface,
+                foreground: V2Colors.brand,
+              ),
+            ),
+          ),
+        ),
+      ],
     );
   }
 }

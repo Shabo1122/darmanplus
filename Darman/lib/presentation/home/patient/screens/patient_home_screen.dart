@@ -440,11 +440,38 @@ class _PatientHomeScreenState extends State<PatientHomeScreen>
     return V2GuestProfile(
       onBack: () => _selectTab(_doctorsTab),
       onLogin: () => openLogin(context, useV2: true),
-      footer: V2LocaleHost.of(context) == null
+      languageAction: V2LocaleHost.of(context) == null
           ? null
-          : TextButton(
-              onPressed: () => showV2AppLanguagePicker(context),
-              child: Text(strings['appLanguage'], style: v2Type(15, 21)),
+          : V2Tap(
+              label: strings['appLanguage'],
+              onTap: () => showV2AppLanguagePicker(context),
+              child: Container(
+                constraints: const BoxConstraints(minHeight: 44),
+                padding: const EdgeInsets.symmetric(horizontal: 12),
+                decoration: const BoxDecoration(
+                  color: V2Colors.field,
+                  borderRadius: BorderRadius.all(
+                    Radius.circular(V2Metrics.pill),
+                  ),
+                ),
+                child: Row(
+                  mainAxisSize: MainAxisSize.min,
+                  spacing: 6,
+                  children: [
+                    const Icon(
+                      Icons.language_rounded,
+                      size: 18,
+                      color: V2Colors.ink,
+                    ),
+                    Text(
+                      v2DisplayLanguageNames[Localizations.localeOf(
+                        context,
+                      ).languageCode]!,
+                      style: v2Type(13, 18, weight: FontWeight.w500),
+                    ),
+                  ],
+                ),
+              ),
             ),
     );
   }

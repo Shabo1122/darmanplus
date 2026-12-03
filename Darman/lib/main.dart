@@ -18,18 +18,21 @@ import 'package:darmaan/design_v2/localization.dart';
 import 'firebase_options.dart';
 import 'package:google_fonts/google_fonts.dart';
 
-void main() async {
+void main() {
   WidgetsFlutterBinding.ensureInitialized();
-
-  if (consultationFixtureDevelopment) {
+  if (consultationFixtureDevelopment || publicDirectoryDevelopment) {
     GoogleFonts.config.allowRuntimeFetching = false;
+  }
+  runApp(const MyApp(initialize: _initialize));
+}
+
+Future<void> _initialize() async {
+  if (consultationFixtureDevelopment) {
     await initializeConsultationFixture();
-    runApp(const MyApp());
     return;
   }
 
   if (publicDirectoryDevelopment) {
-    GoogleFonts.config.allowRuntimeFetching = false;
     await Supabase.initialize(
       url: PublicDirectoryDevelopmentClient.sdkOrigin,
       publishableKey: 'darman-public-directory-development',
@@ -41,7 +44,6 @@ void main() async {
         localStorage: EmptyLocalStorage(),
       ),
     );
-    runApp(const MyApp());
     return;
   }
 
@@ -75,11 +77,12 @@ void main() async {
     PushNotificationService.instance.initialize(),
     ServerClockService.instance.initialize(),
   ]);
-  runApp(const MyApp());
 }
 
 class MyApp extends StatelessWidget {
-  const MyApp({super.key});
+  const MyApp({super.key, this.initialize});
+
+  final Future<void> Function()? initialize;
 
   // This widget is the root of your application.
   @override
@@ -107,7 +110,8 @@ class MyApp extends StatelessWidget {
                 ),
               );
             },
-            home: const SplashScreen(
+            home: SplashScreen(
+              initialize: initialize,
               loadDestination: consultationFixtureDevelopment
                   ? consultationFixtureDestination
                   : null,

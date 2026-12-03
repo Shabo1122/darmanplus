@@ -2,6 +2,7 @@ import 'dart:math' as math;
 import 'dart:ui' as ui;
 
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 
 import 'foundation.dart';
 import 'splash_shapes.dart';
@@ -58,7 +59,7 @@ class _V2SplashRevealState extends State<V2SplashReveal>
   @override
   Widget build(BuildContext context) => AnimatedBuilder(
     animation: _controller,
-    child: widget.child,
+    child: RepaintBoundary(child: widget.child),
     builder: (context, child) {
       final elapsed =
           _controller.value *
@@ -98,37 +99,44 @@ class V2SplashFrame extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final active = progress < 1 || authoredMidpoint;
-    return Stack(
-      fit: StackFit.expand,
-      children: [
-        ExcludeSemantics(
-          excluding: active,
-          child: IgnorePointer(ignoring: active, child: child),
-        ),
-        if (active)
-          CustomPaint(
-            painter: _Aperture(
-              progress: progress,
-              authoredMidpoint: authoredMidpoint,
-            ),
+    return AnnotatedRegion<SystemUiOverlayStyle>(
+      value: SystemUiOverlayStyle(
+        statusBarColor: Colors.transparent,
+        statusBarIconBrightness: active ? Brightness.light : Brightness.dark,
+        statusBarBrightness: active ? Brightness.dark : Brightness.light,
+      ),
+      child: Stack(
+        fit: StackFit.expand,
+        children: [
+          ExcludeSemantics(
+            excluding: active,
+            child: IgnorePointer(ignoring: active, child: child),
           ),
-        if (active)
-          Align(
-            // Figma center of the wordmark is at (196.4998245, 424.8686695).
-            alignment: const Alignment(-.0000008934, -.0027779174),
-            child: Padding(
-              padding: const EdgeInsets.symmetric(horizontal: 24),
-              child: Opacity(
-                opacity: authoredMidpoint ? 0.5699999928474426 : 1 - progress,
-                child: const V2Artwork(
-                  'splash_wordmark',
-                  width: 193.99832153320312,
-                  height: 37.73733901977539,
+          if (active)
+            CustomPaint(
+              painter: _Aperture(
+                progress: progress,
+                authoredMidpoint: authoredMidpoint,
+              ),
+            ),
+          if (active)
+            Align(
+              // Figma center of the wordmark is at (196.4998245, 424.8686695).
+              alignment: const Alignment(-.0000008934, -.0027779174),
+              child: Padding(
+                padding: const EdgeInsets.symmetric(horizontal: 24),
+                child: Opacity(
+                  opacity: authoredMidpoint ? 0.5699999928474426 : 1 - progress,
+                  child: const V2Artwork(
+                    'splash_wordmark',
+                    width: 193.99832153320312,
+                    height: 37.73733901977539,
+                  ),
                 ),
               ),
             ),
-          ),
-      ],
+        ],
+      ),
     );
   }
 }

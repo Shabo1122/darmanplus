@@ -9,11 +9,11 @@ class V2GuestProfile extends StatelessWidget {
     super.key,
     required this.onBack,
     required this.onLogin,
-    this.footer,
+    this.languageAction,
   });
   final VoidCallback onBack;
   final VoidCallback onLogin;
-  final Widget? footer;
+  final Widget? languageAction;
 
   @override
   Widget build(BuildContext context) {
@@ -24,6 +24,7 @@ class V2GuestProfile extends StatelessWidget {
           title: strings['profile'],
           backLabel: strings['back'],
           onBack: onBack,
+          trailing: languageAction,
         ),
         Expanded(
           child: Center(
@@ -49,7 +50,6 @@ class V2GuestProfile extends StatelessWidget {
             ),
           ),
         ),
-        if (footer case final widget?) widget,
       ],
     );
   }
@@ -139,6 +139,7 @@ class V2AccountBar extends StatelessWidget {
     this.titleStyle,
     this.separatorColor,
     this.separatorGap = 0,
+    this.trailing,
   });
 
   final String title;
@@ -147,6 +148,7 @@ class V2AccountBar extends StatelessWidget {
   final TextStyle? titleStyle;
   final Color? separatorColor;
   final double separatorGap;
+  final Widget? trailing;
 
   @override
   Widget build(BuildContext context) => Column(
@@ -181,6 +183,7 @@ class V2AccountBar extends StatelessWidget {
                     ),
               ),
             ),
+            if (trailing case final action?) action,
           ],
         ),
       ),

@@ -456,7 +456,7 @@ class V2DoctorTile extends StatelessWidget {
                             constraints: BoxConstraints(
                               maxWidth: MediaQuery.textScalerOf(
                                 context,
-                              ).scale(144),
+                              ).scale(168),
                             ),
                             child: Row(
                               mainAxisSize: MainAxisSize.min,
@@ -866,15 +866,19 @@ class _Metric extends StatelessWidget {
       V2Artwork(art, width: 15),
       const SizedBox(width: 5),
       Flexible(
-        child: Text(
-          label,
-          maxLines: 2,
-          overflow: TextOverflow.ellipsis,
-          style: v2Type(
-            14,
-            17,
-            weight: FontWeight.w500,
-            color: V2Colors.strongInk,
+        child: FittedBox(
+          alignment: AlignmentDirectional.centerStart,
+          fit: BoxFit.scaleDown,
+          child: Text(
+            label,
+            maxLines: 1,
+            softWrap: false,
+            style: v2Type(
+              14,
+              17,
+              weight: FontWeight.w500,
+              color: V2Colors.strongInk,
+            ),
           ),
         ),
       ),
