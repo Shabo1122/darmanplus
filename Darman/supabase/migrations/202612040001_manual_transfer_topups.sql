@@ -100,8 +100,8 @@ begin
   if not found then raise sqlstate 'PT404' using message = 'Wallet owner not found'; end if;
 
   insert into public.wallet_transactions
-    (user_id, top_up_request_id, transaction_type, currency, amount, balance_after, description, metadata)
-  values (request_row.user_id, request_row.id, 'wallet_top_up', 'PKR', p_amount, new_balance,
+    (user_id, top_up_request_id, transaction_type, amount, balance_after, description, metadata)
+  values (request_row.user_id, request_row.id, 'wallet_top_up', p_amount, new_balance,
     case when request_row.payment_account_code is null then 'JazzCash wallet top-up approved by admin'
       else 'Manual bank transfer approved by admin' end,
     jsonb_build_object('provider', coalesce(request_row.payment_account_code, 'jazzcash'),
