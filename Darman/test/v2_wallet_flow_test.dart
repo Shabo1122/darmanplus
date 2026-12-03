@@ -447,7 +447,9 @@ void main() {
       await tester.pumpAndSettle();
       final sheba = find.text('IR000000000000000000000000');
       expect(Directionality.of(tester.element(sheba)), TextDirection.rtl);
-      expect(tester.widget<Text>(sheba).textDirection, TextDirection.ltr);
+      final identifier = tester.widget<Text>(sheba);
+      expect(identifier.textDirection, TextDirection.ltr);
+      expect(identifier.maxLines, 1);
       expect(find.byType(EditableText), findsNothing);
       expect(tester.takeException(), isNull);
     }

@@ -440,10 +440,15 @@ class _ManualTransferPaymentScreenState
                           }],
                           style: v2Type(12, 17, color: V2Colors.detail),
                         ),
-                        Text(
-                          field.value,
-                          textDirection: TextDirection.ltr,
-                          style: v2Type(15, 21, weight: FontWeight.w500),
+                        FittedBox(
+                          fit: BoxFit.scaleDown,
+                          alignment: AlignmentDirectional.centerStart,
+                          child: Text(
+                            field.value,
+                            textDirection: TextDirection.ltr,
+                            maxLines: 1,
+                            style: v2Type(15, 21, weight: FontWeight.w500),
+                          ),
                         ),
                       ],
                     ),
