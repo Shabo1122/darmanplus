@@ -96,7 +96,7 @@ test('entitled audience sees stored defaults, without inferred Persian', async (
 test('single-doctor lookup honors the same directory audience and never serves cached private results', async () => {
   const doctorId = '00000000-0000-4000-8000-000000000001'
   const setup = fixture({
-    extraDoctors: [doctor(doctorId)],
+    extraDoctors: [doctor(doctorId, { consultation_fee: 500 })],
     extraAudience: [{ doctor_id: doctorId, patient_id: 'allowed-patient' }],
   })
   const lookup = { doctor_id: doctorId }
@@ -104,7 +104,11 @@ test('single-doctor lookup honors the same directory audience and never serves c
   const response = await fetchDirectory(setup, lookup, 'allowed')
   assert.equal(response.headers.get('Cache-Control'), 'private, no-store')
   assert.equal(response.headers.get('Vary'), 'Authorization')
-  assert.deepEqual((await response.json()).doctors.map(doc => doc.uid), [doctorId])
+  assert.deepEqual((await response.json()).doctors, [{
+    uid: doctorId, name: doctorId, role: 'doctor', is_available: true, consultation_fee: 500,
+  }])
+  assert.deepEqual(setup.requestedNames, [])
+  assert.deepEqual(setup.requestedPreferences, [])
   assert.equal((await fetchDirectory(setup, { doctor_id: 'invalid' })).status, 400)
 })
 

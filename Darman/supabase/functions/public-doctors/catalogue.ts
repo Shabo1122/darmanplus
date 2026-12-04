@@ -133,6 +133,16 @@ export function publicDoctorCatalogue(getAdmin: () => SupabaseClient | null) {
         allowedRestrictedDoctorIds.has(doctorId)
     })
 
+    if (typeof doctorId === "string") {
+      return json({ doctors: visibleDoctors.map((doctor) => ({
+        uid: doctor.uid,
+        name: doctor.name,
+        role: doctor.role,
+        is_available: doctor.is_available,
+        consultation_fee: doctor.consultation_fee,
+      })) })
+    }
+
     if (visibleDoctors.length === 0) return json({ doctors: visibleDoctors })
 
     // Enrich only the rows that passed the existing catalogue and audience rules.
