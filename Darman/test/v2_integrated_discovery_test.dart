@@ -19,6 +19,7 @@ import 'package:darmaan/presentation/auth/screens/register/doctor_verification_s
 import 'package:darmaan/presentation/home/doctor/screens/doctor_appointments_screen.dart';
 import 'package:darmaan/presentation/home/doctor/screens/doctor_profile_screen.dart';
 import 'package:darmaan/presentation/home/patient/repository/doctor_discovery_filter.dart';
+import 'package:darmaan/presentation/home/patient/screens/doctor_details_screen.dart';
 import 'package:darmaan/presentation/home/patient/screens/patient_home_screen.dart';
 import 'package:darmaan/widgets/auth_customer_care_button.dart';
 import 'package:flutter/material.dart';
@@ -257,6 +258,219 @@ void main() {
     expect(find.text('۱٬۵۰۰ روپیهٔ پاکستان'), findsOneWidget);
     expect(tester.takeException(), isNull);
   });
+
+  testWidgets(
+    'doctor profile docks use V2 controls in each consultation state',
+    (tester) async {
+      const patient = 'profile-dock-patient';
+      const doctor = 'profile-dock-doctor';
+      final now = DateTime.now().toUtc();
+      final pakistanToday = now.add(const Duration(hours: 5));
+      String dateOnly(DateTime date) => date.toIso8601String().split('T').first;
+      Map<String, dynamic> booking(
+        String id,
+        String status, {
+        String? followUp,
+      }) => {
+        'id': id,
+        'doctor_id': doctor,
+        'patient_id': patient,
+        'status': status,
+        'created_at': now
+            .subtract(const Duration(minutes: 4))
+            .toIso8601String(),
+        'updated_at': now.toIso8601String(),
+        if (followUp != null) 'follow_up_date': followUp,
+      };
+      var standard = <Map<String, dynamic>>[];
+      var followUps = <Map<String, dynamic>>[];
+      doctorFixtureBackend = (request) async {
+        Object? payload = switch (request.url.path) {
+          '/rest/v1/bookings' =>
+            request.url.queryParameters['status'] == 'eq.completed'
+                ? followUps
+                : standard,
+          '/rest/v1/rpc/consultation_server_now' => now.toIso8601String(),
+          '/rest/v1/rpc/get_doctor_review_summary' => {'review_count': 0},
+          '/rest/v1/rpc/get_doctor_reviews' || '/rest/v1/chat_rooms' => [],
+          '/auth/v1/logout' => null,
+          _ => throw StateError(
+            'Unexpected profile fixture request: ${request.url.path}',
+          ),
+        };
+        return http.Response(
+          payload == null ? '' : jsonEncode(payload),
+          payload == null ? 204 : 200,
+          headers: {'content-type': 'application/json'},
+          request: request,
+        );
+      };
+      final auth = Supabase.instance.client.auth;
+      final claims = base64Url
+          .encode(
+            utf8.encode(
+              jsonEncode({
+                'sub': patient,
+                'exp':
+                    now.add(const Duration(hours: 1)).millisecondsSinceEpoch ~/
+                    1000,
+              }),
+            ),
+          )
+          .replaceAll('=', '');
+      await auth.setInitialSession(
+        jsonEncode({
+          'access_token': 'e30.$claims.Zml4dHVyZQ',
+          'refresh_token': 'fixture',
+          'token_type': 'bearer',
+          'user': {
+            'id': patient,
+            'aud': 'authenticated',
+            'created_at': now.toIso8601String(),
+          },
+        }),
+      );
+      addTearDown(() async {
+        await auth.signOut(scope: SignOutScope.local);
+        doctorFixtureBackend = null;
+      });
+      FlutterSecureStorage.setMockInitialValues({});
+      tester.view.devicePixelRatio = 1;
+      addTearDown(tester.view.reset);
+
+      Future<Finder> openProfile({
+        required String art,
+        bool online = true,
+        String locale = 'en',
+        double width = 393,
+      }) async {
+        await tester.pumpWidget(const SizedBox.shrink());
+        SharedPreferences.setMockInitialValues({
+          V2LocalePreference.preferenceKey: locale,
+        });
+        tester.view.physicalSize = Size(width, 700);
+        await tester.pumpWidget(
+          V2LocaleHost(
+            child: MaterialApp(
+              home: DoctorDetailsScreen(
+                doctor: UserModel(
+                  uid: doctor,
+                  role: UserRole.doctor,
+                  name: 'Dr. Profile Example',
+                  isAvailable: online,
+                ),
+              ),
+            ),
+          ),
+        );
+        final dock = find.byWidgetPredicate(
+          (widget) => widget is V2Artwork && widget.name == art,
+        );
+        await _waitForFixture(tester, dock);
+        final bottom = find.byWidget(
+          tester.widget<Scaffold>(find.byType(Scaffold)).bottomNavigationBar!,
+        );
+        expect(find.descendant(of: bottom, matching: dock), findsOneWidget);
+        expect(tester.takeException(), isNull);
+        return bottom;
+      }
+
+      standard = [booking('pending', 'pending')];
+      var dock = await openProfile(art: 'pending_schedule');
+      expect(
+        find.descendant(of: dock, matching: find.text('Request sent')),
+        findsOneWidget,
+      );
+      await _waitForFixture(tester, find.textContaining('Cancel in'));
+      expect(find.bySemanticsLabel('Cancel request'), findsNothing);
+
+      standard = [booking('accepted', 'accepted')];
+      await openProfile(art: 'doctors');
+      var message = tester.widget<V2PrimaryButton>(
+        find.widgetWithText(V2PrimaryButton, 'Message'),
+      );
+      expect(message.onPressed, isNotNull);
+      expect(message.fill, V2Colors.field);
+
+      standard = [booking('started', 'inProgress')];
+      dock = await openProfile(art: 'video');
+      expect(
+        find.descendant(of: dock, matching: find.text('In progress')),
+        findsOneWidget,
+      );
+      expect(
+        find.descendant(
+          of: dock,
+          matching: find.byWidgetPredicate(
+            (widget) => widget is V2Artwork && widget.name == 'connected_chat',
+          ),
+        ),
+        findsOneWidget,
+      );
+
+      standard = [];
+      followUps = [
+        booking(
+          'future-follow-up',
+          'completed',
+          followUp: dateOnly(pakistanToday.add(const Duration(days: 2))),
+        ),
+      ];
+      tester.platformDispatcher.textScaleFactorTestValue = 1.35;
+      addTearDown(tester.platformDispatcher.clearTextScaleFactorTestValue);
+      await openProfile(
+        art: 'profile_history',
+        online: false,
+        locale: 'fa',
+        width: 320,
+      );
+      final farsi = V2Strings.forLocale(const Locale('fa'));
+      expect(find.text(farsi['followUpLocked']), findsOneWidget);
+      expect(
+        tester
+            .widget<V2PrimaryButton>(
+              find.widgetWithText(V2PrimaryButton, farsi['doctorOffline']),
+            )
+            .onPressed,
+        isNull,
+      );
+      expect(
+        tester
+            .widget<V2PrimaryButton>(
+              find.widgetWithText(V2PrimaryButton, farsi['openConversation']),
+            )
+            .onPressed,
+        isNotNull,
+      );
+
+      tester.platformDispatcher.clearTextScaleFactorTestValue();
+      followUps = [
+        booking(
+          'open-follow-up',
+          'completed',
+          followUp: dateOnly(pakistanToday),
+        ),
+      ];
+      standard = [booking('paid', 'inProgress')];
+      await openProfile(art: 'profile_history', width: 320);
+      expect(find.text('Open now'), findsOneWidget);
+      message = tester.widget<V2PrimaryButton>(
+        find.widgetWithText(V2PrimaryButton, 'Message'),
+      );
+      final view = tester.widget<V2PrimaryButton>(
+        find.widgetWithText(V2PrimaryButton, 'View consultation'),
+      );
+      expect(message.onPressed, isNotNull);
+      expect(view.onPressed, isNotNull);
+      expect(view.fill, V2Colors.brand);
+      expect(tester.takeException(), isNull);
+
+      await tester.pumpWidget(const SizedBox.shrink());
+      final disconnect = Supabase.instance.client.realtime.disconnect();
+      await tester.pump(const Duration(seconds: 7));
+      await disconnect;
+    },
+  );
 
   testWidgets('doctor verification is an unobstructed V2 form', (tester) async {
     tester.view.physicalSize = const Size(320, 640);

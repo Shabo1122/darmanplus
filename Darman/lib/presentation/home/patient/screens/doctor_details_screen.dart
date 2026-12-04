@@ -96,8 +96,7 @@ class _DoctorDetailsScreenState extends State<DoctorDetailsScreen>
       _activeBooking?.status == BookingStatus.pending &&
       _cancellationRemaining == Duration.zero;
 
-  String _formatCancellationRemaining(Duration? remaining) {
-    if (remaining == null) return 'Syncing...';
+  String _formatCancellationRemaining(Duration remaining) {
     final totalSeconds = (remaining.inMilliseconds + 999) ~/ 1000;
     final minutes = totalSeconds ~/ 60;
     final seconds = totalSeconds % 60;
@@ -914,147 +913,58 @@ class _DoctorDetailsScreenState extends State<DoctorDetailsScreen>
 
     final booking = _activeBooking;
 
-    // Pending
     if (booking != null && booking.status == BookingStatus.pending) {
-      return _BottomShell(
-        child: Row(
-          children: [
-            Expanded(
-              child: Row(
-                children: [
-                  Container(
-                    width: 40,
-                    height: 40,
-                    decoration: BoxDecoration(
-                      color: AppColors.brand.withValues(alpha: 0.08),
-                      borderRadius: BorderRadius.circular(12),
-                    ),
-                    child: AppIcon(
-                      Icons.schedule_rounded,
-                      size: 19,
-                      color: AppColors.brand,
-                    ),
-                  ),
-
-                  const SizedBox(width: 11),
-
-                  Expanded(
-                    child: Column(
-                      mainAxisSize: MainAxisSize.min,
-                      crossAxisAlignment: CrossAxisAlignment.start,
-                      children: [
-                        Text(
-                          'Request sent',
-                          style: GoogleFonts.outfit(
-                            fontSize: 13.5,
-                            fontWeight: FontWeight.w500,
-                            color: AppColors.textPrimary,
-                          ),
-                        ),
-
-                        const SizedBox(height: 2),
-
-                        Text(
-                          'Waiting for doctor',
-                          style: GoogleFonts.outfit(
-                            fontSize: 11.5,
-                            color: AppColors.textSecondary,
-                          ),
-                        ),
-                      ],
-                    ),
-                  ),
-                ],
+      final remaining = _cancellationRemaining;
+      return _ConsultationDock(
+        art: 'pending_schedule',
+        title: strings['consultRequestSent'],
+        subtitle: strings['waiting'],
+        inlineAction: _canCancelPending,
+        actions: [
+          if (_canCancelPending)
+            V2PrimaryButton(
+              label: strings[_isCancelling ? 'cancelling' : 'cancelRequest'],
+              fill: V2Colors.field,
+              foreground: V2Colors.ink,
+              labelStyle: _dockActionStyle,
+              onPressed: _isCancelling ? null : _cancelAppointment,
+            )
+          else
+            Align(
+              alignment: AlignmentDirectional.centerStart,
+              child: Text(
+                remaining == null
+                    ? strings['consultCancelSyncing']
+                    : strings['consultCancelCountdown'].replaceFirst(
+                        '{time}',
+                        '\u2066${localizeAmountInput(_formatCancellationRemaining(remaining), persian: usesPersian(context))}\u2069',
+                      ),
+                style: v2Type(13, 18, color: V2Colors.detail),
               ),
             ),
-
-            const SizedBox(width: 12),
-
-            if (_canCancelPending)
-              SizedBox(
-                height: 40,
-                child: FilledButton(
-                  onPressed: _isCancelling ? null : _cancelAppointment,
-                  style: FilledButton.styleFrom(
-                    elevation: 0,
-                    backgroundColor: const Color(0xFFF2F4F6),
-                    foregroundColor: AppColors.textPrimary,
-                    disabledBackgroundColor: const Color(0xFFF2F4F6),
-                    disabledForegroundColor: AppColors.textSecondary,
-                    padding: const EdgeInsets.symmetric(horizontal: 15),
-                    shape: RoundedRectangleBorder(
-                      borderRadius: BorderRadius.circular(11),
-                    ),
-                  ),
-                  child: _isCancelling
-                      ? const SizedBox(
-                          width: 15,
-                          height: 15,
-                          child: CircularProgressIndicator(strokeWidth: 1.8),
-                        )
-                      : Text(
-                          'Cancel',
-                          style: GoogleFonts.outfit(
-                            fontSize: 12.5,
-                            fontWeight: FontWeight.w500,
-                          ),
-                        ),
-                ),
-              )
-            else
-              Container(
-                height: 40,
-                padding: const EdgeInsets.symmetric(horizontal: 11),
-                decoration: BoxDecoration(
-                  color: AppColors.brand.withValues(alpha: 0.07),
-                  borderRadius: BorderRadius.circular(11),
-                ),
-                child: Row(
-                  mainAxisSize: MainAxisSize.min,
-                  children: [
-                    AppIcon(
-                      Icons.timer_outlined,
-                      size: 16,
-                      color: AppColors.brand,
-                    ),
-                    const SizedBox(width: 6),
-                    Text(
-                      _cancellationRemaining == null
-                          ? 'Syncing...'
-                          : 'Cancel in ${_formatCancellationRemaining(_cancellationRemaining)}',
-                      style: GoogleFonts.outfit(
-                        fontSize: 11.5,
-                        fontWeight: FontWeight.w500,
-                        color: AppColors.brand,
-                      ),
-                    ),
-                  ],
-                ),
-              ),
-          ],
-        ),
+        ],
       );
     }
 
-    // Accepted
-    if (booking != null && booking.status == BookingStatus.accepted) {
-      return _ActiveBookingBar(
-        bookingId: booking.id,
-        icon: Icons.medical_services_outlined,
-        title: strings['inConsultation'],
-        subtitle: strings['consultationActiveDetail'],
-        onMessage: () => _openChat(booking),
-      );
-    }
-
-    // In progress
-    if (booking != null && booking.status == BookingStatus.inProgress) {
-      return _ActiveBookingBar(
-        bookingId: booking.id,
-        icon: Icons.videocam_outlined,
-        title: strings['inProgress'],
-        subtitle: strings['consultationStartedDetail'],
-        onMessage: () => _openChat(booking),
+    if (booking != null &&
+        (booking.status == BookingStatus.accepted ||
+            booking.status == BookingStatus.inProgress)) {
+      final started = booking.status == BookingStatus.inProgress;
+      return _ConsultationDock(
+        art: started ? 'video' : 'doctors',
+        title: strings[started ? 'inProgress' : 'inConsultation'],
+        subtitle:
+            strings[started
+                ? 'consultationStartedDetail'
+                : 'consultationActiveDetail'],
+        inlineAction: true,
+        actions: [
+          _messageAction(
+            booking: booking,
+            label: strings['message'],
+            onPressed: () => _openChat(booking),
+          ),
+        ],
       );
     }
 
@@ -1062,44 +972,51 @@ class _DoctorDetailsScreenState extends State<DoctorDetailsScreen>
       final date = booking!.followUpDate!;
       final paidBooking = _activePaidBooking;
       final multipleFollowUps = _activeFollowUps.length > 1;
-      return _FollowUpActionBar(
-        bookingId: booking.id,
+      final open = booking.isFollowUpOpen;
+      final canRequest = doctor.isAvailable && !_isBooking;
+      return _ConsultationDock(
+        art: 'profile_history',
         title: multipleFollowUps
             ? strings['upcomingCount'].replaceFirst(
                 '{count}',
-                _activeFollowUps.length.toString(),
+                MaterialLocalizations.of(
+                  context,
+                ).formatDecimal(_activeFollowUps.length),
               )
-            : booking.isFollowUpOpen
+            : open
             ? strings['followUpOpen']
             : strings['followUpTitleDate'].replaceFirst(
                 '{date}',
-                MaterialLocalizations.of(
-                  context,
-                ).formatCompactDate(date.toLocal()),
+                MaterialLocalizations.of(context).formatShortDate(date),
               ),
         subtitle: multipleFollowUps
             ? strings['followUpChooseChat']
-            : booking.isFollowUpOpen
-            ? strings['followUpFreeOpen']
-            : strings['followUpLocked'],
-        chatLabel: multipleFollowUps
-            ? strings['openConversation']
-            : booking.isFollowUpOpen
-            ? strings['message']
-            : strings['openConversation'],
-        onMessage: _openFollowUpChat,
-        bookingLabel: paidBooking == null
-            ? (doctor.isAvailable
-                  ? strings['requestNewConsultation']
-                  : strings['doctorOffline'])
-            : paidBooking.status == BookingStatus.pending
-            ? strings['viewRequest']
-            : strings['viewConsultation'],
-        onBookNew: paidBooking != null
-            ? () => _openPaidConsultation(paidBooking)
-            : doctor.isAvailable
-            ? _bookNewConsultation
-            : null,
+            : strings[open ? 'followUpFreeOpen' : 'followUpLocked'],
+        actions: [
+          _messageAction(
+            booking: booking,
+            label:
+                strings[!multipleFollowUps && open
+                    ? 'message'
+                    : 'openConversation'],
+            onPressed: _openFollowUpChat,
+          ),
+          V2PrimaryButton(
+            label: paidBooking == null
+                ? strings[doctor.isAvailable
+                      ? 'requestNewConsultation'
+                      : 'doctorOffline']
+                : strings[paidBooking.status == BookingStatus.pending
+                      ? 'viewRequest'
+                      : 'viewConsultation'],
+            labelStyle: _dockActionStyle,
+            onPressed: paidBooking != null
+                ? () => _openPaidConsultation(paidBooking)
+                : canRequest
+                ? _bookNewConsultation
+                : null,
+          ),
+        ],
       );
     }
 
@@ -1134,6 +1051,23 @@ class _DoctorDetailsScreenState extends State<DoctorDetailsScreen>
     _timeSinceServerSync.stop();
     super.dispose();
   }
+
+  Widget _messageAction({
+    required BookingModel booking,
+    required String label,
+    required VoidCallback onPressed,
+  }) => V2PrimaryButton(
+    label: label,
+    onPressed: onPressed,
+    fill: V2Colors.field,
+    foreground: V2Colors.ink,
+    labelStyle: _dockActionStyle,
+    leading: UnreadMessageBadge(
+      bookingId: booking.id,
+      isDoctor: false,
+      child: const V2Artwork('connected_chat', width: 17, tint: V2Colors.ink),
+    ),
+  );
 }
 
 // =============================================================================
@@ -1628,229 +1562,87 @@ class _Fee extends StatelessWidget {
 
 }
 
-// =============================================================================
-// ACTIVE BOOKING BAR
-// =============================================================================
+final _dockActionStyle = v2Type(14, 19, weight: FontWeight.w500);
 
-class _FollowUpActionBar extends StatelessWidget {
-  const _FollowUpActionBar({
-    required this.bookingId,
+class _ConsultationDock extends StatelessWidget {
+  const _ConsultationDock({
+    required this.art,
     required this.title,
     required this.subtitle,
-    required this.chatLabel,
-    required this.bookingLabel,
-    required this.onMessage,
-    required this.onBookNew,
+    required this.actions,
+    this.inlineAction = false,
   });
 
-  final String bookingId;
+  final String art;
   final String title;
   final String subtitle;
-  final String chatLabel;
-  final String bookingLabel;
-  final VoidCallback onMessage;
-  final VoidCallback? onBookNew;
+  final List<Widget> actions;
+  final bool inlineAction;
 
   @override
   Widget build(BuildContext context) {
-    return _BottomShell(
-      child: Column(
-        mainAxisSize: MainAxisSize.min,
-        children: [
-          Row(
+    final status = Row(
+      spacing: 10,
+      children: [
+        Container(
+          width: 44,
+          height: 44,
+          alignment: Alignment.center,
+          decoration: BoxDecoration(
+            color: V2Colors.field,
+            borderRadius: BorderRadius.circular(14),
+          ),
+          child: V2Artwork(art, width: 21, tint: V2Colors.strongInk),
+        ),
+        Expanded(
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            crossAxisAlignment: CrossAxisAlignment.start,
+            spacing: 2,
             children: [
-              Container(
-                width: 40,
-                height: 40,
-                decoration: BoxDecoration(
-                  color: const Color(0xFFEAF3FF),
-                  borderRadius: BorderRadius.circular(12),
-                ),
-                child: const AppIcon(
-                  Icons.event_repeat_rounded,
-                  size: 19,
-                  color: Color(0xFF175CD3),
-                ),
-              ),
-              const SizedBox(width: 12),
-              Expanded(
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [
-                    Text(
-                      title,
-                      maxLines: 1,
-                      overflow: TextOverflow.ellipsis,
-                      style: GoogleFonts.outfit(
-                        fontSize: 13.5,
-                        fontWeight: FontWeight.w500,
-                        color: AppColors.textPrimary,
-                      ),
-                    ),
-                    const SizedBox(height: 2),
-                    Text(
-                      subtitle,
-                      maxLines: 1,
-                      overflow: TextOverflow.ellipsis,
-                      style: GoogleFonts.outfit(
-                        fontSize: 11.5,
-                        color: AppColors.textSecondary,
-                      ),
-                    ),
-                  ],
-                ),
-              ),
+              Text(title, style: v2Type(15, 20, weight: FontWeight.w500)),
+              Text(subtitle, style: v2Type(13, 18, color: V2Colors.detail)),
             ],
           ),
-          const SizedBox(height: 10),
-          Row(
-            children: [
-              Expanded(
-                child: SizedBox(
-                  height: 40,
-                  child: FilledButton.icon(
-                    onPressed: onMessage,
-                    icon: UnreadMessageBadge(
-                      bookingId: bookingId,
-                      isDoctor: false,
-                      child: const AppIcon(
-                        Icons.chat_bubble_outline_rounded,
-                        size: 16,
-                      ),
-                    ),
-                    label: Text(chatLabel),
-                    style: FilledButton.styleFrom(
-                      elevation: 0,
-                      backgroundColor: const Color(0xFFF2F4F6),
-                      foregroundColor: AppColors.textPrimary,
-                      padding: const EdgeInsets.symmetric(horizontal: 10),
-                      shape: RoundedRectangleBorder(
-                        borderRadius: BorderRadius.circular(11),
-                      ),
-                    ),
-                  ),
-                ),
-              ),
-              const SizedBox(width: 8),
-              Expanded(
-                child: SizedBox(
-                  height: 40,
-                  child: FilledButton(
-                    onPressed: onBookNew,
-                    style: FilledButton.styleFrom(
-                      elevation: 0,
-                      backgroundColor: AppColors.brand,
-                      foregroundColor: Colors.white,
-                      disabledBackgroundColor: const Color(0xFFE3E5E8),
-                      disabledForegroundColor: const Color(0xFF9398A0),
-                      padding: const EdgeInsets.symmetric(horizontal: 10),
-                      shape: RoundedRectangleBorder(
-                        borderRadius: BorderRadius.circular(11),
-                      ),
-                    ),
-                    child: Text(
-                      bookingLabel,
-                      style: GoogleFonts.outfit(
-                        fontSize: 12.5,
-                        fontWeight: FontWeight.w500,
-                      ),
-                    ),
-                  ),
-                ),
-              ),
-            ],
-          ),
-        ],
-      ),
+        ),
+      ],
     );
-  }
-}
-
-class _ActiveBookingBar extends StatelessWidget {
-  final String bookingId;
-  final IconData icon;
-  final String title;
-  final String subtitle;
-  final VoidCallback onMessage;
-
-  const _ActiveBookingBar({
-    required this.bookingId,
-    required this.icon,
-    required this.title,
-    required this.subtitle,
-    required this.onMessage,
-  });
-
-  @override
-  Widget build(BuildContext context) {
     return _BottomShell(
-      child: Row(
-        children: [
-          Container(
-            width: 40,
-            height: 40,
-            decoration: BoxDecoration(
-              color: AppColors.brand.withValues(alpha: 0.08),
-              borderRadius: BorderRadius.circular(12),
-            ),
-            child: AppIcon(icon, size: 19, color: AppColors.brand),
-          ),
-
-          const SizedBox(width: 12),
-
-          Expanded(
-            child: Column(
-              mainAxisSize: MainAxisSize.min,
-              crossAxisAlignment: CrossAxisAlignment.start,
+      child: LayoutBuilder(
+        builder: (context, constraints) {
+          final largerText = MediaQuery.textScalerOf(context).scale(14) > 17.5;
+          if (inlineAction && constraints.maxWidth >= 310 && !largerText) {
+            return Row(
+              spacing: 12,
               children: [
-                Text(
-                  title,
-                  style: GoogleFonts.outfit(
-                    fontSize: 13.5,
-                    fontWeight: FontWeight.w500,
-                    color: AppColors.textPrimary,
-                  ),
-                ),
-
-                const SizedBox(height: 2),
-
-                Text(
-                  subtitle,
-                  style: GoogleFonts.outfit(
-                    fontSize: 11.5,
-                    fontWeight: FontWeight.w400,
-                    color: AppColors.textSecondary,
-                  ),
-                ),
+                Expanded(flex: 3, child: status),
+                Expanded(flex: 2, child: actions.single),
               ],
-            ),
-          ),
-          const SizedBox(width: 10),
-          SizedBox(
-            height: 40,
-            child: FilledButton.icon(
-              onPressed: onMessage,
-              icon: UnreadMessageBadge(
-                bookingId: bookingId,
-                isDoctor: false,
-                child: const AppIcon(
-                  Icons.chat_bubble_outline_rounded,
-                  size: 17,
-                ),
-              ),
-              label: Text(V2Strings.of(context)['message']),
-              style: FilledButton.styleFrom(
-                elevation: 0,
-                backgroundColor: const Color(0xFFF2F4F6),
-                foregroundColor: AppColors.textPrimary,
-                padding: const EdgeInsets.symmetric(horizontal: 14),
-                shape: RoundedRectangleBorder(
-                  borderRadius: BorderRadius.circular(11),
-                ),
-              ),
-            ),
-          ),
-        ],
+            );
+          }
+          return Column(
+            mainAxisSize: MainAxisSize.min,
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            spacing: 10,
+            children: [
+              status,
+              if (actions.length > 1 &&
+                  constraints.maxWidth >= 250 &&
+                  !largerText)
+                IntrinsicHeight(
+                  child: Row(
+                    crossAxisAlignment: CrossAxisAlignment.stretch,
+                    spacing: 8,
+                    children: [
+                      for (final action in actions) Expanded(child: action),
+                    ],
+                  ),
+                )
+              else
+                ...actions,
+            ],
+          );
+        },
       ),
     );
   }

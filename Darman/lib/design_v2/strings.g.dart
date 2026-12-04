@@ -482,6 +482,9 @@ const v2Translations = <String, Map<String, String>>{
     "consultWalletAdd": "Add money",
     "consultFee": "Fee",
     "consultMessageLocked": "Messaging unlocks when the doctor accepts.",
+    "consultRequestSent": "Request sent",
+    "consultCancelSyncing": "Syncing…",
+    "consultCancelCountdown": "Cancel in {time}",
     "consultKeepRequest": "Keep request",
     "consultCancelQuestion": "Cancel consultation request?",
     "consultCancelDetail":
@@ -1024,6 +1027,9 @@ const v2Translations = <String, Map<String, String>>{
     "consultWalletAdd": "افزودن موجودی",
     "consultFee": "هزینه",
     "consultMessageLocked": "پیام‌رسانی پس از پذیرش پزشک فعال می‌شود.",
+    "consultRequestSent": "درخواست ارسال شد",
+    "consultCancelSyncing": "در حال همگام‌سازی…",
+    "consultCancelCountdown": "امکان لغو تا {time} دیگر",
     "consultKeepRequest": "نگه داشتن درخواست",
     "consultCancelQuestion": "درخواست مشاوره لغو شود؟",
     "consultCancelDetail":
@@ -1566,6 +1572,9 @@ const v2Translations = <String, Map<String, String>>{
     "consultWalletAdd": "رقم شامل کریں",
     "consultFee": "فیس",
     "consultMessageLocked": "ڈاکٹر کے قبول کرنے پر پیغام رسانی کھلے گی۔",
+    "consultRequestSent": "درخواست بھیج دی گئی",
+    "consultCancelSyncing": "ہم آہنگ ہو رہا ہے…",
+    "consultCancelCountdown": "{time} بعد منسوخی دستیاب ہوگی",
     "consultKeepRequest": "درخواست برقرار رکھیں",
     "consultCancelQuestion": "مشاورت کی درخواست منسوخ کریں؟",
     "consultCancelDetail":
