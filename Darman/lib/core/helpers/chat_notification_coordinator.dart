@@ -3,6 +3,7 @@ import 'dart:async';
 import 'package:darmaan/core/helpers/push_notification_service.dart';
 import 'package:darmaan/core/models/booking_model.dart';
 import 'package:darmaan/core/models/user_model.dart';
+import 'package:darmaan/core/services/consultation_profiles.dart';
 import 'package:darmaan/presentation/home/chat/chat_room.dart';
 import 'package:flutter/material.dart';
 import 'package:supabase_flutter/supabase_flutter.dart';
@@ -56,11 +57,10 @@ class _ChatNotificationCoordinatorState
       final isDoctor = booking.doctorId == currentUserId;
       final peerId = isDoctor ? booking.patientId : booking.doctorId;
 
-      final peerRow = await Supabase.instance.client
-          .from('users')
-          .select()
-          .eq('uid', peerId)
-          .maybeSingle();
+      final peerRow = await loadConsultationProfile(
+        Supabase.instance.client,
+        peerId,
+      );
       if (!mounted) return;
 
       final peer = peerRow == null ? null : UserModel.fromMap(peerRow);

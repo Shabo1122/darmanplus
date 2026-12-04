@@ -6,6 +6,7 @@ import 'package:darmaan/core/models/chat_message_model.dart';
 import 'package:darmaan/core/models/chat_room_model.dart';
 import 'package:darmaan/core/models/consultation_session_model.dart';
 import 'package:darmaan/core/models/consultation_completion_model.dart';
+import 'package:darmaan/core/services/consultation_profiles.dart';
 import 'package:supabase_flutter/supabase_flutter.dart';
 import 'package:uuid/uuid.dart';
 
@@ -253,26 +254,11 @@ class ChatRepository {
     String doctorId, {
     required String languageCode,
   }) async {
-    if (languageCode == 'fa') {
-      try {
-        final user = await _supabase
-            .from('users')
-            .select('name, name_fa')
-            .eq('uid', doctorId)
-            .maybeSingle();
-        final localized = user?['name_fa']?.toString().trim();
-        return localized != null && localized.isNotEmpty
-            ? localized
-            : user?['name']?.toString().trim();
-      } on PostgrestException catch (error) {
-        if (error.code != '42703' && error.code != 'PGRST204') rethrow;
-      }
+    final user = await loadConsultationProfile(_supabase, doctorId);
+    final localized = user?['name_fa']?.toString().trim();
+    if (languageCode == 'fa' && localized != null && localized.isNotEmpty) {
+      return localized;
     }
-    final user = await _supabase
-        .from('users')
-        .select('name')
-        .eq('uid', doctorId)
-        .maybeSingle();
     return user?['name']?.toString().trim();
   }
 
@@ -303,11 +289,7 @@ class ChatRepository {
     final fallback = languageCode == 'fa' ? 'بیمار شما' : 'your patient';
     if (peerId.isEmpty) return fallback;
     try {
-      final user = await _supabase
-          .from('users')
-          .select('name')
-          .eq('uid', peerId)
-          .maybeSingle();
+      final user = await loadConsultationProfile(_supabase, peerId);
       final name = user?['name']?.toString().trim();
       return name == null || name.isEmpty ? fallback : name;
     } on PostgrestException {

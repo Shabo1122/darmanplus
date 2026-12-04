@@ -1,6 +1,10 @@
 import type { SupabaseClient } from "https://esm.sh/@supabase/supabase-js@2.39.0"
 
-const headers = { "Content-Type": "application/json" }
+const headers = {
+  "Content-Type": "application/json",
+  "Cache-Control": "private, no-store",
+  "Vary": "Authorization",
+}
 const PLAY_REVIEW_DOCTOR_ID = "9b9dd1ed-c6a2-459a-9035-a209f350c0b8"
 const PLAY_REVIEW_PATIENT_ID = "364705c0-2319-468d-8871-d17bb2a33c25"
 const PAGE_SIZE = 100
@@ -29,10 +33,16 @@ export function publicDoctorCatalogue(getAdmin: () => SupabaseClient | null) {
     if (!body || typeof body !== "object" || Array.isArray(body)) {
       return json({ error: "invalid_json" }, 400)
     }
-    const value = (body as Record<string, unknown>).specialization
+    const filters = body as Record<string, unknown>
+    const value = filters.specialization
     const specialization = typeof value === "string" ? value.trim() : ""
     if (specialization.length > 100) {
       return json({ error: "invalid_specialization" }, 400)
+    }
+    const doctorId = filters.doctor_id
+    if (doctorId !== undefined && (typeof doctorId !== "string" ||
+      !/^[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}$/i.test(doctorId))) {
+      return json({ error: "invalid_doctor_id" }, 400)
     }
 
     const admin = getAdmin()
@@ -109,6 +119,7 @@ export function publicDoctorCatalogue(getAdmin: () => SupabaseClient | null) {
       query = query.neq("uid", PLAY_REVIEW_DOCTOR_ID)
     }
     if (specialization) query = query.eq("specialization", specialization)
+    if (typeof doctorId === "string") query = query.eq("uid", doctorId)
     const { data, error } = await readPages((from, to) => query.range(from, to))
 
     if (error) {

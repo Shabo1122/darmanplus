@@ -16,6 +16,16 @@ class OfflineCacheService {
 
   static const _prefix = 'darman.offline.v1.';
   static const _lastUserIdKey = '${_prefix}last_user_id';
+  static const _consultationProfileFields = {
+    'uid',
+    'name',
+    'name_fa',
+    'role',
+    'profile_image',
+    'title',
+    'specialization',
+    'is_doctor_verified',
+  };
   static const FlutterSecureStorage _storage = FlutterSecureStorage(
     aOptions: AndroidOptions(),
   );
@@ -158,8 +168,13 @@ class OfflineCacheService {
     required Iterable<UserModel> people,
   }) => _write(
     _peopleKey(scope, userId),
-    people.map((person) => person.toMap()).toList(),
+    people.map((person) => _consultationProfile(person.toMap())).toList(),
   );
+
+  Map<String, dynamic> _consultationProfile(Map row) => {
+    for (final key in _consultationProfileFields)
+      if (row.containsKey(key)) key: row[key],
+  };
 
   Future<Map<String, UserModel>?> readPeople({
     required String scope,
@@ -167,9 +182,10 @@ class OfflineCacheService {
   }) async {
     final data = await _read(_peopleKey(scope, userId));
     if (data is! List) return null;
-    final people = data.whereType<Map>().map(
-      (row) => UserModel.fromMap(Map<String, dynamic>.from(row)),
-    );
+    final people = data
+        .whereType<Map>()
+        .map(_consultationProfile)
+        .map(UserModel.fromMap);
     return {for (final person in people) person.uid: person};
   }
 

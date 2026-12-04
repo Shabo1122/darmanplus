@@ -8,11 +8,11 @@ const doctor = (uid, values = {}) => ({
   phone: 'private fixture', doctor_documents: ['private fixture'], ...values,
 })
 
-function fixture({ missingSchema = false, brokenAudience = false, extraDoctors = [] } = {}) {
+function fixture({ missingSchema = false, brokenAudience = false, extraDoctors = [], extraAudience = [] } = {}) {
   const rows = {
     users: [doctor('public', { name_fa: 'دکتر نمونه' }), doctor('restricted', { name_fa: 'پزشک خصوصی' }), doctor('unverified', { is_doctor_verified: false }),
       doctor('undecided'), doctor('non-doctor', { role: 'patient' }), ...extraDoctors],
-    doctor_catalogue_audience: [{ doctor_id: 'restricted', patient_id: 'allowed-patient' }],
+    doctor_catalogue_audience: [{ doctor_id: 'restricted', patient_id: 'allowed-patient' }, ...extraAudience],
     doctor_spoken_language_preferences: [
       { doctor_id: 'public', language_codes: ['en', 'fa'], source: 'doctor_selected' },
       { doctor_id: 'restricted', language_codes: ['en', 'ur', 'bal'], source: 'initial_default' },
@@ -91,6 +91,21 @@ test('projects explicit languages and requests preferences only for visible doct
 test('entitled audience sees stored defaults, without inferred Persian', async () => {
   const { doctors } = await (await fetchDirectory(fixture(), {}, 'allowed')).json()
   assert.deepEqual(doctors.find(doc => doc.uid === 'restricted').spoken_language_codes, ['en', 'ur', 'bal'])
+})
+
+test('single-doctor lookup honors the same directory audience and never serves cached private results', async () => {
+  const doctorId = '00000000-0000-4000-8000-000000000001'
+  const setup = fixture({
+    extraDoctors: [doctor(doctorId)],
+    extraAudience: [{ doctor_id: doctorId, patient_id: 'allowed-patient' }],
+  })
+  const lookup = { doctor_id: doctorId }
+  assert.deepEqual((await (await fetchDirectory(setup, lookup)).json()).doctors, [])
+  const response = await fetchDirectory(setup, lookup, 'allowed')
+  assert.equal(response.headers.get('Cache-Control'), 'private, no-store')
+  assert.equal(response.headers.get('Vary'), 'Authorization')
+  assert.deepEqual((await response.json()).doctors.map(doc => doc.uid), [doctorId])
+  assert.equal((await fetchDirectory(setup, { doctor_id: 'invalid' })).status, 400)
 })
 
 test('later catalogue pages can contribute new specialties without exposing restricted doctors', async () => {

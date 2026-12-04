@@ -165,9 +165,12 @@ void main() {
           expect(request.method, 'GET');
           expect(request.url.queryParameters['patient_id'], 'eq.$patientId');
           return jsonResponse(bookings);
-        case '/rest/v1/users':
+        case '/rest/v1/rpc/consultation_profiles':
+          expect(request.method, 'POST');
+          final ids = (jsonDecode(request.body) as Map)['p_user_ids'] as List;
           return jsonResponse([
             for (final booking in bookings)
+              if (ids.contains(booking['doctor_id']))
               {
                 'uid': booking['doctor_id'],
                 'name': booking['doctor_id'],

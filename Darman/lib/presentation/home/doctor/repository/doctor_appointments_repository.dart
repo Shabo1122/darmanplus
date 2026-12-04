@@ -1,5 +1,6 @@
 import 'package:darmaan/core/models/booking_model.dart';
 import 'package:darmaan/core/models/user_model.dart';
+import 'package:darmaan/core/services/consultation_profiles.dart';
 import 'package:darmaan/core/services/offline_cache_service.dart';
 import 'package:supabase_flutter/supabase_flutter.dart';
 
@@ -69,14 +70,8 @@ class DoctorAppoinmentsRepository {
     }
 
     try {
-      final response = await _supabase
-          .from('users')
-          .select()
-          .inFilter('uid', patientIds);
-
-      final patients = (response as List)
-          .map((row) => UserModel.fromMap(row as Map<String, dynamic>))
-          .toList();
+      final response = await loadConsultationProfiles(_supabase, patientIds);
+      final patients = response.map(UserModel.fromMap).toList();
 
       await OfflineCacheService.instance.cachePeople(
         scope: 'doctor_patients',

@@ -1,4 +1,5 @@
 import 'package:darmaan/core/models/video_call_invite.dart';
+import 'package:darmaan/core/services/consultation_profiles.dart';
 import 'package:supabase_flutter/supabase_flutter.dart';
 
 class VideoCallInviteRepository {
@@ -58,11 +59,7 @@ class VideoCallInviteRepository {
   }
 
   Future<CallParticipantProfile> getParticipantProfile(String userId) async {
-    final row = await _client
-        .from('users')
-        .select('name, profile_image, is_doctor_verified, specialization, title')
-        .eq('uid', userId)
-        .maybeSingle();
+    final row = await loadConsultationProfile(_client, userId);
     return CallParticipantProfile(
       name: row?['name']?.toString(),
       photoUrl: row?['profile_image']?.toString(),

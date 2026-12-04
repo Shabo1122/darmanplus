@@ -1,3 +1,4 @@
+import 'package:darmaan/core/services/consultation_profiles.dart';
 import 'package:darmaan/design_v2/foundation.dart';
 import 'package:darmaan/design_v2/localization.dart';
 import 'dart:async';
@@ -77,11 +78,7 @@ class _DoctorRatingCoordinatorState extends State<DoctorRatingCoordinator> {
 
     String patientName = 'A patient';
     try {
-      final patient = await _client
-          .from('users')
-          .select('name')
-          .eq('uid', patientId)
-          .maybeSingle();
+      final patient = await loadConsultationProfile(_client, patientId);
       final name = patient?['name']?.toString().trim();
       if (name?.isNotEmpty == true) patientName = name!;
     } catch (_) {}

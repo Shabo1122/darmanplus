@@ -5,6 +5,7 @@ import 'package:darmaan/core/models/booking_model.dart';
 import 'package:darmaan/core/models/consultation_review_model.dart';
 import 'package:darmaan/core/models/doctor_review_summary_model.dart';
 import 'package:darmaan/core/models/user_model.dart';
+import 'package:darmaan/core/services/consultation_profiles.dart';
 import 'package:darmaan/core/services/offline_cache_service.dart';
 import 'package:darmaan/core/services/public_directory_development.dart';
 import 'package:supabase_flutter/supabase_flutter.dart';
@@ -472,13 +473,19 @@ class PatientRepository {
   // -- helpers ---------------------------------------------------------
 
   Future<UserModel> _getAvailableDoctorOrThrow(String doctorId) async {
-    final row = await _supabase
-        .from('users')
-        .select()
-        .eq('uid', doctorId)
-        .eq('role', 'doctor')
-        .maybeSingle();
-
+    final response = await _supabase.functions.invoke(
+      'public-doctors',
+      body: {'doctor_id': doctorId},
+    );
+    final body = response.data;
+    final rows = body is Map ? body['doctors'] : null;
+    if (response.status != 200 || rows is! List) {
+      throw Exception('Unable to load doctors right now.');
+    }
+    final row = rows
+        .cast<Map<String, dynamic>>()
+        .where((profile) => profile['uid'] == doctorId)
+        .firstOrNull;
     if (row == null) {
       throw Exception('This doctor could not be found.');
     }
@@ -611,14 +618,8 @@ class PatientRepository {
     }
 
     try {
-      final response = await _supabase
-          .from('users')
-          .select()
-          .inFilter('uid', doctorIds);
-
-      final doctors = (response as List)
-          .map((row) => UserModel.fromMap(row as Map<String, dynamic>))
-          .toList();
+      final response = await loadConsultationProfiles(_supabase, doctorIds);
+      final doctors = response.map(UserModel.fromMap).toList();
 
       await OfflineCacheService.instance.cachePeople(
         scope: 'patient_doctors',

@@ -1,6 +1,7 @@
 import 'dart:async';
 
 import 'package:darmaan/core/helpers/push_notification_service.dart';
+import 'package:darmaan/core/services/consultation_profiles.dart';
 import 'package:flutter/widgets.dart';
 import 'package:supabase_flutter/supabase_flutter.dart';
 
@@ -82,11 +83,7 @@ class _ConsultationProgressCoordinatorState
 
     if (peerId != null && peerId.isNotEmpty) {
       try {
-        final profile = await _client
-            .from('users')
-            .select('name')
-            .eq('uid', peerId)
-            .maybeSingle();
+        final profile = await loadConsultationProfile(_client, peerId);
         final name = profile?['name']?.toString().trim();
         if (name != null && name.isNotEmpty) peerName = name;
       } catch (_) {}

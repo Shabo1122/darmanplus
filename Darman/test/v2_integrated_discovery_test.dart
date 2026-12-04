@@ -1052,7 +1052,9 @@ void main() {
             acceptanceCount++;
           }
           return respond([booking, closedBooking]);
-        case '/rest/v1/users':
+        case '/rest/v1/rpc/consultation_profiles':
+          expect(request.method, 'POST');
+          expect(jsonDecode(request.body), {'p_user_ids': [patient]});
           return respond([
             {'uid': patient, 'role': 'patient', 'name': patientName},
           ]);

@@ -365,7 +365,10 @@ class ConsultationFixture {
     }
     if (path == '/functions/v1/public-doctors') {
       respond(request, {
-        'doctors': [doctorProfile],
+        'doctors': [
+          if (json['doctor_id'] == null || json['doctor_id'] == doctor)
+            doctorProfile,
+        ],
       });
       return;
     }
@@ -441,6 +444,19 @@ class ConsultationFixture {
 
   void rpc(HttpRequest request, String procedure, Json json) {
     switch (procedure) {
+      case 'consultation_profiles':
+        final ids = json['p_user_ids'];
+        respond(request, [
+          if (booking != null && ids is List && ids.contains(doctor))
+            {
+              'uid': doctor,
+              'role': 'doctor',
+              'name': doctorProfile['name'],
+              'title': doctorProfile['title'],
+              'specialization': doctorProfile['specialization'],
+              'is_doctor_verified': doctorProfile['is_doctor_verified'],
+            },
+        ]);
       case 'consultation_server_now':
         respond(request, now());
       case 'get_pre_session_message_limit':
