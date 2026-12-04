@@ -889,9 +889,13 @@ class _TransactionRow extends StatelessWidget {
                   gross > 0 &&
                   commission != null
               ? commission / gross
-              : 0.25);
+              : null);
 
       if (commission != null) {
+        if (rate == null) {
+          return '${V2Strings.of(context)['walletCommission']}: '
+              '${formatPkr(context, commission, decimals: 2)}';
+        }
         if (usesPersian(context)) {
           final percent = localizeAmountInput(
             (rate * 100).toStringAsFixed(0),

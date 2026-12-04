@@ -457,12 +457,14 @@ List<Widget> _doctorEarningDetails(
       (transaction.metadata['commission_rate'] as num?)?.toDouble() ??
       (grossFee != null && grossFee > 0 && commission != null
           ? commission / grossFee
-          : 0.25);
+          : null);
 
-  final percent = localizeAmountInput(
-    (commissionRate * 100).toStringAsFixed(0),
-    persian: usesPersian(context),
-  );
+  final percent = commissionRate == null
+      ? null
+      : localizeAmountInput(
+          (commissionRate * 100).toStringAsFixed(0),
+          persian: usesPersian(context),
+        );
   final percentSign = usesPersian(context) ? '٪' : '%';
 
   return [
@@ -471,12 +473,14 @@ List<Widget> _doctorEarningDetails(
         label: strings['walletConsultationFee'],
         value: formatPkr(context, grossFee, decimals: 2),
       ),
-    _WalletDetail(
-      label: strings['walletCommission'],
-      value:
-          '$percent$percentSign • '
-          '${formatPkr(context, commission ?? ((grossFee ?? 0) * commissionRate), decimals: 2)}',
-    ),
+    if (commission != null)
+      _WalletDetail(
+        label: strings['walletCommission'],
+        value: [
+          if (percent != null) '$percent$percentSign',
+          formatPkr(context, commission, decimals: 2),
+        ].join(' • '),
+      ),
     _WalletDetail(
       label: strings['walletEarned'],
       value: formatPkr(context, transaction.absoluteAmount, decimals: 2),

@@ -14,8 +14,8 @@ class ConsultationCompletionModel {
 
   final String bookingId;
   final double grossFee;
-  final double commissionRate;
-  final double commissionAmount;
+  final double? commissionRate;
+  final double? commissionAmount;
   final double doctorEarning;
   final bool isDoctor;
   final bool shouldShow;
@@ -24,11 +24,15 @@ class ConsultationCompletionModel {
   final DateTime? completedAt;
 
   factory ConsultationCompletionModel.fromMap(Map<String, dynamic> map) {
+    final grossFee = (map['gross_fee'] as num?)?.toDouble() ?? 0;
+    final commission = (map['commission_amount'] as num?)?.toDouble();
+    final recordedRate = (map['commission_rate'] as num?)?.toDouble();
     return ConsultationCompletionModel(
       bookingId: map['booking_id']?.toString() ?? '',
-      grossFee: (map['gross_fee'] as num?)?.toDouble() ?? 0,
-      commissionRate: (map['commission_rate'] as num?)?.toDouble() ?? 0.25,
-      commissionAmount: (map['commission_amount'] as num?)?.toDouble() ?? 0,
+      grossFee: grossFee,
+      commissionRate: recordedRate ??
+          (commission != null && grossFee > 0 ? commission / grossFee : null),
+      commissionAmount: commission,
       doctorEarning: (map['doctor_earning'] as num?)?.toDouble() ?? 0,
       isDoctor: map['is_doctor'] == true,
       shouldShow: map['should_show'] == true,

@@ -2202,6 +2202,8 @@ class _ChatRoomScreenState extends State<ChatRoomScreen>
 
   Future<void> _showCompletionReceipt(ConsultationCompletionModel receipt) {
     final money = NumberFormat('#,##0.00');
+    final commissionRate = receipt.commissionRate;
+    final commission = receipt.commissionAmount;
 
     return showDialog<void>(
       context: context,
@@ -2277,14 +2279,15 @@ class _ChatRoomScreenState extends State<ChatRoomScreen>
                           child: Divider(height: 1, color: Color(0xFFE6E8EB)),
                         ),
 
-                        _ReceiptRow(
-                          label:
-                              'Platform commission (${(receipt.commissionRate * 100).toStringAsFixed(0)}%)',
-                          value:
-                              '- Rs. ${money.format(receipt.commissionAmount)}',
-                        ),
-
-                        const SizedBox(height: 12),
+                        if (commission != null) ...[
+                          _ReceiptRow(
+                            label: commissionRate == null
+                                ? 'Platform commission'
+                                : 'Platform commission (${(commissionRate * 100).toStringAsFixed(0)}%)',
+                            value: '- Rs. ${money.format(commission)}',
+                          ),
+                          const SizedBox(height: 12),
+                        ],
 
                         _ReceiptRow(
                           label: 'Your earnings',

@@ -485,7 +485,7 @@ class _AppointmentCard
           ),
           child: Column(
             children: [
-              _buildDoctor(),
+              _buildDoctor(context),
 
               const SizedBox(height: 17),
 
@@ -497,7 +497,7 @@ class _AppointmentCard
 
               const SizedBox(height: 15),
 
-              _buildDetails(),
+              _buildDetails(context),
 
               if (_canCancel ||
                   _canMessage) ...[
@@ -516,7 +516,7 @@ class _AppointmentCard
   // Doctor
   // ---------------------------------------------------------------------------
 
- Widget _buildDoctor() {
+ Widget _buildDoctor(BuildContext context) {
   return Row(
     crossAxisAlignment: CrossAxisAlignment.start,
     children: [
@@ -608,7 +608,7 @@ class _AppointmentCard
   // No fee icon, no card inside card, no colored fee box.
   // ---------------------------------------------------------------------------
 
-  Widget _buildDetails() {
+  Widget _buildDetails(BuildContext context) {
     return Row(
       crossAxisAlignment:
           CrossAxisAlignment.start,
