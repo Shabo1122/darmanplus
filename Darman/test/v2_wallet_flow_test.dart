@@ -1,3 +1,4 @@
+import 'dart:async';
 import 'dart:convert';
 
 import 'package:darmaan/core/models/user_model.dart';
@@ -55,6 +56,8 @@ void main() {
   final calls = <String>[];
   String? receiptPath;
   var doctorWallet = false;
+  Future<int?>? nextWalletBalance;
+  var walletReads = 0;
   final withdrawals = <Map<String, dynamic>>[];
 
   setUpAll(() async {
@@ -74,11 +77,22 @@ void main() {
         final stamp = DateTime.utc(2026, 12, 3, 8).toIso8601String();
         Object payload;
         if (path == '/rest/v1/users') {
+          walletReads++;
+          final pendingBalance = nextWalletBalance;
+          final balance = pendingBalance == null ? 700 : await pendingBalance;
+          if (balance == null) {
+            return http.Response(
+              jsonEncode({'message': 'Wallet temporarily unavailable'}),
+              400,
+              headers: {'content-type': 'application/json'},
+              request: request,
+            );
+          }
           payload = {
             'uid': userId,
             'role': 'patient',
             'name': 'Fixture Patient',
-            'wallet_balance': 700,
+            'wallet_balance': balance,
             'wallet_reserved_balance': 250,
             'wallet_recovery_due': 100,
           };
@@ -228,6 +242,60 @@ void main() {
   });
 
   tearDownAll(() => Supabase.instance.dispose());
+
+  testWidgets('Wallet keeps loaded activity during tab refresh and failure', (
+    tester,
+  ) async {
+    tester.view.devicePixelRatio = 1;
+    tester.view.physicalSize = const Size(393, 852);
+    addTearDown(tester.view.reset);
+    addTearDown(() => nextWalletBalance = null);
+
+    Widget wallet(int refreshToken) => V2LocaleHost(
+      child: MaterialApp(
+        home: WalletTransactionsScreen(
+          embedded: true,
+          refreshToken: refreshToken,
+        ),
+      ),
+    );
+
+    final initialBalance = Completer<int?>();
+    nextWalletBalance = initialBalance.future;
+    final readsBeforeMount = walletReads;
+    await tester.pumpWidget(wallet(0));
+    expect(find.byType(CircularProgressIndicator), findsOneWidget);
+    await tester.pumpWidget(wallet(1));
+    initialBalance.complete(700);
+    await waitForWallet(tester, find.text('Rs. 700.00'));
+    expect(walletReads - readsBeforeMount, 1);
+
+    final refreshedBalance = Completer<int?>();
+    nextWalletBalance = refreshedBalance.future;
+    await tester.pumpWidget(wallet(2));
+    await tester.pumpWidget(wallet(3));
+    expect(find.text('Rs. 700.00'), findsOneWidget);
+    expect(find.text('Pending review'), findsOneWidget);
+    expect(find.byType(CircularProgressIndicator), findsNothing);
+    refreshedBalance.complete(800);
+    await waitForWallet(tester, find.text('Rs. 800.00'));
+    expect(walletReads - readsBeforeMount, 2);
+
+    final failedBalance = Completer<int?>();
+    nextWalletBalance = failedBalance.future;
+    await tester.pumpWidget(wallet(4));
+    failedBalance.complete(null);
+    final retry = find.widgetWithText(TextButton, 'Try again');
+    await waitForWallet(tester, retry);
+    expect(find.text('Rs. 800.00'), findsOneWidget);
+    expect(find.byType(CircularProgressIndicator), findsNothing);
+
+    nextWalletBalance = Future.value(875);
+    await tester.tap(retry);
+    await waitForWallet(tester, find.text('Rs. 875.00'));
+    expect(retry, findsNothing);
+    expect(tester.takeException(), isNull);
+  });
 
   testWidgets(
     'patient Wallet shows transfer status, preserves transactions and opens Add money',

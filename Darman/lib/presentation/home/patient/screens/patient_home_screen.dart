@@ -371,11 +371,12 @@ class _PatientHomeScreenState extends State<PatientHomeScreen>
   }
 
   void _selectTab(int index) {
-    final returningHome = index == _doctorsTab && _currentTabIndex != index;
+    final changingTab = _currentTabIndex != index;
+    final returningHome = index == _doctorsTab && changingTab;
     if (_showSearch) _closeSearch();
     setState(() {
       _currentTabIndex = index;
-      if (index == _walletTab) _walletRefreshToken++;
+      if (index == _walletTab && changingTab) _walletRefreshToken++;
       if (index == _profileTab) _profileRefreshToken++;
     });
     if (returningHome) unawaited(_refreshDoctors());

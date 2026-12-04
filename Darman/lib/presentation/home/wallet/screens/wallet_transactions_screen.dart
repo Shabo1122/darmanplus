@@ -15,19 +15,19 @@ import 'package:darmaan/presentation/home/wallet/screens/doctor_withdrawal_scree
 import 'package:flutter/material.dart';
 import 'package:google_fonts/google_fonts.dart';
 import 'package:intl/intl.dart' show DateFormat, NumberFormat;
+import 'package:supabase_flutter/supabase_flutter.dart';
 
 part 'patient_wallet_view.dart';
 
-enum _TransactionFilter {
-  moneyIn,
-  moneyOut,
-}
+enum _TransactionFilter { moneyIn, moneyOut }
 
-enum _EarningsPeriod {
-  day,
-  week,
-  month,
-}
+enum _EarningsPeriod { day, week, month }
+
+typedef _WalletData = ({
+  WalletSummaryModel summary,
+  List<WalletTransactionModel> items,
+  List<ManualTopUpRequest> requests,
+});
 
 class WalletTransactionsScreen extends StatefulWidget {
   const WalletTransactionsScreen({
@@ -49,14 +49,13 @@ class WalletTransactionsScreen extends StatefulWidget {
 class _WalletTransactionsScreenState extends State<WalletTransactionsScreen> {
   final WalletRepository _repository = WalletRepository();
 
-  late Future<
-    ({
-      WalletSummaryModel summary,
-      List<WalletTransactionModel> items,
-      List<ManualTopUpRequest> requests,
-    })
-  >
-  _wallet;
+  late Future<_WalletData> _wallet;
+  _WalletData? _lastWallet;
+  String? _walletUserId;
+  bool _walletLoading = false;
+  int _walletRequest = 0;
+
+  String? get _currentUserId => Supabase.instance.client.auth.currentUser?.id;
 
   late _TransactionFilter _filter;
 
@@ -70,35 +69,44 @@ class _WalletTransactionsScreenState extends State<WalletTransactionsScreen> {
 
     _filter = _TransactionFilter.moneyIn;
 
-    _wallet = _load();
+    _reload();
   }
 
   @override
   void didUpdateWidget(covariant WalletTransactionsScreen oldWidget) {
     super.didUpdateWidget(oldWidget);
 
-    if (oldWidget.refreshToken != widget.refreshToken ||
-        oldWidget.isDoctor != widget.isDoctor) {
-      _wallet = _load();
-    }
-
     if (oldWidget.isDoctor != widget.isDoctor) {
       _filter = _TransactionFilter.moneyIn;
+      _lastWallet = null;
+      _reload(force: true);
+    } else if (oldWidget.refreshToken != widget.refreshToken ||
+        _walletUserId != _currentUserId) {
+      _reload();
     }
   }
 
-  // ===========================================================================
-  // LOAD
-  // ===========================================================================
+  void _reload({bool force = false}) {
+    final userId = _currentUserId;
+    if (_walletUserId != userId) {
+      _walletUserId = userId;
+      _lastWallet = null;
+    } else if (_walletLoading && !force) {
+      return;
+    }
+    _walletLoading = true;
+    final request = ++_walletRequest;
+    _wallet = _load()
+        .then((data) {
+          if (request == _walletRequest) _lastWallet = data;
+          return data;
+        })
+        .whenComplete(() {
+          if (request == _walletRequest) _walletLoading = false;
+        });
+  }
 
-  Future<
-    ({
-      WalletSummaryModel summary,
-      List<WalletTransactionModel> items,
-      List<ManualTopUpRequest> requests,
-    })
-  >
-  _load() async {
+  Future<_WalletData> _load() async {
     final results = await Future.wait<Object>([
       _repository.getSummary(),
       _repository.getTransactions(),
@@ -121,12 +129,13 @@ class _WalletTransactionsScreenState extends State<WalletTransactionsScreen> {
     );
   }
 
-  Future<void> _refresh() async {
-    setState(() {
-      _wallet = _load();
-    });
-
-    await _wallet;
+  Future<void> _refresh({bool force = false}) async {
+    setState(() => _reload(force: force));
+    try {
+      await _wallet;
+    } catch (_) {
+      // The wallet renders the failed refresh and its retry action.
+    }
   }
 
   Future<void> _openAddMoney() async {
@@ -135,7 +144,7 @@ class _WalletTransactionsScreenState extends State<WalletTransactionsScreen> {
         builder: (_) => const ManualTransferPaymentScreen(),
       ),
     );
-    if (added == true && mounted) await _refresh();
+    if (added == true && mounted) await _refresh(force: true);
   }
 
   Future<void> _openWithdrawal(WalletSummaryModel summary) async {
@@ -145,7 +154,7 @@ class _WalletTransactionsScreenState extends State<WalletTransactionsScreen> {
             DoctorWithdrawalScreen(availableBalance: summary.balance),
       ),
     );
-    if (requested == true && mounted) await _refresh();
+    if (requested == true && mounted) await _refresh(force: true);
   }
 
   // ===========================================================================
@@ -177,14 +186,17 @@ class _WalletTransactionsScreenState extends State<WalletTransactionsScreen> {
           ),
           Expanded(
             child: FutureBuilder(
+              key: ValueKey((widget.isDoctor, _walletUserId)),
               future: _wallet,
               builder: (context, snapshot) {
-                if (snapshot.connectionState != ConnectionState.done) {
-                  return const Center(
-                    child: CircularProgressIndicator(color: V2Colors.detail),
-                  );
-                }
-                if (snapshot.hasError) {
+                final data = snapshot.data ?? _lastWallet;
+                if (data == null) {
+                  final error = snapshot.error;
+                  if (error == null) {
+                    return const Center(
+                      child: CircularProgressIndicator(color: V2Colors.detail),
+                    );
+                  }
                   return Center(
                     child: SingleChildScrollView(
                       padding: const EdgeInsets.all(V2Metrics.edge),
@@ -193,7 +205,7 @@ class _WalletTransactionsScreenState extends State<WalletTransactionsScreen> {
                         spacing: 16,
                         children: [
                           Text(
-                            _readableError(snapshot.error!),
+                            _readableError(error),
                             style: v2Type(15, 21, color: V2Colors.detail),
                             textAlign: TextAlign.center,
                           ),
@@ -209,7 +221,6 @@ class _WalletTransactionsScreenState extends State<WalletTransactionsScreen> {
                     ),
                   );
                 }
-                final data = snapshot.data!;
                 final visibleItems = _filteredItems(data.items);
                 final visibleRequests = _filter == _TransactionFilter.moneyIn
                     ? data.requests
@@ -232,6 +243,31 @@ class _WalletTransactionsScreenState extends State<WalletTransactionsScreen> {
                           ),
                         ),
                       ),
+                      if (snapshot.connectionState == ConnectionState.done &&
+                          snapshot.hasError)
+                        SliverPadding(
+                          padding: const EdgeInsets.fromLTRB(24, 0, 24, 6),
+                          sliver: SliverToBoxAdapter(
+                            child: Row(
+                              children: [
+                                Expanded(
+                                  child: Text(
+                                    _readableError(snapshot.error!),
+                                    style: v2Type(
+                                      13,
+                                      18,
+                                      color: V2Colors.detail,
+                                    ),
+                                  ),
+                                ),
+                                TextButton(
+                                  onPressed: _refresh,
+                                  child: Text(strings['retry']),
+                                ),
+                              ],
+                            ),
+                          ),
+                        ),
                       SliverPadding(
                         padding: const EdgeInsets.fromLTRB(24, 0, 24, 10),
                         sliver: SliverToBoxAdapter(
