@@ -1,6 +1,7 @@
 import 'dart:math' as math;
 import 'dart:ui' show lerpDouble;
 
+import 'package:darmaan/core/constants/specializations.dart';
 import 'package:darmaan/core/models/doctor_spoken_language.dart';
 import 'package:flutter/material.dart';
 
@@ -269,7 +270,7 @@ class V2FilterChip extends StatelessWidget {
     required this.label,
     required this.minimumWidth,
     required this.onPressed,
-    this.icon,
+    this.leading,
     this.arabicScript = false,
     this.selected = false,
     this.neutralSelection = false,
@@ -278,7 +279,7 @@ class V2FilterChip extends StatelessWidget {
   final String label;
   final double minimumWidth;
   final VoidCallback onPressed;
-  final String? icon;
+  final Widget? leading;
   final bool arabicScript;
   final bool selected;
   final bool neutralSelection;
@@ -302,7 +303,7 @@ class V2FilterChip extends StatelessWidget {
         child: Container(
           constraints: BoxConstraints(minHeight: 36, minWidth: minimumWidth),
           padding: EdgeInsets.symmetric(
-            horizontal: icon == null ? 12 : 10,
+            horizontal: leading == null ? 12 : 10,
             vertical: 5,
           ),
           decoration: BoxDecoration(
@@ -313,10 +314,7 @@ class V2FilterChip extends StatelessWidget {
             mainAxisSize: MainAxisSize.min,
             mainAxisAlignment: MainAxisAlignment.center,
             children: [
-              if (icon != null) ...[
-                V2Artwork(icon!, width: 16, tint: selected ? color : null),
-                const SizedBox(width: 6),
-              ],
+              if (leading != null) ...[leading!, const SizedBox(width: 6)],
               Text(
                 label,
                 style: v2Type(
@@ -404,6 +402,24 @@ class V2DoctorFilterControls extends StatelessWidget {
     'eye': 63.0,
   };
 
+  Widget _specialtyIcon(String code, String? label, bool selected) {
+    final tint = selected ? V2Colors.brand : null;
+    if (label != null) {
+      final icon = findSpecialization(label)?.icon;
+      if (icon != null) {
+        return Icon(icon, size: 16, color: tint ?? V2Colors.strongInk);
+      }
+      return V2Artwork('specialty_general', width: 16, tint: tint);
+    }
+    return V2Artwork(
+      code == 'cardio' && selected
+          ? 'specialty_cardio_selected'
+          : 'specialty_$code',
+      width: 16,
+      tint: tint,
+    );
+  }
+
   @override
   Widget build(BuildContext context) {
     final strings = V2Strings.of(context);
@@ -422,11 +438,11 @@ class V2DoctorFilterControls extends StatelessWidget {
                   key: ValueKey(option.code),
                   label: option.label ?? strings[option.code],
                   minimumWidth: _specialtyWidths[option.code] ?? 63,
-                  icon: option.label != null
-                      ? null
-                      : option.code == 'cardio' && specialty == option.code
-                      ? 'specialty_cardio_selected'
-                      : 'specialty_${option.code}',
+                  leading: _specialtyIcon(
+                    option.code,
+                    option.label,
+                    specialty == option.code,
+                  ),
                   selected: specialty == option.code,
                   onPressed: () => onSpecialtyChanged(
                     specialty == option.code ? null : option.code,

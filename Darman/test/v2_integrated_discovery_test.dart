@@ -7,6 +7,7 @@ import 'package:cached_network_image/cached_network_image.dart';
 import 'package:darmaan/core/models/user_model.dart';
 import 'package:darmaan/design_v2/auth.dart';
 import 'package:darmaan/design_v2/chat.dart';
+import 'package:darmaan/design_v2/consultation_history.dart';
 import 'package:darmaan/design_v2/discovery.dart';
 import 'package:darmaan/design_v2/foundation.dart';
 import 'package:darmaan/design_v2/localization.dart';
@@ -156,6 +157,13 @@ void main() {
       specialization: 'Radiologist',
       spokenLanguageCodes: ['en', 'ur', 'bal'],
     );
+    final unlisted = UserModel(
+      uid: 'synthetic-travel-medicine',
+      name: 'Dr. Travel Example',
+      role: UserRole.doctor,
+      specialization: 'Travel Medicine Consultant',
+      spokenLanguageCodes: ['en'],
+    );
     var catalogue = _doctors;
     await tester.pumpWidget(
       MaterialApp(
@@ -168,12 +176,30 @@ void main() {
     final specialty = find.byKey(const ValueKey('specialty:radiologist'));
     expect(specialty, findsNothing);
 
-    catalogue = [..._doctors, incoming];
+    catalogue = [..._doctors, incoming, unlisted];
     await tester
         .widget<RefreshIndicator>(find.byType(RefreshIndicator))
         .onRefresh();
     await tester.pumpAndSettle();
     expect(specialty, findsOneWidget);
+    expect(
+      find.descendant(of: specialty, matching: find.byType(Icon)),
+      findsOneWidget,
+    );
+    final futureSpecialty = find.byKey(
+      const ValueKey('specialty:travel medicine consultant'),
+    );
+    expect(
+      tester
+          .widget<V2Artwork>(
+            find.descendant(
+              of: futureSpecialty,
+              matching: find.byType(V2Artwork),
+            ),
+          )
+          .name,
+      'specialty_general',
+    );
     await tester.ensureVisible(specialty);
     await tester.tap(specialty);
     await tester.pumpAndSettle();
@@ -186,6 +212,13 @@ void main() {
     await tester.pumpAndSettle();
     expect(find.text('Dr. Radiology Example'), findsNothing);
     expect(find.text('0 results'), findsOneWidget);
+
+    await tester.tap(persian);
+    await tester.ensureVisible(futureSpecialty);
+    await tester.tap(futureSpecialty);
+    await tester.pumpAndSettle();
+    expect(find.text('Dr. Travel Example'), findsOneWidget);
+    expect(find.text('Dr. Radiology Example'), findsNothing);
   });
 
   testWidgets('Persian discovery shows a doctor name and fee in RTL', (
@@ -621,6 +654,12 @@ void main() {
       'consultation_fee': 1250,
       'created_at': requestedAt,
     };
+    final closedBooking = <String, dynamic>{
+      ...booking,
+      'id': 'completed-fixture',
+      'status': 'completed',
+      'completed_at': DateTime.now().toUtc().toIso8601String(),
+    };
     var acceptanceCount = 0;
     var declineCount = 0;
     doctorFixtureBackend = (request) async {
@@ -643,7 +682,7 @@ void main() {
             booking.addAll(update);
             acceptanceCount++;
           }
-          return respond([booking]);
+          return respond([booking, closedBooking]);
         case '/rest/v1/users':
           return respond([
             {'uid': patient, 'role': 'patient', 'name': patientName},
@@ -737,6 +776,28 @@ void main() {
     expect(acceptanceCount, 1);
     expect(find.text('Accept'), findsNothing);
     expect(find.bySemanticsLabel('Message'), findsOneWidget);
+    await tester.pumpWidget(
+      const MaterialApp(home: DoctorAppointmentsScreen(historyOnly: true)),
+    );
+    final historyCard = find.byType(V2ConsultationHistoryCard);
+    await _waitForFixture(tester, historyCard);
+    expect(
+      find.descendant(of: historyCard, matching: find.text('Completed')),
+      findsOneWidget,
+    );
+    await tester.tap(
+      find.descendant(of: historyCard, matching: find.text(patientName)),
+    );
+    await _waitForFixture(tester, find.text('Consultation fee'));
+    expect(find.bySemanticsLabel('View chat'), findsOneWidget);
+    expect(
+      tester
+          .widgetList<V2Artwork>(
+            find.descendant(of: historyCard, matching: find.byType(V2Artwork)),
+          )
+          .map((artwork) => artwork.name),
+      containsAll(['profile', 'country_expand', 'connected_chat']),
+    );
     expect(tester.takeException(), isNull);
     await tester.pumpWidget(const SizedBox.shrink());
     await tester.pump();

@@ -3,6 +3,7 @@ import 'dart:convert';
 import 'package:darmaan/core/models/user_model.dart';
 import 'package:darmaan/core/utils/auth_navigator.dart';
 import 'package:darmaan/design_v2/call.dart';
+import 'package:darmaan/design_v2/consultation_history.dart';
 import 'package:darmaan/design_v2/foundation.dart';
 import 'package:darmaan/design_v2/localization.dart';
 import 'package:darmaan/design_v2/rating.dart';
@@ -211,6 +212,14 @@ void main() {
       ),
     );
     await waitForFixture(tester, find.text('Completed doctor'));
+    final historyCards = find.byType(V2ConsultationHistoryCard);
+    expect(historyCards, findsNWidgets(2));
+    expect(
+      tester.widgetList<V2Artwork>(
+        find.descendant(of: historyCards, matching: find.byType(V2Artwork)),
+      ).map((art) => art.name),
+      contains('history_doctor'),
+    );
     expect(find.text('Cancelled doctor'), findsOneWidget);
     expect(find.text('Pending doctor'), findsNothing);
     expect(find.text('All dates'), findsOneWidget);
