@@ -93,7 +93,7 @@ class _StoreScreenState extends State<StoreScreen> {
   Widget build(BuildContext context) {
     final strings = V2Strings.of(context);
     return ColoredBox(
-      color: V2Colors.chatBacking,
+      color: V2Colors.surface,
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
@@ -133,7 +133,7 @@ class _StoreScreenState extends State<StoreScreen> {
                                   ? 'medicinesInterestEdit'
                                   : 'medicinesInterestAction'],
                           onPressed: _openInterest,
-                          fill: _registered ? V2Colors.surface : V2Colors.brand,
+                          fill: _registered ? V2Colors.field : V2Colors.brand,
                           foreground: _registered
                               ? V2Colors.ink
                               : V2Colors.surface,
@@ -207,59 +207,85 @@ class _StoreHeader extends StatelessWidget {
 
 class _StoreCategoryGrid extends StatelessWidget {
   const _StoreCategoryGrid();
-  static const _gap = 9.0;
+
+  static const _columnGap = 18.0;
+  static const _rowGap = 16.0;
+  static const _compactGap = 10.0;
 
   @override
   Widget build(BuildContext context) => LayoutBuilder(
     builder: (context, constraints) {
-      final tileWidth = (constraints.maxWidth - 2 * _gap) / 3;
-      final artHeight = (tileWidth * .8).clamp(68.0, 117.0).toDouble();
-
-      Widget compact(StoreCategory category) => _StoreTile(
-        category: category,
-        artHeight: artHeight,
-        artWidth: tileWidth * (category == StoreCategory.makeup ? .91 : .86),
-      );
-
-      Widget row(List<Widget> tiles) => IntrinsicHeight(
-        child: Row(
-          crossAxisAlignment: CrossAxisAlignment.stretch,
-          spacing: _gap,
-          children: tiles,
-        ),
-      );
+      final columnWidth = (constraints.maxWidth - _columnGap) / 2;
+      final landscapeHeight = columnWidth * .38;
+      final compactHeight = (columnWidth - _compactGap) / 2 * .86;
 
       return Column(
-        crossAxisAlignment: CrossAxisAlignment.stretch,
-        spacing: _gap,
+        spacing: _rowGap,
         children: [
-          row([
-            for (final category in [
-              StoreCategory.skincare,
-              StoreCategory.makeup,
-              StoreCategory.haircare,
-            ])
-              Expanded(child: compact(category)),
-          ]),
-          row([
-            Expanded(
-              child: _StoreTile(
-                category: StoreCategory.medicines,
-                wide: true,
-                artHeight: artHeight + 21,
-                artWidth: tileWidth * 1.18,
+          Row(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            spacing: _columnGap,
+            children: [
+              Expanded(
+                child: _StoreTile(
+                  category: StoreCategory.skincare,
+                  height: landscapeHeight,
+                  artworkOverhang: 16,
+                ),
               ),
-            ),
-            SizedBox(
-              width: tileWidth,
-              child: compact(StoreCategory.personalCare),
-            ),
-          ]),
-          _StoreTile(
-            category: StoreCategory.motherAndBaby,
-            wide: true,
-            artHeight: artHeight * .86,
-            artWidth: tileWidth * 1.44,
+              Expanded(
+                child: _StoreTile(
+                  category: StoreCategory.makeup,
+                  height: landscapeHeight,
+                  artworkOverhang: 16,
+                ),
+              ),
+            ],
+          ),
+          Row(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            spacing: _columnGap,
+            children: [
+              Expanded(
+                child: Column(
+                  spacing: _rowGap,
+                  children: [
+                    _StoreTile(
+                      category: StoreCategory.haircare,
+                      height: landscapeHeight,
+                      artworkOverhang: 16,
+                    ),
+                    Row(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      spacing: _compactGap,
+                      children: [
+                        Expanded(
+                          child: _StoreTile(
+                            category: StoreCategory.personalCare,
+                            height: compactHeight,
+                            compact: true,
+                          ),
+                        ),
+                        Expanded(
+                          child: _StoreTile(
+                            category: StoreCategory.motherAndBaby,
+                            height: compactHeight,
+                            compact: true,
+                          ),
+                        ),
+                      ],
+                    ),
+                  ],
+                ),
+              ),
+              Expanded(
+                child: _StoreTile(
+                  category: StoreCategory.medicines,
+                  height: landscapeHeight + compactHeight + _rowGap + 28,
+                  artworkOverhang: 8,
+                ),
+              ),
+            ],
           ),
         ],
       );
@@ -270,75 +296,64 @@ class _StoreCategoryGrid extends StatelessWidget {
 class _StoreTile extends StatelessWidget {
   const _StoreTile({
     required this.category,
-    required this.artHeight,
-    required this.artWidth,
-    this.wide = false,
+    required this.height,
+    this.artworkOverhang = 0,
+    this.compact = false,
   });
 
   final StoreCategory category;
-  final double artHeight;
-  final double artWidth;
-  final bool wide;
+  final double height;
+  final double artworkOverhang;
+  final bool compact;
 
   @override
   Widget build(BuildContext context) {
-    final mother = category == StoreCategory.motherAndBaby;
-    final label = Padding(
-      padding: EdgeInsetsDirectional.fromSTEB(
-        12,
-        mother ? 8 : 11,
-        wide ? 0 : 8,
-        mother ? 8 : 2,
-      ),
-      child: Text(
-        V2Strings.of(context)[category.labelKey],
-        style: v2Type(
-          wide ? 15 : 13,
-          wide ? 19 : 17,
-          weight: FontWeight.w500,
-          color: V2Colors.secondaryInk,
-        ),
-      ),
-    );
-    final art = Padding(
-      padding: const EdgeInsetsDirectional.only(end: 8, bottom: 7),
-      child: SizedBox(
-        height: artHeight,
-        width: artWidth,
-        child: Image.asset(
-          'assets/v2/store/${category.code}.webp',
-          cacheHeight: (artHeight * MediaQuery.devicePixelRatioOf(context))
-              .ceil(),
-          fit: BoxFit.contain,
-          alignment: AlignmentDirectional.bottomEnd,
-          excludeFromSemantics: true,
-        ),
-      ),
-    );
-
-    return ClipRRect(
-      borderRadius: BorderRadius.circular(21),
-      child: ColoredBox(
-        color: const Color(0xfff9f8f6),
-        child: wide
-            ? Row(
-                crossAxisAlignment: mother
-                    ? CrossAxisAlignment.center
-                    : CrossAxisAlignment.start,
-                children: [
-                  Expanded(child: label),
-                  Align(alignment: AlignmentDirectional.bottomEnd, child: art),
-                ],
-              )
-            : Column(
-                crossAxisAlignment: CrossAxisAlignment.stretch,
-                children: [
-                  label,
-                  const Spacer(),
-                  Align(alignment: AlignmentDirectional.bottomEnd, child: art),
-                ],
+    final artHeight = height + artworkOverhang;
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        SizedBox(
+          height: artHeight,
+          child: Stack(
+            alignment: Alignment.bottomCenter,
+            children: [
+              Positioned.fill(
+                top: artworkOverhang,
+                child: DecoratedBox(
+                  decoration: BoxDecoration(
+                    color: V2Colors.field,
+                    borderRadius: BorderRadius.circular(compact ? 17 : 22),
+                  ),
+                ),
               ),
-      ),
+              Padding(
+                padding: EdgeInsets.fromLTRB(6, 0, 6, compact ? 3 : 1),
+                child: Image.asset(
+                  'assets/v2/store/${category.code}.webp',
+                  height: artHeight,
+                  cacheHeight:
+                      (artHeight * MediaQuery.devicePixelRatioOf(context))
+                          .ceil(),
+                  fit: BoxFit.contain,
+                  alignment: Alignment.bottomCenter,
+                  excludeFromSemantics: true,
+                ),
+              ),
+            ],
+          ),
+        ),
+        const SizedBox(height: 5),
+        Text(
+          V2Strings.of(context)[category.labelKey],
+          textAlign: TextAlign.center,
+          style: v2Type(
+            compact ? 12 : 14,
+            compact ? 15 : 18,
+            weight: FontWeight.w500,
+            color: V2Colors.secondaryInk,
+          ),
+        ),
+      ],
     );
   }
 }
