@@ -770,7 +770,7 @@ void main() {
     expect(receipt, findsOneWidget);
   });
 
-  testWidgets('doctor profile completion and editing omit legacy intros', (
+  testWidgets('doctor profile saves local qualifications and omits intros', (
     tester,
   ) async {
     const id = 'profile-fixture';
@@ -905,6 +905,56 @@ void main() {
       expect(find.text('Intro video'), findsNothing);
       expect(find.text('Intro audio'), findsNothing);
 
+      final title = find.text(persian ? 'MD' : 'MBBS');
+      await tester.ensureVisible(title);
+      await tester.tap(title);
+      await tester.pumpAndSettle();
+      final sheet = find.byType(BottomSheet);
+      Finder sheetText(String value) =>
+          find.descendant(of: sheet, matching: find.text(value));
+      final search = find.descendant(
+        of: sheet,
+        matching: find.byType(TextField),
+      );
+      if (persian) {
+        expect(sheetText('دکتری حرفه‌ای پزشکی (پزشکی عمومی)'), findsOneWidget);
+        await tester.enterText(search, 'دانشنامه فوق تخصصي');
+        await tester.pumpAndSettle();
+        tester.platformDispatcher.textScaleFactorTestValue = 1.3;
+        tester.view.viewInsets = const FakeViewPadding(bottom: 245);
+        for (final width in [320.0, 360.0, 393.0, 412.0, 480.0, 600.0]) {
+          tester.view.physicalSize = Size(width, 720);
+          await tester.pumpAndSettle();
+          final result = sheetText('دانشنامه فوق‌تخصصی');
+          await tester.ensureVisible(result);
+          await tester.pumpAndSettle();
+          expect(result.hitTestable(), findsOneWidget);
+          expect(sheetText(strings['done']).hitTestable(), findsOneWidget);
+          expect(tester.takeException(), isNull, reason: 'Width $width');
+        }
+        tester.view.physicalSize = const Size(393, 852);
+        tester.view.resetViewInsets();
+        tester.platformDispatcher.clearTextScaleFactorTestValue();
+        await tester.pumpAndSettle();
+        await tester.tap(sheetText('دانشنامه فوق‌تخصصی'));
+      } else {
+        expect(
+          tester
+              .widget<ChoiceChip>(find.widgetWithText(ChoiceChip, 'Pakistan'))
+              .selected,
+          isTrue,
+        );
+        await tester.tap(sheetText('MBBS'));
+        await tester.tap(sheetText('Iran'));
+        await tester.pumpAndSettle();
+        await tester.enterText(search, 'M.D.');
+        await tester.pumpAndSettle();
+        await tester.tap(sheetText('Doctor of Medicine'));
+      }
+      await tester.pumpAndSettle();
+      await tester.tap(sheetText(strings['done']));
+      await tester.pumpAndSettle();
+
       if (persian) {
         final persianName = find.byWidgetPredicate(
           (widget) =>
@@ -930,6 +980,10 @@ void main() {
         find.text(strings['doctorProfileComplete']),
       );
       expect(profileWrites, hasLength(2));
+      expect(
+        profileWrites.first,
+        containsPair('title', persian ? 'MD, Subspecialty Certificate' : 'MD'),
+      );
       expect(
         profileWrites.first,
         containsPair('consultation_fee', persian ? 1500.5 : 1500),

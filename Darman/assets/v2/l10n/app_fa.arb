@@ -402,6 +402,8 @@
   "selectQualifications": "انتخاب مدارک تحصیلی",
   "qualificationsLimit": "تا ۲ مدرک انتخاب کنید یا مدرک دیگری وارد کنید.",
   "qualificationsCount": "{count} مورد انتخاب شده",
+  "qualificationsPakistan": "پاکستان",
+  "qualificationsIran": "ایران",
   "qualificationsSearch": "جستجو یا افزودن مدرک",
   "qualificationAdd": "افزودن «{qualification}»",
   "qualificationEmpty": "مدرکی پیدا نشد",

@@ -402,6 +402,8 @@
   "selectQualifications": "تعلیمی اسناد منتخب کریں",
   "qualificationsLimit": "۲ تک اسناد منتخب کریں یا کوئی مخصوص سند درج کریں۔",
   "qualificationsCount": "{count} منتخب",
+  "qualificationsPakistan": "پاکستان",
+  "qualificationsIran": "ایران",
   "qualificationsSearch": "سند تلاش یا شامل کریں",
   "qualificationAdd": "“{qualification}” شامل کریں",
   "qualificationEmpty": "کوئی سند نہیں ملی",

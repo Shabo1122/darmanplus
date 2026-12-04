@@ -39,7 +39,6 @@ class _EditDoctorProfileScreenState extends State<EditDoctorProfileScreen> {
   String? _gender;
   String? _specialization;
   final List<String> _selectedQualifications = [];
-  late final List<String> _qualificationOptions;
   late final List<DoctorSpecialization> _specializationOptions;
 
   File? _croppedPhoto;
@@ -61,24 +60,6 @@ class _EditDoctorProfileScreenState extends State<EditDoctorProfileScreen> {
       text: widget.currentUser.experienceYears?.toString() ?? '',
     );
 
-    _qualificationOptions = [
-      'MBBS',
-      'BDS',
-      'DPT',
-      'Pharm-D',
-      'MD',
-      'MS',
-      'FCPS',
-      'MCPS',
-      'MRCP',
-      'MRCS',
-      'FRCS',
-      'MPhil',
-      'PhD',
-      'MPH',
-      'MSc',
-      'MDEH',
-    ];
     final currentTitle = widget.currentUser.title?.trim();
     if (currentTitle != null && currentTitle.isNotEmpty) {
       _selectedQualifications.addAll(
@@ -88,11 +69,6 @@ class _EditDoctorProfileScreenState extends State<EditDoctorProfileScreen> {
             .where((item) => item.isNotEmpty)
             .take(2),
       );
-      for (final qualification in _selectedQualifications) {
-        if (!_qualificationOptions.contains(qualification)) {
-          _qualificationOptions.add(qualification);
-        }
-      }
     }
 
     _gender = widget.currentUser.gender;
@@ -484,18 +460,10 @@ class _EditDoctorProfileScreenState extends State<EditDoctorProfileScreen> {
                         SizedBox(height: 8.h),
                         _QualificationsPicker(
                           values: _selectedQualifications,
-                          options: _qualificationOptions,
                           onChanged: (values) => setState(() {
                             _selectedQualifications
                               ..clear()
                               ..addAll(values.take(2));
-                            for (final qualification in values) {
-                              if (!_qualificationOptions.contains(
-                                qualification,
-                              )) {
-                                _qualificationOptions.add(qualification);
-                              }
-                            }
                           }),
                         ),
 
@@ -604,14 +572,9 @@ class _FieldLabel extends StatelessWidget {
 
 class _QualificationsPicker extends StatelessWidget {
   final List<String> values;
-  final List<String> options;
   final ValueChanged<List<String>> onChanged;
 
-  const _QualificationsPicker({
-    required this.values,
-    required this.options,
-    required this.onChanged,
-  });
+  const _QualificationsPicker({required this.values, required this.onChanged});
 
   Future<void> _openPicker(BuildContext context) async {
     final selected = await showModalBottomSheet<List<String>>(
@@ -627,8 +590,8 @@ class _QualificationsPicker extends StatelessWidget {
         child: V2Localized(
           child: V2Surface(
             child: _QualificationsSearchSheet(
-              options: options,
               selectedValues: values,
+              preferIran: v2LanguageCode(context) == 'fa',
             ),
           ),
         ),
@@ -706,13 +669,54 @@ class _QualificationsPicker extends StatelessWidget {
   }
 }
 
+const _pakistanQualifications = [
+  'MBBS',
+  'BDS',
+  'DPT',
+  'Pharm-D',
+  'MD',
+  'MS',
+  'FCPS',
+  'MCPS',
+  'MRCP',
+  'MRCS',
+  'FRCS',
+  'MPhil',
+  'PhD',
+  'MPH',
+  'MSc',
+  'MDEH',
+];
+
+// Shared abbreviations retain the same profile title in both lists.
+const _iranQualifications = <String, ({String en, String fa})>{
+  'MD': (en: 'Doctor of Medicine', fa: 'دکتری حرفه‌ای پزشکی (پزشکی عمومی)'),
+  'DDS': (en: 'Doctor of Dental Surgery', fa: 'دکتری حرفه‌ای دندانپزشکی'),
+  'DMD': (en: 'Doctor of Dental Medicine', fa: 'دکتری حرفه‌ای دندانپزشکی'),
+  'Pharm-D': (en: 'Doctor of Pharmacy', fa: 'دکتری حرفه‌ای داروسازی'),
+  'Specialty Certificate': (en: 'Clinical specialty', fa: 'گواهینامه تخصصی'),
+  'Specialty Board': (
+    en: 'Specialty board certificate',
+    fa: 'دانشنامه تخصصی (بورد تخصصی)',
+  ),
+  'Subspecialty Certificate': (
+    en: 'Clinical subspecialty',
+    fa: 'دانشنامه فوق‌تخصصی',
+  ),
+  'Fellowship': (en: 'Clinical fellowship', fa: 'فلوشیپ بالینی'),
+  'PhD': (en: 'Doctor of Philosophy', fa: 'دکتری تخصصی'),
+  'MPH': (en: 'Master of Public Health', fa: 'کارشناسی ارشد بهداشت عمومی'),
+  'MSc': (en: 'Master of Science', fa: 'کارشناسی ارشد'),
+  'BSc': (en: 'Bachelor of Science', fa: 'کارشناسی'),
+};
+
 class _QualificationsSearchSheet extends StatefulWidget {
-  final List<String> options;
   final List<String> selectedValues;
+  final bool preferIran;
 
   const _QualificationsSearchSheet({
-    required this.options,
     required this.selectedValues,
+    required this.preferIran,
   });
 
   @override
@@ -724,31 +728,66 @@ class _QualificationsSearchSheetState
     extends State<_QualificationsSearchSheet> {
   final TextEditingController _searchController = TextEditingController();
   late final Set<String> _selected;
-  late final List<String> _options;
+  late final List<String> _customValues;
+  late bool _showIran;
   String _query = '';
 
   @override
   void initState() {
     super.initState();
     _selected = {...widget.selectedValues};
-    _options = [...widget.options];
+    _customValues = widget.selectedValues
+        .where(
+          (value) =>
+              !_pakistanQualifications.contains(value) &&
+              !_iranQualifications.containsKey(value),
+        )
+        .toList();
+    _showIran =
+        widget.preferIran ||
+        widget.selectedValues.any(
+          (value) =>
+              _iranQualifications.containsKey(value) &&
+              !_pakistanQualifications.contains(value),
+        );
   }
 
+  String _normalize(String value) => value
+      .toLowerCase()
+      .replaceAll('ي', 'ی')
+      .replaceAll('ك', 'ک')
+      .replaceAll(RegExp(r'[\s.\-\u200c\u200d]'), '');
+
   List<String> get _filteredOptions {
-    final query = _query.trim().toLowerCase();
-    if (query.isEmpty) return _options;
-    return _options
-        .where((option) => option.toLowerCase().contains(query))
-        .toList();
+    final iranOptions = _iranQualifications.keys;
+    final primary = _showIran ? iranOptions : _pakistanQualifications;
+    final query = _normalize(_query);
+    if (query.isEmpty) return [...primary, ..._customValues];
+    return {
+      ...primary,
+      ...(_showIran ? _pakistanQualifications : iranOptions),
+      ..._customValues,
+    }.where((option) {
+      final iran = _iranQualifications[option];
+      return _normalize(option).contains(query) ||
+          (iran != null &&
+              (_normalize(iran.en).contains(query) ||
+                  _normalize(iran.fa).contains(query)));
+    }).toList();
   }
 
   bool get _canAddCustom {
-    final query = _query.trim();
+    final query = _normalize(_query);
     return query.length >= 2 &&
-        !_options.any(
-          (option) => option.toLowerCase() == query.toLowerCase(),
-        ) &&
-        !_selected.any((option) => option.toLowerCase() == query.toLowerCase());
+        ![
+          ..._pakistanQualifications,
+          ..._iranQualifications.keys,
+          ..._customValues,
+        ].any((option) => _normalize(option) == query) &&
+        !_iranQualifications.values.any(
+          (name) =>
+              _normalize(name.en) == query || _normalize(name.fa) == query,
+        );
   }
 
   void _toggle(String qualification) {
@@ -773,7 +812,7 @@ class _QualificationsSearchSheetState
       return;
     }
     setState(() {
-      _options.add(qualification);
+      _customValues.add(qualification);
       _selected.add(qualification);
       _searchController.clear();
       _query = '';
@@ -804,6 +843,8 @@ class _QualificationsSearchSheetState
   @override
   Widget build(BuildContext context) {
     final results = _filteredOptions;
+    final strings = V2Strings.of(context);
+    final persian = v2LanguageCode(context) == 'fa';
     return FractionallySizedBox(
       heightFactor: .82,
       child: Container(
@@ -875,7 +916,6 @@ class _QualificationsSearchSheetState
                   SizedBox(height: 15.h),
                   TextField(
                     controller: _searchController,
-                    autofocus: true,
                     textCapitalization: TextCapitalization.words,
                     onChanged: (value) => setState(() => _query = value),
                     style: v2Type(14, 19, color: V2Colors.ink),
@@ -925,6 +965,35 @@ class _QualificationsSearchSheetState
                     ScrollViewKeyboardDismissBehavior.onDrag,
                 padding: EdgeInsets.fromLTRB(14.w, 0, 14.w, 12.h),
                 children: [
+                  Padding(
+                    padding: EdgeInsets.fromLTRB(6.w, 0, 6.w, 8.h),
+                    child: Wrap(
+                      spacing: 8.w,
+                      children: [
+                        _countryChip(
+                          strings['qualificationsPakistan'],
+                          iran: false,
+                        ),
+                        _countryChip(strings['qualificationsIran'], iran: true),
+                      ],
+                    ),
+                  ),
+                  ...results.map((qualification) {
+                    final iran = _iranQualifications[qualification];
+                    final showDescription =
+                        _showIran ||
+                        _query.trim().isNotEmpty ||
+                        !_pakistanQualifications.contains(qualification);
+                    return _qualificationTile(
+                      label: qualification,
+                      description: iran == null || !showDescription
+                          ? null
+                          : (persian ? iran.fa : iran.en),
+                      selected: _selected.contains(qualification),
+                      icon: Icons.school_outlined,
+                      onTap: () => _toggle(qualification),
+                    );
+                  }),
                   if (_canAddCustom)
                     _qualificationTile(
                       label: V2Strings.of(context)['qualificationAdd']
@@ -933,14 +1002,6 @@ class _QualificationsSearchSheetState
                       icon: Icons.add_rounded,
                       onTap: _addCustom,
                     ),
-                  ...results.map(
-                    (qualification) => _qualificationTile(
-                      label: qualification,
-                      selected: _selected.contains(qualification),
-                      icon: Icons.school_outlined,
-                      onTap: () => _toggle(qualification),
-                    ),
-                  ),
                   if (results.isEmpty && !_canAddCustom)
                     Padding(
                       padding: EdgeInsets.only(top: 50.h),
@@ -989,8 +1050,29 @@ class _QualificationsSearchSheetState
     );
   }
 
+  Widget _countryChip(String label, {required bool iran}) {
+    final selected = _showIran == iran;
+    return ChoiceChip(
+      label: Text(label),
+      selected: selected,
+      onSelected: (_) => setState(() => _showIran = iran),
+      showCheckmark: false,
+      side: BorderSide.none,
+      backgroundColor: V2Colors.field,
+      selectedColor: V2Colors.brand.withValues(alpha: .09),
+      shape: const StadiumBorder(),
+      labelStyle: v2Type(
+        13,
+        18,
+        weight: FontWeight.w500,
+        color: selected ? V2Colors.brand : V2Colors.ink,
+      ),
+    );
+  }
+
   Widget _qualificationTile({
     required String label,
+    String? description,
     required bool selected,
     required IconData icon,
     required VoidCallback onTap,
@@ -1020,14 +1102,24 @@ class _QualificationsSearchSheetState
                 ),
                 SizedBox(width: 12.w),
                 Expanded(
-                  child: Text(
-                    label,
-                    style: v2Type(
-                      13.5,
-                      18,
-                      weight: selected ? FontWeight.w500 : FontWeight.w400,
-                      color: V2Colors.ink,
-                    ),
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      Text(
+                        label,
+                        style: v2Type(
+                          13.5,
+                          18,
+                          weight: selected ? FontWeight.w500 : FontWeight.w400,
+                          color: V2Colors.ink,
+                        ),
+                      ),
+                      if (description != null)
+                        Text(
+                          description,
+                          style: v2Type(12, 16, color: V2Colors.detail),
+                        ),
+                    ],
                   ),
                 ),
                 Icon(

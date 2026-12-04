@@ -402,6 +402,8 @@
   "selectQualifications": "Select qualifications",
   "qualificationsLimit": "Choose up to 2, or enter a specific qualification.",
   "qualificationsCount": "{count} selected",
+  "qualificationsPakistan": "Pakistan",
+  "qualificationsIran": "Iran",
   "qualificationsSearch": "Search or add a qualification",
   "qualificationAdd": "Add “{qualification}”",
   "qualificationEmpty": "No qualification found",
