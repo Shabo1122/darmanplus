@@ -1,5 +1,4 @@
 import 'package:darmaan/design_v2/auth.dart';
-import 'package:darmaan/design_v2/chat.dart';
 import 'package:darmaan/design_v2/foundation.dart';
 import 'package:darmaan/design_v2/localization.dart';
 import 'package:darmaan/presentation/home/patient/repository/medicines_interest_repository.dart';
@@ -101,72 +100,42 @@ class _MedicinesAnnouncementScreenState
           ),
         ),
         Expanded(
-          child: V2ChatWallpaper(
-            state: V2WallpaperState.medicines,
-            child: ListView(
-              padding: const EdgeInsetsDirectional.fromSTEB(18, 24, 18, 24),
-              children: [
-                Align(
-                  alignment: Alignment.topCenter,
-                  child: ConstrainedBox(
-                    constraints: const BoxConstraints(maxWidth: 488),
-                    child: DecoratedBox(
-                      decoration: BoxDecoration(
-                        color: V2Colors.surface,
-                        borderRadius: BorderRadius.circular(24),
-                        border: Border.all(color: V2Colors.sheetSeparator),
-                      ),
-                      child: Padding(
-                        padding: const EdgeInsets.all(14),
-                        child: Column(
-                          crossAxisAlignment: CrossAxisAlignment.stretch,
-                          children: [
-                            Padding(
-                              padding: const EdgeInsetsDirectional.fromSTEB(
-                                4,
-                                3,
-                                4,
-                                12,
-                              ),
-                              child: Text(
+          child: ListView(
+            padding: const EdgeInsetsDirectional.fromSTEB(18, 8, 18, 28),
+            children: [
+              Align(
+                alignment: Alignment.topCenter,
+                child: ConstrainedBox(
+                  constraints: const BoxConstraints(maxWidth: 496),
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.stretch,
+                    children: [
+                      DecoratedBox(
+                        decoration: BoxDecoration(
+                          color: V2Colors.paleBlue,
+                          borderRadius: BorderRadius.circular(20),
+                        ),
+                        child: Padding(
+                          padding: const EdgeInsets.symmetric(
+                            horizontal: 18,
+                            vertical: 16,
+                          ),
+                          child: Column(
+                            crossAxisAlignment: CrossAxisAlignment.start,
+                            spacing: 4,
+                            children: [
+                              Text(
                                 strings['comingSoon'],
                                 style: v2Type(
-                                  24,
-                                  30,
+                                  23,
+                                  29,
                                   weight: FontWeight.w500,
                                   tracking: -3,
                                   percent: true,
                                   color: V2Colors.strongInk,
                                 ),
                               ),
-                            ),
-                            Row(
-                              crossAxisAlignment: CrossAxisAlignment.start,
-                              spacing: 8,
-                              children: [
-                                for (final category in const [
-                                  'medicines',
-                                  'cosmetics',
-                                ])
-                                  Expanded(
-                                    child: _CategoryPhoto(
-                                      asset:
-                                          'assets/v2/store/$category-photo.jpg',
-                                      label: strings[category],
-                                    ),
-                                  ),
-                              ],
-                            ),
-                            const SizedBox(height: 14),
-                            const Divider(height: 1, color: V2Colors.neutral),
-                            Padding(
-                              padding: const EdgeInsetsDirectional.fromSTEB(
-                                4,
-                                14,
-                                4,
-                                12,
-                              ),
-                              child: Semantics(
+                              Semantics(
                                 liveRegion: saved,
                                 child: Text(
                                   strings[saved
@@ -175,28 +144,44 @@ class _MedicinesAnnouncementScreenState
                                   style: v2Type(14, 19, color: V2Colors.detail),
                                 ),
                               ),
-                            ),
-                            V2PrimaryButton(
-                              label:
-                                  strings[saved
-                                      ? 'medicinesInterestEdit'
-                                      : widget.patientId == null
-                                      ? 'medicinesInterestLogin'
-                                      : 'medicinesInterestAction'],
-                              onPressed: _openInterest,
-                              fill: saved ? V2Colors.field : V2Colors.brand,
-                              foreground: saved
-                                  ? V2Colors.ink
-                                  : V2Colors.surface,
-                            ),
-                          ],
+                            ],
+                          ),
                         ),
                       ),
-                    ),
+                      const SizedBox(height: 16),
+                      Row(
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        spacing: 10,
+                        children: [
+                          for (final category in const [
+                            'medicines',
+                            'cosmetics',
+                          ])
+                            Expanded(
+                              child: _CategoryPhoto(
+                                asset: 'assets/v2/store/$category-photo.jpg',
+                                label: strings[category],
+                              ),
+                            ),
+                        ],
+                      ),
+                      const SizedBox(height: 20),
+                      V2PrimaryButton(
+                        label:
+                            strings[saved
+                                ? 'medicinesInterestEdit'
+                                : widget.patientId == null
+                                ? 'medicinesInterestLogin'
+                                : 'medicinesInterestAction'],
+                        onPressed: _openInterest,
+                        fill: saved ? V2Colors.field : V2Colors.brand,
+                        foreground: saved ? V2Colors.ink : V2Colors.surface,
+                      ),
+                    ],
                   ),
                 ),
-              ],
-            ),
+              ),
+            ],
           ),
         ),
       ],
@@ -211,25 +196,28 @@ class _CategoryPhoto extends StatelessWidget {
   final String label;
 
   @override
-  Widget build(BuildContext context) => Column(
-    crossAxisAlignment: CrossAxisAlignment.stretch,
-    children: [
-      ClipRRect(
-        borderRadius: BorderRadius.circular(16),
-        child: AspectRatio(
-          aspectRatio: .84,
-          child: Image.asset(
-            asset,
-            fit: BoxFit.cover,
-            excludeFromSemantics: true,
+  Widget build(BuildContext context) => ClipRRect(
+    borderRadius: BorderRadius.circular(16),
+    child: ColoredBox(
+      color: V2Colors.neutral,
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          AspectRatio(
+            aspectRatio: 1.42,
+            child: Image.asset(
+              asset,
+              fit: BoxFit.cover,
+              excludeFromSemantics: true,
+            ),
           ),
-        ),
+          Padding(
+            padding: const EdgeInsetsDirectional.fromSTEB(12, 10, 12, 11),
+            child: Text(label, style: v2Type(14, 19, weight: FontWeight.w500)),
+          ),
+        ],
       ),
-      Padding(
-        padding: const EdgeInsetsDirectional.fromSTEB(4, 8, 4, 0),
-        child: Text(label, style: v2Type(14, 19, weight: FontWeight.w500)),
-      ),
-    ],
+    ),
   );
 }
 
