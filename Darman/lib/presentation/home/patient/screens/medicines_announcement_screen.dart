@@ -3,6 +3,7 @@ import 'package:darmaan/design_v2/foundation.dart';
 import 'package:darmaan/design_v2/localization.dart';
 import 'package:darmaan/presentation/home/patient/repository/medicines_interest_repository.dart';
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 import 'package:supabase_flutter/supabase_flutter.dart';
 
 class StoreScreen extends StatefulWidget {
@@ -67,7 +68,7 @@ class _StoreScreenState extends State<StoreScreen> {
       widget.onLogin();
       return;
     }
-    final registered = await showModalBottomSheet<bool>(
+    await showModalBottomSheet<void>(
       context: context,
       useSafeArea: true,
       isScrollControlled: true,
@@ -75,110 +76,144 @@ class _StoreScreenState extends State<StoreScreen> {
       barrierColor: V2AuthSheet.scrim,
       builder: (_) => V2Localized(
         child: V2Surface(
-          child: _StoreInterestSheet(repository: _repository(id)),
+          child: _StoreInterestSheet(
+            repository: _repository(id),
+            onStatusChanged: (registered) {
+              if (!mounted || widget.patientId != id) return;
+              _request++;
+              setState(() => _registered = registered);
+            },
+          ),
         ),
       ),
     );
-    if (mounted && registered != null && widget.patientId == id) {
-      _request++;
-      setState(() => _registered = registered);
-    }
   }
 
   @override
   Widget build(BuildContext context) {
     final strings = V2Strings.of(context);
-    return ListView(
-      padding: const EdgeInsetsDirectional.fromSTEB(18, 14, 18, 26),
-      children: [
-        Center(
-          child: ConstrainedBox(
-            constraints: const BoxConstraints(maxWidth: 496),
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.stretch,
+    return ColoredBox(
+      color: V2Colors.chatBacking,
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          const _StoreHeader(),
+          Expanded(
+            child: ListView(
+              padding: const EdgeInsetsDirectional.fromSTEB(16, 16, 16, 22),
               children: [
-                Padding(
-                  padding: const EdgeInsetsDirectional.symmetric(horizontal: 2),
+                Center(
+                  child: ConstrainedBox(
+                    constraints: const BoxConstraints(maxWidth: 496),
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.stretch,
+                      children: [
+                        const _StoreCategoryGrid(),
+                        const SizedBox(height: 20),
+                        Text(
+                          strings['storeComingSoon'],
+                          textAlign: TextAlign.center,
+                          style: v2Type(19, 25, weight: FontWeight.w500),
+                        ),
+                        const SizedBox(height: 4),
+                        Semantics(
+                          liveRegion: true,
+                          child: Text(
+                            strings[_registered
+                                ? 'medicinesInterestSaved'
+                                : 'medicinesInterestPrompt'],
+                            textAlign: TextAlign.center,
+                            style: v2Type(14, 19, color: V2Colors.secondaryInk),
+                          ),
+                        ),
+                        const SizedBox(height: 14),
+                        V2PrimaryButton(
+                          label:
+                              strings[_registered
+                                  ? 'medicinesInterestEdit'
+                                  : 'medicinesInterestAction'],
+                          onPressed: _openInterest,
+                          fill: _registered ? V2Colors.surface : V2Colors.brand,
+                          foreground: _registered
+                              ? V2Colors.ink
+                              : V2Colors.surface,
+                        ),
+                      ],
+                    ),
+                  ),
+                ),
+              ],
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+}
+
+class _StoreHeader extends StatelessWidget {
+  const _StoreHeader();
+
+  @override
+  Widget build(BuildContext context) {
+    final strings = V2Strings.of(context);
+    return ColoredBox(
+      color: V2Colors.surface,
+      child: Center(
+        child: ConstrainedBox(
+          constraints: const BoxConstraints(maxWidth: 528),
+          child: Padding(
+            padding: const EdgeInsetsDirectional.fromSTEB(16, 17, 16, 19),
+            child: Row(
+              children: [
+                const V2Artwork('store_mark', width: 44),
+                const SizedBox(width: 10),
+                Expanded(
                   child: Column(
                     crossAxisAlignment: CrossAxisAlignment.start,
                     children: [
-                      Text(
-                        strings['store'],
-                        style: v2Type(
-                          26,
-                          32,
-                          weight: FontWeight.w500,
-                          tracking: -3,
-                          percent: true,
-                        ),
+                      Wrap(
+                        spacing: 7,
+                        crossAxisAlignment: WrapCrossAlignment.center,
+                        children: [
+                          Text(
+                            strings['store'],
+                            style: v2Type(
+                              16,
+                              21,
+                              weight: FontWeight.w500,
+                              tracking: -.35,
+                              color: V2Colors.strongInk,
+                            ),
+                          ),
+                          const V2Artwork('verified', width: 14),
+                        ],
                       ),
-                      const SizedBox(height: 2),
                       Text(
-                        strings['storeTagline'],
-                        style: v2Type(14, 19, color: V2Colors.secondaryInk),
-                      ),
-                    ],
-                  ),
-                ),
-                const SizedBox(height: 18),
-                const _StoreCategoryGrid(),
-                const SizedBox(height: 22),
-                Semantics(
-                  liveRegion: true,
-                  child: Column(
-                    children: [
-                      Text(
-                        strings[_registered
-                            ? 'medicinesInterestSaved'
-                            : 'storeComingSoon'],
-                        textAlign: TextAlign.center,
-                        style: v2Type(
-                          19,
-                          25,
-                          weight: FontWeight.w500,
-                          tracking: -2,
-                          percent: true,
-                        ),
-                      ),
-                      const SizedBox(height: 4),
-                      Text(
-                        strings[_registered
-                            ? 'storeInterestSavedDetail'
-                            : 'medicinesInterestPrompt'],
-                        textAlign: TextAlign.center,
-                        style: v2Type(14, 19, color: V2Colors.detail),
+                        strings['delivery'],
+                        style: v2Type(13, 17, color: V2Colors.detail),
                       ),
                     ],
                   ),
-                ),
-                const SizedBox(height: 14),
-                V2PrimaryButton(
-                  label:
-                      strings[_registered
-                          ? 'medicinesInterestEdit'
-                          : 'medicinesInterestAction'],
-                  onPressed: _openInterest,
-                  fill: _registered ? V2Colors.field : V2Colors.brand,
-                  foreground: _registered ? V2Colors.ink : V2Colors.surface,
                 ),
               ],
             ),
           ),
         ),
-      ],
+      ),
     );
   }
 }
 
 class _StoreCategoryGrid extends StatelessWidget {
   const _StoreCategoryGrid();
-  static const _gap = 8.0;
+  static const _gap = 9.0;
 
   @override
   Widget build(BuildContext context) => LayoutBuilder(
     builder: (context, constraints) {
       final tileWidth = (constraints.maxWidth - 2 * _gap) / 3;
-      final artHeight = (tileWidth * .86).clamp(68.0, 117.0).toDouble();
+      final artHeight = (tileWidth * .8).clamp(68.0, 117.0).toDouble();
 
       Widget compact(StoreCategory category) => _StoreTile(
         category: category,
@@ -211,7 +246,7 @@ class _StoreCategoryGrid extends StatelessWidget {
               child: _StoreTile(
                 category: StoreCategory.medicines,
                 wide: true,
-                artHeight: artHeight + 27,
+                artHeight: artHeight + 21,
                 artWidth: tileWidth * 1.18,
               ),
             ),
@@ -223,7 +258,7 @@ class _StoreCategoryGrid extends StatelessWidget {
           _StoreTile(
             category: StoreCategory.motherAndBaby,
             wide: true,
-            artHeight: artHeight * .93,
+            artHeight: artHeight * .86,
             artWidth: tileWidth * 1.44,
           ),
         ],
@@ -251,22 +286,22 @@ class _StoreTile extends StatelessWidget {
     final label = Padding(
       padding: EdgeInsetsDirectional.fromSTEB(
         12,
-        wide ? 11 : 9,
+        mother ? 8 : 11,
         wide ? 0 : 8,
-        4,
+        mother ? 8 : 2,
       ),
       child: Text(
         V2Strings.of(context)[category.labelKey],
         style: v2Type(
-          wide ? 15 : 13.5,
-          wide ? 20 : 17,
+          wide ? 15 : 13,
+          wide ? 19 : 17,
           weight: FontWeight.w500,
-          color: V2Colors.strongInk,
+          color: V2Colors.secondaryInk,
         ),
       ),
     );
     final art = Padding(
-      padding: const EdgeInsetsDirectional.only(end: 5, bottom: 5),
+      padding: const EdgeInsetsDirectional.only(end: 8, bottom: 7),
       child: SizedBox(
         height: artHeight,
         width: artWidth,
@@ -282,9 +317,9 @@ class _StoreTile extends StatelessWidget {
     );
 
     return ClipRRect(
-      borderRadius: BorderRadius.circular(V2Metrics.fieldRadius),
+      borderRadius: BorderRadius.circular(21),
       child: ColoredBox(
-        color: V2Colors.neutral,
+        color: const Color(0xfff9f8f6),
         child: wide
             ? Row(
                 crossAxisAlignment: mother
@@ -309,9 +344,13 @@ class _StoreTile extends StatelessWidget {
 }
 
 class _StoreInterestSheet extends StatefulWidget {
-  const _StoreInterestSheet({required this.repository});
+  const _StoreInterestSheet({
+    required this.repository,
+    required this.onStatusChanged,
+  });
 
   final StoreInterestRepository repository;
+  final ValueChanged<bool> onStatusChanged;
 
   @override
   State<_StoreInterestSheet> createState() => _StoreInterestSheetState();
@@ -326,6 +365,7 @@ class _StoreInterestSheetState extends State<_StoreInterestSheet> {
   bool _saveFailed = false;
   bool _registered = false;
   bool _withdrawFailed = false;
+  StoreInterest? _confirmation;
 
   @override
   void initState() {
@@ -360,11 +400,20 @@ class _StoreInterestSheetState extends State<_StoreInterestSheet> {
       _saveFailed = false;
       _withdrawFailed = false;
     });
+    final onStatusChanged = widget.onStatusChanged;
+    final interest = StoreInterest(
+      city: _city.text.trim(),
+      categories: Set.of(_categories),
+    );
     try {
-      await widget.repository.save(
-        StoreInterest(city: _city.text, categories: _categories),
-      );
-      if (mounted) Navigator.of(context).pop(true);
+      await widget.repository.save(interest);
+      onStatusChanged(true);
+      if (!mounted) return;
+      HapticFeedback.lightImpact();
+      setState(() {
+        _saving = false;
+        _confirmation = interest;
+      });
     } catch (_) {
       if (!mounted) return;
       setState(() {
@@ -381,9 +430,11 @@ class _StoreInterestSheetState extends State<_StoreInterestSheet> {
       _saveFailed = false;
       _withdrawFailed = false;
     });
+    final onStatusChanged = widget.onStatusChanged;
     try {
       await widget.repository.withdraw();
-      if (mounted) Navigator.of(context).pop(false);
+      onStatusChanged(false);
+      if (mounted) Navigator.of(context).pop();
     } catch (_) {
       if (!mounted) return;
       setState(() {
@@ -410,167 +461,291 @@ class _StoreInterestSheetState extends State<_StoreInterestSheet> {
           child: SingleChildScrollView(
             keyboardDismissBehavior: ScrollViewKeyboardDismissBehavior.onDrag,
             padding: const EdgeInsets.fromLTRB(20, 10, 20, 20),
-            child: Column(
-              mainAxisSize: MainAxisSize.min,
-              crossAxisAlignment: CrossAxisAlignment.stretch,
-              children: [
-                Center(
-                  child: Container(
-                    width: 36,
-                    height: 4,
-                    decoration: BoxDecoration(
-                      color: V2Colors.sheetSeparator,
-                      borderRadius: BorderRadius.circular(2),
-                    ),
-                  ),
-                ),
-                const SizedBox(height: 8),
-                Row(
-                  children: [
-                    Expanded(
-                      child: Text(
-                        strings['medicinesInterestTitle'],
-                        style: v2Type(22, 28, weight: FontWeight.w500),
+            child: AnimatedSize(
+              alignment: Alignment.topCenter,
+              duration: MediaQuery.disableAnimationsOf(context)
+                  ? Duration.zero
+                  : const Duration(milliseconds: 240),
+              curve: Curves.easeOutCubic,
+              child: Column(
+                mainAxisSize: MainAxisSize.min,
+                crossAxisAlignment: CrossAxisAlignment.stretch,
+                children: [
+                  Center(
+                    child: Container(
+                      width: 36,
+                      height: 4,
+                      decoration: BoxDecoration(
+                        color: V2Colors.sheetSeparator,
+                        borderRadius: BorderRadius.circular(2),
                       ),
                     ),
-                    V2IconAction(
-                      label: MaterialLocalizations.of(
-                        context,
-                      ).closeButtonTooltip,
-                      fill: V2Colors.field,
-                      visualSize: 34,
-                      art: const V2Artwork('auth_close', width: 14),
-                      onPressed: _saving
-                          ? null
-                          : () => Navigator.of(context).pop(),
-                    ),
-                  ],
-                ),
-                if (_loading)
-                  const Padding(
-                    padding: EdgeInsets.all(28),
-                    child: Center(child: CircularProgressIndicator()),
-                  )
-                else if (_loadFailed) ...[
-                  const SizedBox(height: 8),
-                  Text(
-                    strings['medicinesInterestLoadError'],
-                    style: v2Type(14, 20),
                   ),
-                  const SizedBox(height: 14),
-                  V2PrimaryButton(
-                    label: strings['retry'],
-                    onPressed: () {
-                      setState(() {
-                        _loading = true;
-                        _loadFailed = false;
-                      });
-                      _load();
-                    },
-                  ),
-                ] else ...[
-                  Text(
-                    strings['storeInterestSupport'],
-                    style: v2Type(14, 19, color: V2Colors.detail),
-                  ),
-                  const SizedBox(height: 8),
-                  Wrap(
-                    spacing: 7,
-                    runSpacing: 2,
-                    children: [
-                      for (final need in StoreCategory.values)
-                        FilterChip(
-                          label: Text(strings[need.labelKey]),
-                          labelStyle: v2Type(14, 19),
-                          selected: _categories.contains(need),
-                          side: BorderSide.none,
-                          shape: const StadiumBorder(),
-                          backgroundColor: V2Colors.field,
-                          selectedColor: V2Colors.paleBlue,
-                          onSelected: _saving
+                  if (_confirmation case final interest?)
+                    _StoreInterestConfirmation(interest: interest)
+                  else ...[
+                    const SizedBox(height: 8),
+                    Row(
+                      children: [
+                        Expanded(
+                          child: Text(
+                            strings['medicinesInterestTitle'],
+                            style: v2Type(22, 28, weight: FontWeight.w500),
+                          ),
+                        ),
+                        V2IconAction(
+                          label: MaterialLocalizations.of(
+                            context,
+                          ).closeButtonTooltip,
+                          fill: V2Colors.field,
+                          visualSize: 34,
+                          art: const V2Artwork('auth_close', width: 14),
+                          onPressed: _saving
                               ? null
-                              : (selected) => setState(() {
-                                  if (selected) {
-                                    _categories.add(need);
-                                  } else {
-                                    _categories.remove(need);
-                                  }
-                                }),
+                              : () => Navigator.of(context).pop(),
                         ),
-                    ],
-                  ),
-                  const SizedBox(height: 14),
-                  TextField(
-                    controller: _city,
-                    enabled: !_saving,
-                    textCapitalization: TextCapitalization.words,
-                    textInputAction: TextInputAction.done,
-                    maxLength: 80,
-                    style: v2Type(15, 21),
-                    onChanged: (_) => setState(() {}),
-                    decoration: InputDecoration(
-                      labelText: strings['medicinesInterestCity'],
-                      labelStyle: v2Type(14, 19, color: V2Colors.detail),
-                      filled: true,
-                      fillColor: V2Colors.field,
-                      counterText: '',
-                      border: OutlineInputBorder(
-                        borderRadius: BorderRadius.circular(
-                          V2Metrics.fieldRadius,
-                        ),
-                        borderSide: BorderSide.none,
-                      ),
+                      ],
                     ),
-                  ),
-                  const SizedBox(height: 12),
-                  Text(
-                    strings['medicinesInterestDisclosure'],
-                    style: v2Type(12.5, 18, color: V2Colors.detail),
-                  ),
-                  if (_saveFailed || _withdrawFailed)
-                    Padding(
-                      padding: const EdgeInsets.only(top: 10),
-                      child: Semantics(
-                        liveRegion: true,
-                        child: Text(
-                          strings[_withdrawFailed
-                              ? 'storeInterestWithdrawError'
-                              : 'medicinesInterestSaveError'],
-                          style: v2Type(
-                            13,
-                            18,
-                            color: Theme.of(context).colorScheme.error,
+                    if (_loading)
+                      const Padding(
+                        padding: EdgeInsets.all(28),
+                        child: Center(child: CircularProgressIndicator()),
+                      )
+                    else if (_loadFailed) ...[
+                      const SizedBox(height: 8),
+                      Text(
+                        strings['medicinesInterestLoadError'],
+                        style: v2Type(14, 20),
+                      ),
+                      const SizedBox(height: 14),
+                      V2PrimaryButton(
+                        label: strings['retry'],
+                        onPressed: () {
+                          setState(() {
+                            _loading = true;
+                            _loadFailed = false;
+                          });
+                          _load();
+                        },
+                      ),
+                    ] else ...[
+                      Text(
+                        strings['storeInterestSupport'],
+                        style: v2Type(14, 19, color: V2Colors.detail),
+                      ),
+                      const SizedBox(height: 8),
+                      Wrap(
+                        spacing: 7,
+                        runSpacing: 2,
+                        children: [
+                          for (final need in StoreCategory.values)
+                            FilterChip(
+                              label: Text(strings[need.labelKey]),
+                              labelStyle: v2Type(14, 19),
+                              selected: _categories.contains(need),
+                              side: BorderSide.none,
+                              shape: const StadiumBorder(),
+                              backgroundColor: V2Colors.field,
+                              selectedColor: V2Colors.paleBlue,
+                              onSelected: _saving
+                                  ? null
+                                  : (selected) => setState(() {
+                                      if (selected) {
+                                        _categories.add(need);
+                                      } else {
+                                        _categories.remove(need);
+                                      }
+                                    }),
+                            ),
+                        ],
+                      ),
+                      const SizedBox(height: 14),
+                      TextField(
+                        controller: _city,
+                        enabled: !_saving,
+                        textCapitalization: TextCapitalization.words,
+                        textInputAction: TextInputAction.done,
+                        maxLength: 80,
+                        style: v2Type(15, 21),
+                        onChanged: (_) => setState(() {}),
+                        decoration: InputDecoration(
+                          labelText: strings['medicinesInterestCity'],
+                          labelStyle: v2Type(14, 19, color: V2Colors.detail),
+                          filled: true,
+                          fillColor: V2Colors.field,
+                          counterText: '',
+                          border: OutlineInputBorder(
+                            borderRadius: BorderRadius.circular(
+                              V2Metrics.fieldRadius,
+                            ),
+                            borderSide: BorderSide.none,
                           ),
                         ),
                       ),
-                    ),
-                  const SizedBox(height: 14),
-                  V2PrimaryButton(
-                    label:
-                        strings[_saving
-                            ? 'medicinesInterestSaving'
-                            : 'medicinesInterestSubmit'],
-                    onPressed:
-                        _saving ||
-                            _categories.isEmpty ||
-                            _city.text.trim().isEmpty
-                        ? null
-                        : _save,
-                  ),
-                  if (_registered)
-                    TextButton(
-                      onPressed: _saving ? null : _withdraw,
-                      style: TextButton.styleFrom(
-                        foregroundColor: V2Colors.detail,
+                      const SizedBox(height: 12),
+                      Text(
+                        strings['medicinesInterestDisclosure'],
+                        style: v2Type(12.5, 18, color: V2Colors.detail),
                       ),
-                      child: Text(strings['storeInterestWithdraw']),
-                    ),
+                      if (_saveFailed || _withdrawFailed)
+                        Padding(
+                          padding: const EdgeInsets.only(top: 10),
+                          child: Semantics(
+                            liveRegion: true,
+                            child: Text(
+                              strings[_withdrawFailed
+                                  ? 'storeInterestWithdrawError'
+                                  : 'medicinesInterestSaveError'],
+                              style: v2Type(
+                                13,
+                                18,
+                                color: Theme.of(context).colorScheme.error,
+                              ),
+                            ),
+                          ),
+                        ),
+                      const SizedBox(height: 14),
+                      V2PrimaryButton(
+                        label:
+                            strings[_saving
+                                ? 'medicinesInterestSaving'
+                                : _registered
+                                ? 'storeInterestUpdate'
+                                : 'medicinesInterestSubmit'],
+                        onPressed:
+                            _saving ||
+                                _categories.isEmpty ||
+                                _city.text.trim().isEmpty
+                            ? null
+                            : _save,
+                      ),
+                      if (_registered)
+                        TextButton(
+                          onPressed: _saving ? null : _withdraw,
+                          style: TextButton.styleFrom(
+                            foregroundColor: V2Colors.detail,
+                          ),
+                          child: Text(strings['storeInterestWithdraw']),
+                        ),
+                    ],
+                  ],
                 ],
-              ],
+              ),
             ),
           ),
         ),
       ),
+    );
+  }
+}
+
+class _StoreInterestConfirmation extends StatelessWidget {
+  const _StoreInterestConfirmation({required this.interest});
+
+  final StoreInterest interest;
+
+  @override
+  Widget build(BuildContext context) {
+    final strings = V2Strings.of(context);
+    return Column(
+      children: [
+        const SizedBox(height: 20),
+        TweenAnimationBuilder<double>(
+          tween: Tween(begin: .72, end: 1),
+          duration: MediaQuery.disableAnimationsOf(context)
+              ? Duration.zero
+              : const Duration(milliseconds: 380),
+          curve: Curves.easeOutBack,
+          builder: (context, scale, child) =>
+              Transform.scale(scale: scale, child: child),
+          child: const DecoratedBox(
+            decoration: BoxDecoration(
+              color: V2Colors.paleBlue,
+              shape: BoxShape.circle,
+            ),
+            child: SizedBox.square(
+              dimension: 56,
+              child: Icon(Icons.check_rounded, size: 29, color: V2Colors.brand),
+            ),
+          ),
+        ),
+        const SizedBox(height: 12),
+        Semantics(
+          liveRegion: true,
+          header: true,
+          child: Text(
+            strings['storeInterestConfirmed'],
+            textAlign: TextAlign.center,
+            style: v2Type(23, 29, weight: FontWeight.w500, tracking: -.5),
+          ),
+        ),
+        const SizedBox(height: 5),
+        Text(
+          strings['storeInterestSavedDetail'],
+          textAlign: TextAlign.center,
+          style: v2Type(14, 20, color: V2Colors.secondaryInk),
+        ),
+        const SizedBox(height: 16),
+        Container(
+          width: double.infinity,
+          padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 12),
+          decoration: BoxDecoration(
+            color: V2Colors.neutral,
+            borderRadius: BorderRadius.circular(18),
+          ),
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Row(
+                children: [
+                  Icon(
+                    Icons.location_on_outlined,
+                    size: 18,
+                    color: V2Colors.secondaryInk,
+                  ),
+                  const SizedBox(width: 6),
+                  Expanded(
+                    child: Text(
+                      interest.city,
+                      style: v2Type(15, 20, weight: FontWeight.w500),
+                    ),
+                  ),
+                ],
+              ),
+              const SizedBox(height: 8),
+              Wrap(
+                spacing: 6,
+                runSpacing: 6,
+                children: [
+                  for (final category in StoreCategory.values)
+                    if (interest.categories.contains(category))
+                      DecoratedBox(
+                        decoration: BoxDecoration(
+                          color: V2Colors.surface,
+                          borderRadius: BorderRadius.circular(V2Metrics.pill),
+                        ),
+                        child: Padding(
+                          padding: const EdgeInsets.symmetric(
+                            horizontal: 10,
+                            vertical: 5,
+                          ),
+                          child: Text(
+                            strings[category.labelKey],
+                            style: v2Type(13, 17, color: V2Colors.secondaryInk),
+                          ),
+                        ),
+                      ),
+                ],
+              ),
+            ],
+          ),
+        ),
+        const SizedBox(height: 16),
+        V2PrimaryButton(
+          label: strings['done'],
+          onPressed: () => Navigator.of(context).pop(),
+        ),
+      ],
     );
   }
 }

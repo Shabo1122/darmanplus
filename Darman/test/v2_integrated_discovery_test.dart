@@ -1327,7 +1327,8 @@ void main() {
     await tester.pumpAndSettle();
     expect(find.text('Coming soon to your doorstep.'), findsOneWidget);
     expect(find.bySemanticsLabel('Back'), findsNothing);
-    expect(find.widgetWithText(V2Tap, 'Let me know'), findsOneWidget);
+    expect(find.text('Medicines & cosmetics'), findsOneWidget);
+    expect(find.widgetWithText(V2Tap, 'Get launch updates'), findsOneWidget);
     await _capture(tester, key, 'medicines');
     expect(tester.takeException(), isNull);
   });
@@ -1464,6 +1465,11 @@ void main() {
         'store_consented_at': '2026-12-04T00:01:00Z',
         'store_withdrawn_at': null,
       });
+      expect(find.text(strings['storeInterestConfirmed']), findsOneWidget);
+      expect(find.text('زاهدان'), findsOneWidget);
+      await tester.ensureVisible(button('done'));
+      await tester.tap(button('done'));
+      await tester.pumpAndSettle();
       expect(find.text(strings['medicinesInterestSaved']), findsOneWidget);
       await tester.tap(button('medicinesInterestEdit'));
       await tester.pumpAndSettle();
