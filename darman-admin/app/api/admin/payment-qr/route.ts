@@ -1,8 +1,8 @@
 import { NextRequest, NextResponse } from "next/server";
-import { authorizePaymentAdmin } from "../_payment-auth";
+import { authorizeAdmin } from "../_admin-auth";
 
 export async function GET(request: NextRequest) {
-  const client = await authorizePaymentAdmin(request);
+  const client = await authorizeAdmin(request);
   if (!client) return NextResponse.json({ error: "Unauthorized" }, { status: 403 });
 
   const { data: setting, error } = await client.from("manual_payment_settings")
@@ -17,7 +17,7 @@ export async function GET(request: NextRequest) {
 }
 
 export async function POST(request: NextRequest) {
-  const client = await authorizePaymentAdmin(request);
+  const client = await authorizeAdmin(request);
   if (!client) return NextResponse.json({ error: "Unauthorized" }, { status: 403 });
 
   const form = await request.formData().catch(() => null);

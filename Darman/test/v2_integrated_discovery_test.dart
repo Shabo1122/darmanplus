@@ -20,6 +20,7 @@ import 'package:darmaan/presentation/home/doctor/screens/doctor_appointments_scr
 import 'package:darmaan/presentation/home/doctor/screens/doctor_profile_screen.dart';
 import 'package:darmaan/presentation/home/patient/repository/doctor_discovery_filter.dart';
 import 'package:darmaan/presentation/home/patient/screens/doctor_details_screen.dart';
+import 'package:darmaan/presentation/home/patient/screens/medicines_announcement_screen.dart';
 import 'package:darmaan/presentation/home/patient/screens/patient_home_screen.dart';
 import 'package:darmaan/widgets/auth_customer_care_button.dart';
 import 'package:flutter/material.dart';
@@ -1326,10 +1327,146 @@ void main() {
     await tester.pumpAndSettle();
     expect(find.text('Delivery coming soon'), findsOneWidget);
     expect(find.bySemanticsLabel('Back'), findsNothing);
-    expect(find.text('Let me know'), findsNothing);
+    expect(
+      find.widgetWithText(V2Tap, 'Log in to share interest'),
+      findsOneWidget,
+    );
     await _capture(tester, key, 'medicines');
     expect(tester.takeException(), isNull);
   });
+
+  testWidgets(
+    'Medicines saves and reloads interest for the signed-in patient',
+    (tester) async {
+      const patient = 'medicines-interest-fixture';
+      const locale = Locale('fa');
+      final strings = V2Strings.forLocale(locale);
+      SharedPreferences.setMockInitialValues({
+        V2LocalePreference.preferenceKey: locale.languageCode,
+      });
+      tester.view.physicalSize = const Size(320, 720);
+      tester.view.devicePixelRatio = 1;
+      addTearDown(tester.view.reset);
+      final auth = Supabase.instance.client.auth;
+      final claims = base64Url
+          .encode(
+            utf8.encode(
+              jsonEncode({
+                'sub': patient,
+                'exp':
+                    DateTime.now()
+                        .add(const Duration(hours: 1))
+                        .millisecondsSinceEpoch ~/
+                    1000,
+              }),
+            ),
+          )
+          .replaceAll('=', '');
+      await auth.setInitialSession(
+        jsonEncode({
+          'access_token': 'e30.$claims.Zml4dHVyZQ',
+          'refresh_token': 'fixture',
+          'token_type': 'bearer',
+          'user': {
+            'id': patient,
+            'aud': 'authenticated',
+            'created_at': '2026-12-04T00:00:00Z',
+          },
+        }),
+      );
+      addTearDown(() async {
+        await auth.signOut(scope: SignOutScope.local);
+        doctorFixtureBackend = null;
+        SharedPreferences.setMockInitialValues({});
+      });
+
+      var unavailable = true;
+      Map<String, dynamic>? saved;
+      doctorFixtureBackend = (request) async {
+        http.Response respond(int status, [Object? data]) => http.Response(
+          data == null ? '' : jsonEncode(data),
+          status,
+          headers: {'content-type': 'application/json'},
+          request: request,
+        );
+        if (request.url.path == '/auth/v1/logout') return respond(204);
+        expect(request.url.path, '/rest/v1/medicines_delivery_interest');
+        if (request.method == 'GET') {
+          expect(request.url.queryParameters['patient_id'], 'eq.$patient');
+          return respond(200, [if (saved != null) saved]);
+        }
+        expect(request.method, 'POST');
+        expect(
+          request.headers['prefer'],
+          contains('resolution=merge-duplicates'),
+        );
+        if (unavailable)
+          return respond(503, {'message': 'Fixture is unavailable'});
+        saved = jsonDecode(request.body) as Map<String, dynamic>;
+        return respond(201);
+      };
+
+      await tester.pumpWidget(
+        V2LocaleHost(
+          child: MaterialApp(
+            home: V2Localized(
+              child: Scaffold(
+                body: MedicinesAnnouncementScreen(
+                  patientId: patient,
+                  onLogin: () => fail('This is the authenticated patient.'),
+                ),
+              ),
+            ),
+          ),
+        ),
+      );
+      await tester.pumpAndSettle();
+      expect(find.text(strings['comingSoon']), findsOneWidget);
+      Finder button(String key) => find.widgetWithText(V2Tap, strings[key]);
+      await tester.tap(button('medicinesInterestAction'));
+      await tester.pumpAndSettle();
+      final submit = button('medicinesInterestSubmit');
+      expect(tester.widget<V2Tap>(submit).onTap, isNull);
+      await tester.tap(
+        find.widgetWithText(FilterChip, strings['medicinesNeedEveryday']),
+      );
+      await tester.tap(find.widgetWithText(FilterChip, strings['cosmetics']));
+      final city = find.byType(TextField);
+      tester.view.viewInsets = const FakeViewPadding(bottom: 235);
+      await tester.enterText(city, '  زاهدان  ');
+      await tester.pumpAndSettle();
+      await tester.ensureVisible(submit);
+      await tester.tap(submit);
+      await tester.pumpAndSettle();
+      expect(find.text(strings['medicinesInterestSaveError']), findsOneWidget);
+      expect(saved, isNull);
+      expect(tester.widget<TextField>(city).controller!.text, '  زاهدان  ');
+      tester.view.resetViewInsets();
+      await tester.pumpAndSettle();
+      unavailable = false;
+      await tester.ensureVisible(submit);
+      await tester.tap(submit);
+      await tester.pumpAndSettle();
+      expect(saved, {
+        'patient_id': patient,
+        'city': 'زاهدان',
+        'needs': ['everyday', 'cosmetics'],
+      });
+      expect(find.text(strings['medicinesInterestSaved']), findsOneWidget);
+      await tester.tap(button('medicinesInterestEdit'));
+      await tester.pumpAndSettle();
+      expect(tester.widget<TextField>(city).controller!.text, 'زاهدان');
+      expect(
+        tester
+            .widget<FilterChip>(
+              find.widgetWithText(FilterChip, strings['cosmetics']),
+            )
+            .selected,
+        isTrue,
+      );
+      expect(tester.takeException(), isNull);
+    },
+  );
 
   testWidgets('search explains an older directory without language data', (
     tester,

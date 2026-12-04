@@ -1,13 +1,13 @@
 import { randomUUID } from "node:crypto";
 import { NextResponse } from "next/server";
 import { paymentMethods, type PaymentAccount, type PaymentMethod } from "../../../wallet-payment-accounts";
-import { authorizePaymentAdmin } from "../_payment-auth";
+import { authorizeAdmin } from "../_admin-auth";
 
 const table = "wallet_payment_accounts";
 const bucket = "wallet-payment-logos";
 const columns = "code,holder,holder_fa,iban,account_number,card_number,sheba,enabled,updated_at,logo_path";
 
-type AdminClient = NonNullable<Awaited<ReturnType<typeof authorizePaymentAdmin>>>;
+type AdminClient = NonNullable<Awaited<ReturnType<typeof authorizeAdmin>>>;
 type StoredAccount = Omit<PaymentAccount, "logo_url"> & { logo_path: string | null };
 
 function json(data: unknown, status = 200) {
@@ -20,7 +20,7 @@ async function withLogo(client: AdminClient, { logo_path, ...account }: StoredAc
 }
 
 export async function GET(request: Request) {
-  const client = await authorizePaymentAdmin(request);
+  const client = await authorizeAdmin(request);
   if (!client) return json({ error: "Unauthorized" }, 403);
   const { data, error } = await client.from(table).select(columns);
   if (error) return json({ error: "Could not load payment accounts." }, 503);
@@ -28,7 +28,7 @@ export async function GET(request: Request) {
 }
 
 export async function POST(request: Request) {
-  const client = await authorizePaymentAdmin(request);
+  const client = await authorizeAdmin(request);
   if (!client) return json({ error: "Unauthorized" }, 403);
   const form = await request.formData().catch(() => null);
   const code = form?.get("code");

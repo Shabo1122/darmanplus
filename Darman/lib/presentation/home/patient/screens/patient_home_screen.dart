@@ -440,8 +440,15 @@ class _PatientHomeScreenState extends State<PatientHomeScreen>
                     isLoggingOut: isLoggingOut,
                     onBack: () => _selectTab(_doctorsTab),
                   ),
-            const V2Localized(
-              child: V2Surface(child: MedicinesAnnouncementScreen()),
+            V2Localized(
+              child: V2Surface(
+                child: MedicinesAnnouncementScreen(
+                  patientId: _isGuest
+                      ? null
+                      : Supabase.instance.client.auth.currentUser?.id,
+                  onLogin: () => openLogin(context, useV2: true),
+                ),
+              ),
             ),
           ],
         ),

@@ -18,6 +18,7 @@ import {
   ImagePlus,
   LayoutDashboard,
   LogOut,
+  PackageSearch,
   ReceiptText,
   Search,
   ShieldCheck,
@@ -32,6 +33,7 @@ import DoctorDetailsDialog from "./components/doctor-details-dialog";
 import StorageImage from "./components/storage-image";
 import DoctorWithdrawals from "./components/doctor-withdrawals";
 import Announcements from "./components/announcements";
+import MedicinesInterest from "./components/medicines-interest";
 import WalletPaymentSettings from "./components/wallet-payment-settings";
 
 type U = {
@@ -136,6 +138,7 @@ type T =
   | "manual-topups"
   | "doctor-withdrawals"
   | "announcements"
+  | "medicines-interest"
   | "payment-qr"
   | "wallets"
   | "followups"
@@ -159,6 +162,7 @@ const tabs: [T, string, React.ReactNode][] = [
   ["manual-topups", "Manual top-ups", <ReceiptText />],
   ["doctor-withdrawals", "Doctor withdrawals", <Banknote />],
   ["announcements", "Announcements", <BellRing />],
+  ["medicines-interest", "Medicines interest", <PackageSearch />],
   ["payment-qr", "Payment accounts", <ImagePlus />],
   ["wallets", "Wallets & settlements", <WalletCards />],
   ["followups", "Follow-ups", <CalendarClock />],
@@ -227,7 +231,7 @@ export default function Home() {
     setD(await r.json());
   };
   useEffect(() => {
-    if (!s) return;
+    if (!s || t === "medicines-interest") return;
     const timer = setTimeout(() => void load(page, q, t), 250);
     return () => clearTimeout(timer);
   }, [s, page, q, t]);
@@ -322,6 +326,8 @@ export default function Home() {
           <DoctorWithdrawals token={s.access_token} />
         ) : t === "announcements" ? (
           <Announcements token={s.access_token} />
+        ) : t === "medicines-interest" ? (
+          <MedicinesInterest key={s.user.id} token={s.access_token} />
         ) : t === "payment-qr" ? (
           <WalletPaymentSettings token={s.access_token} />
         ) : t === "finance" ? (

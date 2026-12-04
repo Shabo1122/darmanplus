@@ -23,6 +23,7 @@ class ConsultationFixture {
   final receiptPaths = <String>{};
   final topUps = <Json>[];
   final ledger = <Json>[];
+  Json? medicinesInterest;
   double walletBalance = 500;
 
   final doctorProfile = <String, dynamic>{
@@ -257,6 +258,7 @@ class ConsultationFixture {
         'booking': booking,
         'messages': messages,
         'rating': rating,
+        'medicines_interest': medicinesInterest,
         'events': events,
       });
       return;
@@ -289,6 +291,7 @@ class ConsultationFixture {
       messages.clear();
       events.clear();
       rating = null;
+      medicinesInterest = null;
       respond(request, {'reset': true, 'autoplay': autoplay});
       return;
     }
@@ -388,6 +391,22 @@ class ConsultationFixture {
       respond(request, json, 201);
       return;
     }
+    if (path == '/rest/v1/medicines_delivery_interest' && method == 'POST') {
+      if (json['patient_id'] != patient ||
+          json['city'] is! String ||
+          json['needs'] is! List) {
+        respond(request, {'message': 'Invalid fixture interest'}, 400);
+        return;
+      }
+      medicinesInterest = {
+        'patient_id': patient,
+        'city': json['city'],
+        'needs': json['needs'],
+      };
+      request.response.statusCode = 201;
+      unawaited(request.response.close());
+      return;
+    }
     if (method == 'GET') {
       final records = switch (path) {
         '/rest/v1/users' => [patientProfile, doctorProfile],
@@ -395,6 +414,9 @@ class ConsultationFixture {
         '/rest/v1/chat_rooms' => [if (booking != null) room],
         '/rest/v1/chat_messages' => messages.reversed.toList(),
         '/rest/v1/video_call_invites' => <Json>[],
+        '/rest/v1/medicines_delivery_interest' => [
+          if (medicinesInterest case final row?) row,
+        ],
         _ => null,
       };
       if (records != null) {
@@ -516,9 +538,10 @@ const _reviewAccounts = [
   },
 ];
 
-Future<void> main() async {
-  final server = await HttpServer.bind(InternetAddress.loopbackIPv4, 38173);
-  stdout.writeln('Darman consultation fixture listening on 127.0.0.1:38173');
+Future<void> main(List<String> args) async {
+  final port = args.isEmpty ? 38173 : int.parse(args.single);
+  final server = await HttpServer.bind(InternetAddress.loopbackIPv4, port);
+  stdout.writeln('Darman consultation fixture listening on 127.0.0.1:$port');
   final fixture = ConsultationFixture();
   await for (final request in server) {
     unawaited(fixture.handle(request));
