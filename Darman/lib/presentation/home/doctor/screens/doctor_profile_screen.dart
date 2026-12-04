@@ -175,43 +175,24 @@ class _DoctorProfileScreenState extends State<DoctorProfileScreen> {
   }
 
   Future<void> _openDocument(String path) async {
-    final String url;
     try {
-      url = _repository.getDocumentPublicUrl(path);
-    } catch (e) {
-      _showSnack('Could not open document');
-      debugPrint('Failed to resolve public URL for $path: $e');
-      return;
-    }
-
-    final uri = Uri.tryParse(url);
-    if (uri == null || !uri.hasScheme) {
-      _showSnack('Invalid document link');
-      debugPrint('Document open failed — bad URL: $url');
-      return;
-    }
-
-    try {
-      final canOpenExternally = await canLaunchUrl(uri);
-      if (canOpenExternally) {
-        final launched = await launchUrl(
-          uri,
-          mode: LaunchMode.externalApplication,
-        );
-        if (launched) return;
+      final url = await _repository.getDocumentSignedUrl(path);
+      if (!mounted) return;
+      final uri = Uri.tryParse(url);
+      if (uri == null || uri.scheme != 'https') {
+        _showSnack('Invalid document link');
+        return;
       }
-
-      final launchedInApp = await launchUrl(
-        uri,
-        mode: LaunchMode.inAppBrowserView,
-      );
-      if (!launchedInApp) {
+      if (await canLaunchUrl(uri) &&
+          await launchUrl(uri, mode: LaunchMode.externalApplication)) {
+        return;
+      }
+      if (!mounted) return;
+      if (!await launchUrl(uri, mode: LaunchMode.inAppBrowserView)) {
         _showSnack('Could not open document');
-        debugPrint('All launch modes failed for: $url');
       }
-    } catch (e) {
+    } catch (_) {
       _showSnack('Could not open document');
-      debugPrint('Document open threw: $e');
     }
   }
 

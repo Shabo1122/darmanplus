@@ -77,17 +77,22 @@ export async function GET(
   if (peopleError) return NextResponse.json({ error: peopleError.message }, { status: 500 });
 
   const personById = new Map((people ?? []).map((person) => [person.uid, person]));
-  const documents = (doctor.doctor_documents ?? []).map((path: string) => ({
-    path,
-    url: client.storage.from("doctor-documents").getPublicUrl(path).data.publicUrl,
-  }));
+  const paths: string[] = (doctor.doctor_documents ?? []).filter((path: unknown) =>
+    typeof path === "string" && path.startsWith(id + "/") &&
+    path.split("/").every(part => part && part !== "." && part !== "..")
+  );
+  const signed = paths.length
+    ? await client.storage.from("doctor-documents").createSignedUrls(paths, 300)
+    : { data: [] };
+  const urlByPath = new Map((signed.data ?? []).map(item => [item.path, item.signedUrl]));
+  const documents = paths.map(path => ({ path, url: urlByPath.get(path) ?? null }));
 
   return NextResponse.json({
     doctor: { ...doctor, documents },
     bookings: (bookingsResult.data ?? []).map((booking) => ({ ...booking, patient: personById.get(booking.patient_id) ?? null })),
     ratings: (ratingsResult.data ?? []).map((rating) => ({ ...rating, patient: personById.get(rating.patient_id) ?? null })),
     transactions: walletResult.data ?? [],
-  });
+  }, { headers: { "Cache-Control": "private, no-store" } });
 }
 
 function b64url(value: string | Buffer) {

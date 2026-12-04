@@ -70,7 +70,7 @@ class DoctorRepository {
               fileOptions: const FileOptions(
                 contentType: 'application/pdf',
                 upsert: false,
-                cacheControl: '31536000',
+                cacheControl: '0',
               ),
             );
 

@@ -6,7 +6,7 @@ import { ArrowLeft, BadgeCheck, CalendarDays, Check, CircleCheck, CircleDollarSi
 import StorageImage from "./storage-image";
 
 type Detail = {
-  doctor: Record<string, unknown> & { uid: string; name: string; profile_image: string | null; is_doctor_verified: boolean; is_available: boolean; doctor_documents: string[]; documents: { path: string; url: string }[] };
+  doctor: Record<string, unknown> & { uid: string; name: string; profile_image: string | null; is_doctor_verified: boolean; is_available: boolean; doctor_documents: string[]; documents: { path: string; url: string | null }[] };
   bookings: Booking[];
   ratings: Rating[];
   transactions: Transaction[];
@@ -145,7 +145,7 @@ function Profile({ data, token, verify, requestUnverify, requestDelete, verifyin
   </>;
 }
 
-function DocumentList({ doctorId, documents, token, onReplaced }: { doctorId: string; documents: { path: string; url: string }[]; token: string; onReplaced: () => Promise<void> }) {
+function DocumentList({ doctorId, documents, token, onReplaced }: { doctorId: string; documents: { path: string; url: string | null }[]; token: string; onReplaced: () => Promise<void> }) {
   const [busy, setBusy] = useState("");
   const [message, setMessage] = useState("");
   const replace = async (path: string, file?: File) => {
@@ -161,7 +161,7 @@ function DocumentList({ doctorId, documents, token, onReplaced }: { doctorId: st
     } catch (cause) { setMessage(cause instanceof Error ? cause.message : "Document could not be replaced."); }
     finally { setBusy(""); }
   };
-  return <div className="documents document-manager">{documents.map((document, index) => <div className="document-item" key={document.path}><a href={document.url} target="_blank" rel="noreferrer"><FileText /><span>Document {index + 1}<small>{document.path.split("/").pop()}</small></span><ExternalLink /></a><label className="replace-document"><input type="file" accept="application/pdf,image/jpeg,image/png" disabled={busy === document.path} onChange={event => { void replace(document.path, event.target.files?.[0]); event.currentTarget.value = ""; }} />{busy === document.path ? "Replacing…" : "Replace document"}</label></div>)}{message && <p className="document-message">{message}</p>}</div>;
+  return <div className="documents document-manager">{documents.map((document, index) => <div className="document-item" key={document.path}>{document.url ? <a href={document.url} target="_blank" rel="noreferrer"><FileText /><span>Document {index + 1}<small>{document.path.split("/").pop()}</small></span><ExternalLink /></a> : <span>Document {index + 1} unavailable. Refresh to try again.</span>}<label className="replace-document"><input type="file" accept="application/pdf,image/jpeg,image/png" disabled={busy === document.path} onChange={event => { void replace(document.path, event.target.files?.[0]); event.currentTarget.value = ""; }} />{busy === document.path ? "Replacing…" : "Replace document"}</label></div>)}{message && <p className="document-message">{message}</p>}</div>;
 }
 
 function Metric({ icon, label, value, helper }: { icon: React.ReactNode; label: string; value: string; helper?: string }) { return <article><i>{icon}</i><span><small>{label}</small><strong>{value}</strong>{helper && <em>{helper}</em>}</span></article>; }

@@ -169,10 +169,8 @@ class DoctorProfileRepository {
     }
   }
 
-  /// Returns the public URL for a document path (e.g. "uid/172837...9_0.pdf")
-  /// stored in the public doctor-documents bucket. Synchronous — no network call.
-  String getDocumentPublicUrl(String path) {
-    return _supabase.storage.from('doctor-documents').getPublicUrl(path);
+  Future<String> getDocumentSignedUrl(String path) {
+    return _supabase.storage.from('doctor-documents').createSignedUrl(path, 300);
   }
 
   /// Updates the doctor's online/offline availability status.
