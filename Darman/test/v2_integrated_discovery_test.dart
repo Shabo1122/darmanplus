@@ -222,6 +222,106 @@ void main() {
     expect(find.text('Dr. Radiology Example'), findsNothing);
   });
 
+  testWidgets(
+    'discovery profile shortcut follows the signed-in profile photo',
+    (tester) async {
+      const patient = 'header-photo-patient';
+      const uploadedPhoto =
+          'http://127.0.0.1:9/storage/patient-avatars/test.jpg?v=2';
+      String? photoUrl;
+      final now = DateTime.now().toUtc();
+      doctorFixtureBackend = (request) async {
+        final payload = switch (request.url.path) {
+          '/rest/v1/users' => {
+            'uid': patient,
+            'role': 'patient',
+            'name': 'Photo Fixture',
+            'phone': '+920000000000',
+            'is_profile_completed': true,
+            'profile_image': photoUrl,
+            'wallet_balance': 500,
+          },
+          '/rest/v1/bookings' ||
+          '/rest/v1/rpc/get_my_wallet_transactions' => [],
+          '/functions/v1/public-doctors' => {'doctors': []},
+          '/functions/v1/create-manual-wallet-top-up' => {'requests': []},
+          '/auth/v1/logout' => null,
+          _ => throw StateError(
+            'Unexpected profile fixture request: ${request.url.path}',
+          ),
+        };
+        return http.Response(
+          payload == null ? '' : jsonEncode(payload),
+          payload == null ? 204 : 200,
+          headers: {'content-type': 'application/json'},
+          request: request,
+        );
+      };
+      final auth = Supabase.instance.client.auth;
+      final claims = base64Url
+          .encode(
+            utf8.encode(
+              jsonEncode({
+                'sub': patient,
+                'exp':
+                    now.add(const Duration(hours: 1)).millisecondsSinceEpoch ~/
+                    1000,
+              }),
+            ),
+          )
+          .replaceAll('=', '');
+      await auth.setInitialSession(
+        jsonEncode({
+          'access_token': 'e30.$claims.Zml4dHVyZQ',
+          'refresh_token': 'fixture',
+          'token_type': 'bearer',
+          'user': {
+            'id': patient,
+            'aud': 'authenticated',
+            'created_at': now.toIso8601String(),
+          },
+        }),
+      );
+      addTearDown(() async {
+        await auth.signOut(scope: SignOutScope.local);
+        doctorFixtureBackend = null;
+      });
+      FlutterSecureStorage.setMockInitialValues({});
+      await tester.pumpWidget(const MaterialApp(home: PatientHomeScreen()));
+      final header = find.byType(V2DiscoveryHeader);
+      await _waitForFixture(tester, header);
+      expect(tester.widget<V2DiscoveryHeader>(header).profileImage, isNull);
+      expect(
+        find.descendant(
+          of: header,
+          matching: find.byWidgetPredicate(
+            (widget) => widget is V2Artwork && widget.name == 'profile',
+          ),
+        ),
+        findsOneWidget,
+      );
+
+      photoUrl = uploadedPhoto;
+      await tester.tap(find.bySemanticsLabel('My profile'));
+      await _waitForFixture(tester, find.bySemanticsLabel('Profile photo'));
+      await tester.tap(find.bySemanticsLabel('Back'));
+      await _waitForFixture(tester, header);
+      final image = tester.widget<V2DiscoveryHeader>(header).profileImage;
+      expect(image, isA<CachedNetworkImageProvider>());
+      expect((image as CachedNetworkImageProvider).url, uploadedPhoto);
+      expect(
+        find.descendant(of: header, matching: find.byType(V2Avatar)),
+        findsOneWidget,
+      );
+      expect(tester.takeException(), isNull);
+
+      await tester.pumpWidget(const SizedBox.shrink());
+      final disconnect = Supabase.instance.client.realtime.disconnect();
+      await tester.pump(const Duration(seconds: 7));
+      await disconnect;
+    },
+  );
+
   testWidgets('Persian discovery shows a doctor name and fee in RTL', (
     tester,
   ) async {

@@ -27,12 +27,14 @@ class PatientProfileScreen extends StatefulWidget {
     required this.isLoggingOut,
     required this.onBack,
     this.refreshToken = 0,
+    this.onProfileLoaded,
   });
 
   final Future<void> Function() onLogout;
   final bool isLoggingOut;
   final VoidCallback onBack;
   final int refreshToken;
+  final ValueChanged<UserModel>? onProfileLoaded;
 
   @override
   State<PatientProfileScreen> createState() => _PatientProfileScreenState();
@@ -43,6 +45,7 @@ class _PatientProfileScreenState extends State<PatientProfileScreen> {
   UserModel? _patient;
   bool _loading = true;
   String? _error;
+  int _profileLoad = 0;
 
   @override
   void initState() {
@@ -57,6 +60,7 @@ class _PatientProfileScreenState extends State<PatientProfileScreen> {
   }
 
   Future<void> _load() async {
+    final load = ++_profileLoad;
     if (mounted) {
       setState(() {
         _loading = true;
@@ -65,13 +69,14 @@ class _PatientProfileScreenState extends State<PatientProfileScreen> {
     }
     try {
       final patient = await _repository.getPatientProfile();
-      if (!mounted) return;
+      if (!mounted || load != _profileLoad) return;
       setState(() {
         _patient = patient;
         _loading = false;
       });
+      widget.onProfileLoaded?.call(patient);
     } catch (error) {
-      if (!mounted) return;
+      if (!mounted || load != _profileLoad) return;
       setState(() {
         _error = AppErrorMessage.from(error);
         _loading = false;

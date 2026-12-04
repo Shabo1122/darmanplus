@@ -15,6 +15,7 @@ class V2DiscoveryHeader extends StatelessWidget {
     required this.profileLabel,
     required this.onSearch,
     required this.onProfile,
+    this.profileImage,
     this.showBackground = true,
   });
 
@@ -22,9 +23,12 @@ class V2DiscoveryHeader extends StatelessWidget {
   final String profileLabel;
   final VoidCallback onSearch;
   final VoidCallback onProfile;
+  final ImageProvider? profileImage;
   final bool showBackground;
 
   static const _actionExtent = 44.0;
+  static const _profileDiameter = 38.0;
+  static const _profileFallback = V2Artwork('profile', width: 22);
   static const _actionEndInset = 2.0;
   static const controlsWidth = 2 * _actionExtent + _actionEndInset;
 
@@ -62,9 +66,16 @@ class V2DiscoveryHeader extends StatelessWidget {
                     label: profileLabel,
                     onPressed: onProfile,
                     fill: V2Colors.surface,
-                    art: const V2Artwork('profile', width: 22),
+                    art: profileImage == null
+                        ? _profileFallback
+                        : V2Avatar(
+                            diameter: _profileDiameter,
+                            background: V2Colors.surface,
+                            image: profileImage,
+                            fallback: _profileFallback,
+                          ),
                     extent: _actionExtent,
-                    visualSize: 38,
+                    visualSize: _profileDiameter,
                   ),
                 ],
               ),

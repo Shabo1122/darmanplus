@@ -76,12 +76,25 @@ class _PatientHomeScreenState extends State<PatientHomeScreen>
   int _currentTabIndex = 0;
   int _walletRefreshToken = 0;
   int _profileRefreshToken = 0;
+  ({String owner, String url})? _profilePhoto;
 
   bool get _isGuest =>
       widget.loadGuestCatalogue != null ||
       Supabase.instance.client.auth.currentUser == null;
   Future<List<UserModel>> _fetchDoctors() =>
       widget.loadGuestCatalogue?.call() ?? _patientRepository.getAllDoctors();
+
+  void _onProfileLoaded(UserModel patient) {
+    if (_isGuest ||
+        patient.uid != Supabase.instance.client.auth.currentUser?.id) {
+      return;
+    }
+    final url = patient.profileImage?.trim();
+    final photo = url == null || url.isEmpty
+        ? null
+        : (owner: patient.uid, url: url);
+    if (photo != _profilePhoto) setState(() => _profilePhoto = photo);
+  }
 
   @override
   void initState() {
@@ -422,6 +435,7 @@ class _PatientHomeScreenState extends State<PatientHomeScreen>
                   )
                 : PatientProfileScreen(
                     refreshToken: _profileRefreshToken,
+                    onProfileLoaded: _onProfileLoaded,
                     onLogout: _logout,
                     isLoggingOut: isLoggingOut,
                     onBack: () => _selectTab(_doctorsTab),
@@ -514,6 +528,13 @@ class _PatientHomeScreenState extends State<PatientHomeScreen>
 
   Widget _discovery(BuildContext context) {
     final strings = V2Strings.of(context);
+    final photo = _profilePhoto;
+    final profileImage =
+        photo != null &&
+            !_isGuest &&
+            photo.owner == Supabase.instance.client.auth.currentUser?.id
+        ? CachedNetworkImageProvider(photo.url)
+        : null;
     final filter = DoctorDiscoveryFilter(
       _searchController.text,
       specialty: _specialty?.code,
@@ -529,6 +550,7 @@ class _PatientHomeScreenState extends State<PatientHomeScreen>
             profileLabel: strings['profile'],
             onSearch: () => _setSearchExpanded(true),
             onProfile: () => _selectTab(_profileTab),
+            profileImage: profileImage,
             showBackground: false,
           ),
           searchField: V2SearchField(
