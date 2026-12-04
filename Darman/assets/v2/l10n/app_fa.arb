@@ -99,6 +99,7 @@
   "attach": "پیوست عکس یا سند",
   "allowRecentPhotos": "اجازه دسترسی به عکس‌های اخیر",
   "browsePhotos": "مرور عکس‌ها",
+  "previewPhotos": "پیش‌نمایش عکس‌ها",
   "noRecentPhotos": "عکس اخیری وجود ندارد",
   "recentPhoto": "عکس اخیر {number}",
   "voiceGestureHint": "برای ضبط بدون نگه داشتن ضربه بزنید، یا برای ضبط نگه دارید و برای ارسال رها کنید",

@@ -3,7 +3,7 @@ description: "A doctor booking app"
 publish_to: 'none'
 
 
-version: 2.0.0+20
+version: 2.0.0+21
 
 environment:
   sdk: ^3.11.4
@@ -30,6 +30,8 @@ dependencies:
   url_launcher: ^6.3.2
   record: ^6.2.1
   image_picker: ^1.2.3
+  image_picker_android: ^0.8.13+17
+  image_picker_platform_interface: ^2.11.1
   video_compress: ^3.1.4
   gal: ^2.3.2
   uuid: ^4.6.0

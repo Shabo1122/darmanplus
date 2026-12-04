@@ -108,6 +108,7 @@
   "documentDownloadFailed": "Could not download this document.",
   "allowRecentPhotos": "Allow access to recent photos",
   "browsePhotos": "Browse photos",
+  "previewPhotos": "Preview photos",
   "noRecentPhotos": "No recent photos",
   "recentPhoto": "Recent photo {number}",
   "voiceGestureHint": "Tap for hands-free recording, or hold to record and release to send",

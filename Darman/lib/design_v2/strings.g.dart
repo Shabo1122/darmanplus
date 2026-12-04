@@ -114,6 +114,7 @@ const v2Translations = <String, Map<String, String>>{
     "documentDownloadFailed": "Could not download this document.",
     "allowRecentPhotos": "Allow access to recent photos",
     "browsePhotos": "Browse photos",
+    "previewPhotos": "Preview photos",
     "noRecentPhotos": "No recent photos",
     "recentPhoto": "Recent photo {number}",
     "voiceGestureHint":
@@ -689,6 +690,7 @@ const v2Translations = <String, Map<String, String>>{
     "attach": "پیوست عکس یا سند",
     "allowRecentPhotos": "اجازه دسترسی به عکس‌های اخیر",
     "browsePhotos": "مرور عکس‌ها",
+    "previewPhotos": "پیش‌نمایش عکس‌ها",
     "noRecentPhotos": "عکس اخیری وجود ندارد",
     "recentPhoto": "عکس اخیر {number}",
     "voiceGestureHint":
@@ -1269,6 +1271,7 @@ const v2Translations = <String, Map<String, String>>{
     "attach": "تصویر یا دستاویز منسلک کریں",
     "allowRecentPhotos": "حالیہ تصاویر تک رسائی دیں",
     "browsePhotos": "تصاویر دیکھیں",
+    "previewPhotos": "تصاویر کا پیش منظر",
     "noRecentPhotos": "کوئی حالیہ تصویر نہیں",
     "recentPhoto": "حالیہ تصویر {number}",
     "voiceGestureHint":

@@ -106,6 +106,26 @@ if ($LASTEXITCODE -ne 0) { throw 'Could not prepare offline font assets for lega
 
 $mainManifest = Join-Path $stage 'android/app/src/main/AndroidManifest.xml'
 $manifest = [IO.File]::ReadAllText($mainManifest)
+$pickerService = 'com.android.photopicker.core.embedded.EmbeddedService.BIND'
+if (!$manifest.Contains($pickerService)) {
+    $manifest = $manifest.Replace('<queries>', "<queries>`n        <intent><action android:name=`"$pickerService`" /></intent>")
+}
+$kotlinRoot = Join-Path $stage 'android/app/src/main/kotlin/com/user/darman'
+Copy-Item -LiteralPath (Join-Path $source 'android/app/src/main/kotlin/com/user/darman/ChatPhotoPicker.kt') -Destination $kotlinRoot -Force
+[IO.File]::WriteAllText((Join-Path $kotlinRoot 'v2development/MainActivity.kt'), @'
+package com.user.darman.v2development
+
+import com.user.darman.ChatPhotoPicker
+import io.flutter.embedding.android.FlutterActivity
+import io.flutter.embedding.engine.FlutterEngine
+
+class MainActivity : FlutterActivity() {
+    override fun configureFlutterEngine(flutterEngine: FlutterEngine) {
+        super.configureFlutterEngine(flutterEngine)
+        ChatPhotoPicker.register(this, flutterEngine)
+    }
+}
+'@)
 $manifest = $manifest.Replace('android:label="v2development"', 'android:label="Darman V2 Development"')
 $manifest = $manifest.Replace('xmlns:android="http://schemas.android.com/apk/res/android">', 'xmlns:android="http://schemas.android.com/apk/res/android" xmlns:tools="http://schemas.android.com/tools">')
 $plainInternet = '    <uses-permission android:name="android.permission.INTERNET" />'

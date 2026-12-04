@@ -17,6 +17,7 @@ import 'package:darmaan/core/utils/auth_navigator.dart';
 import 'package:darmaan/design_v2/chat.dart';
 import 'package:darmaan/design_v2/foundation.dart';
 import 'package:darmaan/design_v2/localization.dart';
+import 'package:darmaan/presentation/home/chat/chat_android_attachment_tray.dart';
 import 'package:darmaan/presentation/home/chat/chat_repository.dart';
 import 'package:darmaan/presentation/home/chat/chat_attachment_tray.dart';
 import 'package:darmaan/presentation/home/chat/chat_document_message.dart';
@@ -926,56 +927,136 @@ class _ChatRoomScreenState extends State<ChatRoomScreen>
           );
           return;
         }
-        final strings = V2Strings.forLocale(V2LocaleHost.of(context)?.value);
-        final confirmed = await showDialog<bool>(
-          context: context,
-          builder: (dialogContext) => Dialog(
-            child: Padding(
-              padding: const EdgeInsets.all(16),
-              child: Column(
-                mainAxisSize: MainAxisSize.min,
-                spacing: 12,
+        final mime = await asset.mimeTypeAsync;
+        if (!mounted || !_canUseComposer) return;
+        await _previewAndSendPhotos([XFile(file.path, mimeType: mime)]);
+      }, closeTray: false);
+
+  Future<void> _pickAndroidGallery() => _pickAttachment(() async {
+    final photos = await pickChatPhotosOnAndroid();
+    await _previewAndSendPhotos(photos);
+  });
+
+  void _previewEmbeddedPhotos(List<XFile> photos) {
+    if (_pickingAttachment ||
+        _sending ||
+        !_attachmentsOpen ||
+        !_canUseComposer) {
+      unawaited(_discardPhotoCopies(photos));
+      return;
+    }
+    final wasExpanded = _attachmentsExpanded;
+    unawaited(
+      _pickAttachment(() async {
+        final sent = await _previewAndSendPhotos(photos);
+        if (!sent && mounted && _canUseComposer) {
+          setState(() {
+            _attachmentsOpen = true;
+            _attachmentsExpanded = wasExpanded;
+          });
+        }
+      }),
+    );
+  }
+
+  Future<void> _discardPhotoCopies(List<XFile> photos) async {
+    for (final photo in photos) {
+      try {
+        await File(photo.path).delete();
+      } on FileSystemException {
+        // The app cache may already have been trimmed.
+      }
+    }
+  }
+
+  Future<bool> _previewAndSendPhotos(List<XFile> photos) async {
+    if (photos.isEmpty) return false;
+    final temporary = Platform.isAndroid;
+    if (!mounted || !_canUseComposer) {
+      if (temporary) await _discardPhotoCopies(photos);
+      return false;
+    }
+    final strings = V2Strings.forLocale(V2LocaleHost.of(context)?.value);
+    final confirmed = await showDialog<bool>(
+      context: context,
+      builder: (dialogContext) => Dialog(
+        child: Padding(
+          padding: const EdgeInsets.all(16),
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            spacing: 12,
+            children: [
+              ConstrainedBox(
+                constraints: BoxConstraints(
+                  maxHeight: MediaQuery.sizeOf(dialogContext).height * .55,
+                ),
+                child: ClipRRect(
+                  borderRadius: BorderRadius.circular(14),
+                  child: photos.length == 1
+                      ? Image.file(
+                          File(photos.single.path),
+                          fit: BoxFit.contain,
+                        )
+                      : PageView.builder(
+                          itemCount: photos.length,
+                          itemBuilder: (context, index) => Column(
+                            spacing: 8,
+                            children: [
+                              Expanded(
+                                child: Image.file(
+                                  File(photos[index].path),
+                                  fit: BoxFit.contain,
+                                ),
+                              ),
+                              Text(
+                                '${index + 1} / ${photos.length}',
+                                style: v2Type(13, 18, color: V2Colors.detail),
+                              ),
+                            ],
+                          ),
+                        ),
+                ),
+              ),
+              Row(
+                spacing: 8,
                 children: [
-                  ConstrainedBox(
-                    constraints: BoxConstraints(
-                      maxHeight: MediaQuery.sizeOf(dialogContext).height * .55,
-                    ),
-                    child: ClipRRect(
-                      borderRadius: BorderRadius.circular(14),
-                      child: Image.file(file, fit: BoxFit.contain),
+                  Expanded(
+                    child: V2PrimaryButton(
+                      label: strings['cancel'],
+                      fill: V2Colors.field,
+                      foreground: V2Colors.ink,
+                      onPressed: () => Navigator.pop(dialogContext, false),
                     ),
                   ),
-                  Row(
-                    spacing: 8,
-                    children: [
-                      Expanded(
-                        child: V2PrimaryButton(
-                          label: strings['cancel'],
-                          fill: V2Colors.field,
-                          foreground: V2Colors.ink,
-                          onPressed: () => Navigator.pop(dialogContext, false),
-                        ),
-                      ),
-                      Expanded(
-                        child: V2PrimaryButton(
-                          label: strings['send'],
-                          onPressed: () => Navigator.pop(dialogContext, true),
-                        ),
-                      ),
-                    ],
+                  Expanded(
+                    child: V2PrimaryButton(
+                      label: strings['send'],
+                      onPressed: () => Navigator.pop(dialogContext, true),
+                    ),
                   ),
                 ],
               ),
-            ),
+            ],
           ),
-        );
-        if (!mounted || confirmed != true || !_canUseComposer) return;
-        final name = file.uri.pathSegments.last;
-        final mime = await asset.mimeTypeAsync ?? _mimeForFileName(name);
-        if (!mounted || !_canUseComposer) return;
-        _closeAttachments();
-        await _sendFile(file, MessageType.image, name, mime);
-      }, closeTray: false);
+        ),
+      ),
+    );
+    if (!mounted || confirmed != true || !_canUseComposer) {
+      if (temporary) await _discardPhotoCopies(photos);
+      return false;
+    }
+    _closeAttachments();
+    for (final photo in photos) {
+      if (!mounted || !_canUseComposer) break;
+      await _sendFile(
+        File(photo.path),
+        MessageType.image,
+        photo.name,
+        photo.mimeType ?? _mimeForFileName(photo.name),
+      );
+    }
+    return true;
+  }
 
   // ===========================================================================
   // SEND ATTACHMENT
@@ -2780,6 +2861,15 @@ class _ChatRoomScreenState extends State<ChatRoomScreen>
     final height = _attachmentsExpanded
         ? available
         : compact.clamp(0.0, available).toDouble();
+    void expand() => setState(() => _attachmentsExpanded = true);
+    void collapse() {
+      if (_attachmentsExpanded) {
+        setState(() => _attachmentsExpanded = false);
+      } else {
+        _closeAttachments();
+      }
+    }
+
     return Padding(
       padding: const EdgeInsets.symmetric(horizontal: 8),
       child: SafeArea(
@@ -2792,21 +2882,32 @@ class _ChatRoomScreenState extends State<ChatRoomScreen>
                 : V2ChatReveal.duration,
             height: height,
             curve: Curves.easeInOutCubic,
-            child: ChatAttachmentTray(
-              expanded: _attachmentsExpanded,
-              onExpand: () => setState(() => _attachmentsExpanded = true),
-              onCollapse: () {
-                if (_attachmentsExpanded) {
-                  setState(() => _attachmentsExpanded = false);
-                } else {
-                  _closeAttachments();
-                }
-              },
-              onCamera: () => _pickImage(ImageSource.camera),
-              onGallery: () => _pickImage(ImageSource.gallery),
-              onDocument: _pickDocument,
-              onPhoto: _previewRecentPhoto,
-            ),
+            child: Platform.isAndroid
+                ? ChatAndroidAttachmentTray(
+                    expanded: _attachmentsExpanded,
+                    onExpand: expand,
+                    onCollapse: collapse,
+                    onCamera: () => _pickImage(ImageSource.camera),
+                    onGallery: _pickAndroidGallery,
+                    onDocument: _pickDocument,
+                    onPhotos: _previewEmbeddedPhotos,
+                    onPhotoError: (tooLarge) => _showError(
+                      ChatException(
+                        tooLarge
+                            ? 'This file must be smaller than 15 MB.'
+                            : 'This attachment is no longer available.',
+                      ),
+                    ),
+                  )
+                : ChatAttachmentTray(
+                    expanded: _attachmentsExpanded,
+                    onExpand: expand,
+                    onCollapse: collapse,
+                    onCamera: () => _pickImage(ImageSource.camera),
+                    onGallery: () => _pickImage(ImageSource.gallery),
+                    onDocument: _pickDocument,
+                    onPhoto: _previewRecentPhoto,
+                  ),
           ),
         ),
       ),
