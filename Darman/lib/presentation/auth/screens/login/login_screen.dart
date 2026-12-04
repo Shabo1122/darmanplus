@@ -579,18 +579,21 @@ const int _kMaxE164Digits = 15;
 const int _kMinGenericNationalDigits = 6;
 
 class LoginScreen extends StatefulWidget {
-  const LoginScreen({super.key, this.modal = false});
+  const LoginScreen({super.key, this.modal = false, this.openStore = false});
   final bool modal;
+  final bool openStore;
 
-  static Future<void> showV2(BuildContext context) =>
+  static Future<void> showV2(BuildContext context, {bool openStore = false}) =>
       showModalBottomSheet<void>(
         context: context,
         useSafeArea: true,
         isScrollControlled: true,
         backgroundColor: Colors.transparent,
         barrierColor: V2AuthSheet.scrim,
-        builder: (_) => const V2Localized(
-          child: V2Surface(child: LoginScreen(modal: true)),
+        builder: (_) => V2Localized(
+          child: V2Surface(
+            child: LoginScreen(modal: true, openStore: openStore),
+          ),
         ),
       );
 
@@ -878,6 +881,7 @@ class _LoginScreenState extends State<LoginScreen>
           final String phone => OtpVerificationScreen(
             phoneNumber: phone,
             preferredRole: _doctorRegistration ? UserRole.doctor : null,
+            openStore: widget.openStore,
             onEditNumber: () => setState(() => _pendingOtpPhone = null),
           ),
           null => V2AuthSheet(

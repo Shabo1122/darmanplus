@@ -173,3 +173,48 @@
 }
 
 .medicine-interest-pagination { padding: 12px 16px; }
+
+.store-interest-overview {
+  margin: 16px 16px 0;
+  padding-bottom: 12px;
+  border-bottom: 1px solid #e9eef4;
+  color: #45566d;
+  font-size: 13px;
+}
+
+.store-interest-overview dl, .store-interest-breakdowns {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(185px, 1fr));
+  gap: 10px;
+  margin: 0 0 10px;
+}
+
+.store-interest-overview dl div {
+  padding: 12px;
+  background: #f5f7fa;
+  border-radius: 9px;
+}
+
+.store-interest-overview dd {
+  margin: 4px 0 0;
+  font-size: 24px;
+  font-weight: 600;
+  color: #1c2c43;
+}
+
+.store-interest-overview summary { cursor: pointer; }
+.store-interest-breakdowns { margin-top: 10px; }
+.store-interest-breakdowns h2 { font-size: 14px; }
+.store-interest-breakdowns p { margin: 4px 0; }
+.store-interest-breakdowns ul { list-style: none; padding: 0; }
+.store-interest-breakdowns li { display: flex; justify-content: space-between; gap: 8px; padding: 5px 0; }
+.store-interest-status {
+  white-space: nowrap;
+  padding: 3px 7px;
+  border-radius: 5px;
+  background: #f2f4f7;
+  color: #53637a;
+  font-size: 12px;
+}
+.store-interest-status[data-active="true"] { background: #edf7f1; color: #1c6444; }
+.medicine-interest-table table { min-width: 820px; }

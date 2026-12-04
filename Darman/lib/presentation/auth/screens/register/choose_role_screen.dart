@@ -14,7 +14,13 @@ import 'package:darmaan/widgets/auth_customer_care_button.dart';
 import 'doctor_document_screen.dart';
 
 class ChooseRoleScreen extends StatefulWidget {
-  const ChooseRoleScreen({super.key, this.preselectedRole, this.useV2 = true});
+  const ChooseRoleScreen({
+    super.key,
+    this.preselectedRole,
+    this.useV2 = true,
+    this.openStore = false,
+  });
+  final bool openStore;
   final UserRole? preselectedRole;
   final bool useV2;
 
@@ -53,7 +59,10 @@ class _ChooseRoleScreenState extends State<ChooseRoleScreen> {
         // A new patient completes their identity before entering the app.
         Navigator.pushAndRemoveUntil(
           context,
-          MaterialPageRoute(builder: (_) => const PatientProfileSetupScreen()),
+          MaterialPageRoute(
+            builder: (_) =>
+                PatientProfileSetupScreen(openStore: widget.openStore),
+          ),
           (route) => false,
         );
       } else {

@@ -1269,7 +1269,7 @@ void main() {
     await tester.pumpAndSettle();
     expect(find.text('Log in to view your wallet'), findsOneWidget);
     expect(find.bySemanticsLabel('Back'), findsNothing);
-    expect(find.bySemanticsLabel('Medicines'), findsOneWidget);
+    expect(find.bySemanticsLabel('Store'), findsOneWidget);
     await tester.tap(find.bySemanticsLabel('Log in'));
     await tester.pumpAndSettle();
     expect(find.byType(V2AuthSheet), findsOneWidget);
@@ -1323,20 +1323,17 @@ void main() {
     await _capture(tester, key, 'portrait');
     await tester.tapAt(const Offset(10, 120));
     await tester.pumpAndSettle();
-    await tester.tap(find.bySemanticsLabel('Medicines'));
+    await tester.tap(find.bySemanticsLabel('Store'));
     await tester.pumpAndSettle();
-    expect(find.text('Delivery coming soon'), findsOneWidget);
+    expect(find.text('Coming soon to your doorstep.'), findsOneWidget);
     expect(find.bySemanticsLabel('Back'), findsNothing);
-    expect(
-      find.widgetWithText(V2Tap, 'Log in to share interest'),
-      findsOneWidget,
-    );
+    expect(find.widgetWithText(V2Tap, 'Let me know'), findsOneWidget);
     await _capture(tester, key, 'medicines');
     expect(tester.takeException(), isNull);
   });
 
   testWidgets(
-    'Medicines saves and reloads interest for the signed-in patient',
+    'Store saves, reloads and withdraws interest for the signed-in patient',
     (tester) async {
       const patient = 'medicines-interest-fixture';
       const locale = Locale('fa');
@@ -1390,20 +1387,28 @@ void main() {
           request: request,
         );
         if (request.url.path == '/auth/v1/logout') return respond(204);
-        expect(request.url.path, '/rest/v1/medicines_delivery_interest');
         if (request.method == 'GET') {
+          expect(request.url.path, '/rest/v1/medicines_delivery_interest');
           expect(request.url.queryParameters['patient_id'], 'eq.$patient');
           return respond(200, [if (saved != null) saved]);
         }
         expect(request.method, 'POST');
-        expect(
-          request.headers['prefer'],
-          contains('resolution=merge-duplicates'),
-        );
+        if (request.url.path.endsWith('/withdraw_store_interest')) {
+          saved!['store_withdrawn_at'] = '2026-12-04T00:02:00Z';
+          return respond(204);
+        }
+        expect(request.url.path, '/rest/v1/rpc/save_store_interest');
         if (unavailable)
           return respond(503, {'message': 'Fixture is unavailable'});
-        saved = jsonDecode(request.body) as Map<String, dynamic>;
-        return respond(201);
+        final form = jsonDecode(request.body) as Map<String, dynamic>;
+        expect(form.keys, unorderedEquals(['p_city', 'p_categories']));
+        saved = {
+          'display_city': form['p_city'],
+          'store_categories': form['p_categories'],
+          'store_consented_at': '2026-12-04T00:01:00Z',
+          'store_withdrawn_at': null,
+        };
+        return respond(204);
       };
 
       await tester.pumpWidget(
@@ -1411,7 +1416,7 @@ void main() {
           child: MaterialApp(
             home: V2Localized(
               child: Scaffold(
-                body: MedicinesAnnouncementScreen(
+                body: StoreScreen(
                   patientId: patient,
                   onLogin: () => fail('This is the authenticated patient.'),
                 ),
@@ -1421,16 +1426,22 @@ void main() {
         ),
       );
       await tester.pumpAndSettle();
-      expect(find.text(strings['comingSoon']), findsOneWidget);
+      expect(find.text(strings['storeComingSoon']), findsOneWidget);
       Finder button(String key) => find.widgetWithText(V2Tap, strings[key]);
+      await tester.ensureVisible(button('medicinesInterestAction'));
       await tester.tap(button('medicinesInterestAction'));
       await tester.pumpAndSettle();
-      final submit = button('medicinesInterestSubmit');
+      final submit = find.descendant(
+        of: find.byType(V2SheetSurface),
+        matching: button('medicinesInterestSubmit'),
+      );
       expect(tester.widget<V2Tap>(submit).onTap, isNull);
       await tester.tap(
-        find.widgetWithText(FilterChip, strings['medicinesNeedEveryday']),
+        find.widgetWithText(FilterChip, strings['storeSkincare']),
       );
-      await tester.tap(find.widgetWithText(FilterChip, strings['cosmetics']));
+      await tester.tap(
+        find.widgetWithText(FilterChip, strings['storeMotherAndBaby']),
+      );
       final city = find.byType(TextField);
       tester.view.viewInsets = const FakeViewPadding(bottom: 235);
       await tester.enterText(city, '  زاهدان  ');
@@ -1448,9 +1459,10 @@ void main() {
       await tester.tap(submit);
       await tester.pumpAndSettle();
       expect(saved, {
-        'patient_id': patient,
-        'city': 'زاهدان',
-        'needs': ['everyday', 'cosmetics'],
+        'display_city': 'زاهدان',
+        'store_categories': ['skincare', 'mother_and_baby'],
+        'store_consented_at': '2026-12-04T00:01:00Z',
+        'store_withdrawn_at': null,
       });
       expect(find.text(strings['medicinesInterestSaved']), findsOneWidget);
       await tester.tap(button('medicinesInterestEdit'));
@@ -1459,11 +1471,20 @@ void main() {
       expect(
         tester
             .widget<FilterChip>(
-              find.widgetWithText(FilterChip, strings['cosmetics']),
+              find.widgetWithText(FilterChip, strings['storeMotherAndBaby']),
             )
             .selected,
         isTrue,
       );
+      final withdraw = find.widgetWithText(
+        TextButton,
+        strings['storeInterestWithdraw'],
+      );
+      await tester.ensureVisible(withdraw);
+      await tester.tap(withdraw);
+      await tester.pumpAndSettle();
+      expect(saved!['store_withdrawn_at'], isNotNull);
+      expect(button('medicinesInterestAction'), findsOneWidget);
       expect(tester.takeException(), isNull);
     },
   );
@@ -1654,9 +1675,9 @@ void main() {
           tester.view.padding = tester.view.viewPadding;
           tester.view.viewInsets = const FakeViewPadding();
           await tester.pumpAndSettle();
-          await tester.tap(find.bySemanticsLabel(strings['medicines']));
+          await tester.tap(find.bySemanticsLabel(strings['storeNav']));
           await tester.pumpAndSettle();
-          expect(find.text(strings['comingSoon']), findsOneWidget);
+          expect(find.text(strings['storeComingSoon']), findsOneWidget);
           expect(
             tester.takeException(),
             isNull,

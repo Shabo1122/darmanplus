@@ -21,9 +21,11 @@ class OtpVerificationScreen extends StatefulWidget {
     required this.phoneNumber,
     this.preferredRole,
     this.onEditNumber,
+    this.openStore = false,
   });
   final UserRole? preferredRole;
   final VoidCallback? onEditNumber;
+  final bool openStore;
   bool get useV2 => onEditNumber != null;
 
   @override
@@ -219,6 +221,7 @@ class _OtpVerificationScreenState extends State<OtpVerificationScreen> {
         context,
         preferredRole: widget.preferredRole,
         useV2RoleChoice: widget.useV2,
+        openStore: widget.openStore,
       );
     } catch (error) {
       if (!mounted) return;

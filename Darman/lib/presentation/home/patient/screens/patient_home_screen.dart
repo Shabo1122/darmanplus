@@ -12,6 +12,7 @@ import 'package:darmaan/presentation/auth/screens/login/splash_screen.dart';
 import 'package:darmaan/presentation/home/patient/repository/patient_repository.dart';
 import 'package:darmaan/presentation/home/patient/repository/doctor_discovery_filter.dart';
 import 'package:darmaan/presentation/home/patient/screens/medicines_announcement_screen.dart';
+import 'package:darmaan/presentation/auth/screens/login/login_screen.dart';
 import 'package:darmaan/presentation/home/patient/screens/doctor_details_screen.dart';
 import 'package:darmaan/presentation/home/patient/screens/patinet_profile_screen.dart';
 import 'package:darmaan/presentation/home/patient/screens/patient_consultation_request_screen.dart';
@@ -28,7 +29,13 @@ import 'package:connectivity_plus/connectivity_plus.dart';
 import 'package:darmaan/core/services/public_directory_development.dart';
 
 class PatientHomeScreen extends StatefulWidget {
-  const PatientHomeScreen({super.key, this.loadGuestCatalogue});
+  const PatientHomeScreen({
+    super.key,
+    this.loadGuestCatalogue,
+    this.openStore = false,
+  });
+
+  final bool openStore;
 
   /// An isolated guest catalogue can use the real route without auth services.
   final Future<List<UserModel>> Function()? loadGuestCatalogue;
@@ -44,7 +51,7 @@ class _PatientHomeScreenState extends State<PatientHomeScreen>
   static const _doctorsTab = 0;
   static const _walletTab = 1;
   static const _profileTab = 2;
-  static const _medicinesTab = 3;
+  static const _storeTab = 3;
 
   bool isLoggingOut = false;
 
@@ -99,6 +106,7 @@ class _PatientHomeScreenState extends State<PatientHomeScreen>
   @override
   void initState() {
     super.initState();
+    if (widget.openStore) _currentTabIndex = _storeTab;
     WidgetsBinding.instance.addObserver(this);
     _doctorsFuture = _loadInitialDoctors();
     if (widget.loadGuestCatalogue == null) {
@@ -442,11 +450,12 @@ class _PatientHomeScreenState extends State<PatientHomeScreen>
                   ),
             V2Localized(
               child: V2Surface(
-                child: MedicinesAnnouncementScreen(
+                child: StoreScreen(
+                  active: _currentTabIndex == _storeTab,
                   patientId: _isGuest
                       ? null
                       : Supabase.instance.client.auth.currentUser?.id,
-                  onLogin: () => openLogin(context, useV2: true),
+                  onLogin: () => LoginScreen.showV2(context, openStore: true),
                 ),
               ),
             ),
@@ -469,17 +478,20 @@ class _PatientHomeScreenState extends State<PatientHomeScreen>
                     return V2NavigationBar(
                       destinations: [
                         V2NavDestination(strings['doctors'], 'doctors'),
-                        V2NavDestination(strings['medicines'], 'medicines'),
+                        V2NavDestination.material(
+                          strings['storeNav'],
+                          Icons.storefront_rounded,
+                        ),
                         V2NavDestination(strings['wallet'], 'wallet'),
                       ],
                       selected: switch (_currentTabIndex) {
                         _doctorsTab => 0,
-                        _medicinesTab => 1,
+                        _storeTab => 1,
                         _walletTab => 2,
                         _ => -1,
                       },
                       onSelected: (index) => _selectTab(
-                        const [_doctorsTab, _medicinesTab, _walletTab][index],
+                        const [_doctorsTab, _storeTab, _walletTab][index],
                       ),
                     );
                   },

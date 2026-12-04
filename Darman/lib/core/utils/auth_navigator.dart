@@ -25,11 +25,13 @@ class AuthNavigator {
     BuildContext context, {
     UserRole? preferredRole,
     bool useV2RoleChoice = true,
+    bool openStore = false,
   }) async {
     final target = await resolveTarget(
       context,
       preferredRole: preferredRole,
       useV2RoleChoice: useV2RoleChoice,
+      openStore: openStore,
     );
     if (target == null || !context.mounted) return;
     Navigator.pushAndRemoveUntil(
@@ -43,6 +45,7 @@ class AuthNavigator {
     BuildContext context, {
     UserRole? preferredRole,
     bool useV2RoleChoice = true,
+    bool openStore = false,
     UserRepository? repository,
   }) async {
     final profiles = repository ?? _userRepository;
@@ -98,16 +101,21 @@ class AuthNavigator {
       target = ChooseRoleScreen(
         preselectedRole: preferredRole,
         useV2: useV2RoleChoice,
+        openStore: openStore,
       );
     } else if (user.isPatient && !_isPatientProfileComplete(user)) {
-      target = const PatientProfileSetupScreen();
+      target = PatientProfileSetupScreen(openStore: openStore);
     } else if (user.isPatient) {
-      target = const IncomingCallCoordinator(
+      target = IncomingCallCoordinator(
         child: ChatNotificationCoordinator(
           child: ConsultationProgressCoordinator(
             child: FollowUpEndCoordinator(
               child: PatientSessionStartCoordinator(
-                child: PatientCompletionCoordinator(child: PatientHomeScreen()),
+                child: PatientCompletionCoordinator(
+                  child: PatientHomeScreen(
+                    openStore: openStore && !prioritizingAcceptedCall,
+                  ),
+                ),
               ),
             ),
           ),

@@ -14,7 +14,8 @@ import 'package:supabase_flutter/supabase_flutter.dart';
 import 'package:darmaan/widgets/auth_customer_care_button.dart';
 
 class PatientProfileSetupScreen extends StatefulWidget {
-  const PatientProfileSetupScreen({super.key});
+  const PatientProfileSetupScreen({super.key, this.openStore = false});
+  final bool openStore;
 
   @override
   State<PatientProfileSetupScreen> createState() =>
@@ -145,7 +146,10 @@ class _PatientProfileSetupScreenState extends State<PatientProfileSetupScreen> {
         profilePhoto: _photo,
       );
       if (!mounted) return;
-      await AuthNavigator.goToCorrectScreen(context);
+      await AuthNavigator.goToCorrectScreen(
+        context,
+        openStore: widget.openStore,
+      );
     } catch (error) {
       if (!mounted) return;
       _showError(AppErrorMessage.from(error));

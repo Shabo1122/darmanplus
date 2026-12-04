@@ -374,6 +374,27 @@ class ConsultationFixture {
       respond(request, {'fixture': true});
       return;
     }
+    if (path == '/rest/v1/rpc/save_store_interest' && method == 'POST') {
+      if (json['p_city'] is! String || json['p_categories'] is! List) {
+        respond(request, {'message': 'Invalid fixture interest'}, 400);
+        return;
+      }
+      medicinesInterest = {
+        'patient_id': patient,
+        'display_city': json['p_city'],
+        'store_categories': json['p_categories'],
+        'store_consented_at': now(),
+        'store_withdrawn_at': null,
+      };
+      respond(request, null);
+      return;
+    }
+    if (path == '/rest/v1/rpc/withdraw_store_interest' && method == 'POST') {
+      if (medicinesInterest != null)
+        medicinesInterest!['store_withdrawn_at'] = now();
+      respond(request, null);
+      return;
+    }
     if (path.startsWith('/rest/v1/rpc/')) {
       rpc(request, segments.last, json);
       return;
@@ -389,22 +410,6 @@ class ConsultationFixture {
       after(const Duration(seconds: 2), 'inProgress', reply);
       after(const Duration(seconds: 16), 'inProgress', complete);
       respond(request, json, 201);
-      return;
-    }
-    if (path == '/rest/v1/medicines_delivery_interest' && method == 'POST') {
-      if (json['patient_id'] != patient ||
-          json['city'] is! String ||
-          json['needs'] is! List) {
-        respond(request, {'message': 'Invalid fixture interest'}, 400);
-        return;
-      }
-      medicinesInterest = {
-        'patient_id': patient,
-        'city': json['city'],
-        'needs': json['needs'],
-      };
-      request.response.statusCode = 201;
-      unawaited(request.response.close());
       return;
     }
     if (method == 'GET') {

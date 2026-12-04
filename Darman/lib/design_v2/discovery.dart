@@ -638,9 +638,11 @@ class V2DoctorTile extends StatelessWidget {
 }
 
 class V2NavDestination {
-  const V2NavDestination(this.label, this.icon);
+  const V2NavDestination(this.label, this.icon) : materialIcon = null;
+  const V2NavDestination.material(this.label, this.materialIcon) : icon = null;
   final String label;
-  final String icon;
+  final String? icon;
+  final IconData? materialIcon;
 }
 
 class V2PendingDiscoveryCard extends StatelessWidget {
@@ -763,15 +765,25 @@ class V2NavigationBar extends StatelessWidget {
                             ),
                             child: Column(
                               children: [
-                                V2Artwork(
-                                  destinations[i].icon,
-                                  width: 24,
-                                  tint: selected == 0 && preserveSourceColors
-                                      ? null
-                                      : i == selected
-                                      ? V2Colors.strongInk
-                                      : V2Colors.muted,
-                                ),
+                                if (destinations[i].materialIcon
+                                    case final icon?)
+                                  Icon(
+                                    icon,
+                                    size: 24,
+                                    color: i == selected
+                                        ? V2Colors.strongInk
+                                        : V2Colors.muted,
+                                  )
+                                else
+                                  V2Artwork(
+                                    destinations[i].icon!,
+                                    width: 24,
+                                    tint: selected == 0 && preserveSourceColors
+                                        ? null
+                                        : i == selected
+                                        ? V2Colors.strongInk
+                                        : V2Colors.muted,
+                                  ),
                                 Text(
                                   destinations[i].label,
                                   textAlign: TextAlign.center,

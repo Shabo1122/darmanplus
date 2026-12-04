@@ -1,30 +1,35 @@
 import 'package:supabase_flutter/supabase_flutter.dart';
 
-enum MedicinesNeed {
-  prescription('prescription', 'medicinesNeedPrescription'),
-  everyday('everyday', 'medicinesNeedEveryday'),
-  cosmetics('cosmetics', 'cosmetics'),
-  personalCare('personal_care', 'medicinesNeedPersonalCare');
+enum StoreCategory {
+  skincare('skincare', 'storeSkincare'),
+  makeup('makeup', 'storeMakeup'),
+  haircare('haircare', 'storeHaircare'),
+  medicines('medicines', 'medicines'),
+  personalCare('personal_care', 'storePersonalCare'),
+  motherAndBaby('mother_and_baby', 'storeMotherAndBaby');
 
-  const MedicinesNeed(this.code, this.labelKey);
+  const StoreCategory(this.code, this.labelKey);
   final String code;
   final String labelKey;
 }
 
-class MedicinesInterest {
-  const MedicinesInterest({required this.city, required this.needs});
+class StoreInterest {
+  const StoreInterest({
+    required this.city,
+    required this.categories,
+    this.active = false,
+  });
 
   final String city;
-  final Set<MedicinesNeed> needs;
+  final Set<StoreCategory> categories;
+  final bool active;
 }
 
-class MedicinesInterestRepository {
-  MedicinesInterestRepository(this._client, this._patientId);
+class StoreInterestRepository {
+  const StoreInterestRepository(this._client, this._patientId);
 
   final SupabaseClient _client;
   final String _patientId;
-
-  static const _table = 'medicines_delivery_interest';
 
   void _checkSession() {
     if (_client.auth.currentUser?.id != _patientId) {
@@ -32,32 +37,44 @@ class MedicinesInterestRepository {
     }
   }
 
-  Future<MedicinesInterest?> load() async {
+  Future<StoreInterest?> load() async {
     _checkSession();
     final row = await _client
-        .from(_table)
-        .select('city,needs')
+        .from('medicines_delivery_interest')
+        .select(
+          'display_city,store_categories,store_consented_at,store_withdrawn_at',
+        )
         .eq('patient_id', _patientId)
         .maybeSingle();
     if (row == null) return null;
-    final codes = row['needs'] as List<dynamic>;
-    return MedicinesInterest(
-      city: row['city'] as String,
-      needs: MedicinesNeed.values
-          .where((need) => codes.contains(need.code))
+    final codes = row['store_categories'] as List<dynamic>? ?? const [];
+    return StoreInterest(
+      city: row['display_city'] as String,
+      categories: StoreCategory.values
+          .where((category) => codes.contains(category.code))
           .toSet(),
+      active:
+          row['store_consented_at'] != null &&
+          row['store_withdrawn_at'] == null,
     );
   }
 
-  Future<void> save(MedicinesInterest interest) async {
+  Future<void> save(StoreInterest interest) async {
     _checkSession();
-    await _client.from(_table).upsert({
-      'patient_id': _patientId,
-      'city': interest.city.trim(),
-      'needs': [
-        for (final need in MedicinesNeed.values)
-          if (interest.needs.contains(need)) need.code,
-      ],
-    });
+    await _client.rpc<void>(
+      'save_store_interest',
+      params: {
+        'p_city': interest.city.trim(),
+        'p_categories': [
+          for (final category in StoreCategory.values)
+            if (interest.categories.contains(category)) category.code,
+        ],
+      },
+    );
+  }
+
+  Future<void> withdraw() async {
+    _checkSession();
+    await _client.rpc<void>('withdraw_store_interest');
   }
 }

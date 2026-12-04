@@ -162,7 +162,7 @@ const tabs: [T, string, React.ReactNode][] = [
   ["manual-topups", "Manual top-ups", <ReceiptText />],
   ["doctor-withdrawals", "Doctor withdrawals", <Banknote />],
   ["announcements", "Announcements", <BellRing />],
-  ["medicines-interest", "Medicines interest", <PackageSearch />],
+  ["medicines-interest", "Store Interests", <PackageSearch />],
   ["payment-qr", "Payment accounts", <ImagePlus />],
   ["wallets", "Wallets & settlements", <WalletCards />],
   ["followups", "Follow-ups", <CalendarClock />],
