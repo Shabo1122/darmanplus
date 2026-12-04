@@ -46,15 +46,19 @@ class ManualPaymentAccount {
 
 class ManualTopUpRequest {
   ManualTopUpRequest.fromMap(Map<String, dynamic> map)
-    : amount = (map['amount'] as num?)?.toDouble(),
+    : id = map['id'] as String?,
+      amount = (map['amount'] as num?)?.toDouble(),
       status = map['status'] as String,
       createdAt = DateTime.parse(map['created_at'] as String),
       accountCode = map['payment_account_code'] as String?;
 
+  final String? id;
   final double? amount;
   final String status;
   final DateTime createdAt;
   final String? accountCode;
+
+  bool get isApproved => status == 'succeeded' || status == 'verified';
 }
 
 class ManualTopUpRepository {

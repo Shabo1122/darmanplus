@@ -165,14 +165,9 @@ class _WalletIcon extends StatelessWidget {
 }
 
 class _WalletTransactionGroup extends StatelessWidget {
-  const _WalletTransactionGroup({
-    required this.date,
-    required this.items,
-    required this.isDoctor,
-  });
+  const _WalletTransactionGroup({required this.date, required this.items});
   final DateTime date;
-  final List<WalletTransactionModel> items;
-  final bool isDoctor;
+  final List<Widget> items;
 
   @override
   Widget build(BuildContext context) {
@@ -191,8 +186,7 @@ class _WalletTransactionGroup extends StatelessWidget {
         children: [
           Text(dateLabel, style: v2Type(13, 18, color: V2Colors.detail)),
           const SizedBox(height: 4),
-          for (final item in items)
-            _TransactionRow(transaction: item, isDoctor: isDoctor),
+          ...items,
         ],
       ),
     );
@@ -201,21 +195,27 @@ class _WalletTransactionGroup extends StatelessWidget {
 
 class _WalletTransactionTile extends StatelessWidget {
   const _WalletTransactionTile({
-    required this.transaction,
+    required this.art,
+    required this.title,
     required this.description,
-    required this.isDoctor,
+    required this.createdAt,
+    required this.trailing,
+    this.trailingDirection,
     required this.onTap,
   });
-  final WalletTransactionModel transaction;
+  final String art;
+  final String title;
   final String description;
-  final bool isDoctor;
+  final DateTime createdAt;
+  final String trailing;
+  final TextDirection? trailingDirection;
   final VoidCallback onTap;
 
   @override
   Widget build(BuildContext context) {
     final time = MaterialLocalizations.of(
       context,
-    ).formatTimeOfDay(TimeOfDay.fromDateTime(transaction.createdAt.toLocal()));
+    ).formatTimeOfDay(TimeOfDay.fromDateTime(createdAt.toLocal()));
     return Column(
       children: [
         V2Tap(
@@ -226,18 +226,14 @@ class _WalletTransactionTile extends StatelessWidget {
             child: Row(
               spacing: 10,
               children: [
-                _WalletIcon(_walletTransactionIcon(transaction)),
+                _WalletIcon(art),
                 Expanded(
                   child: Column(
                     crossAxisAlignment: CrossAxisAlignment.start,
                     spacing: 2,
                     children: [
                       Text(
-                        _transactionTitle(
-                          context,
-                          transaction.type,
-                          isDoctor: isDoctor,
-                        ),
+                        title,
                         style: v2Type(15, 20, weight: FontWeight.w500),
                       ),
                       if (description.isNotEmpty)
@@ -254,15 +250,9 @@ class _WalletTransactionTile extends StatelessWidget {
                 ConstrainedBox(
                   constraints: const BoxConstraints(maxWidth: 112),
                   child: Text(
-                    _walletTransactionAmount(
-                      context,
-                      transaction,
-                      isDoctor: isDoctor,
-                    ),
+                    trailing,
                     textAlign: TextAlign.end,
-                    textDirection: isDoctor && usesPersian(context)
-                        ? TextDirection.rtl
-                        : TextDirection.ltr,
+                    textDirection: trailingDirection,
                     style: v2Type(14, 19, weight: FontWeight.w500),
                   ),
                 ),
@@ -281,15 +271,15 @@ class _WalletTransactionReceipt extends StatelessWidget {
   const _WalletTransactionReceipt({
     required this.transaction,
     required this.isDoctor,
+    this.approvedRequest,
   });
   final WalletTransactionModel transaction;
   final bool isDoctor;
+  final ManualTopUpRequest? approvedRequest;
 
   @override
   Widget build(BuildContext context) {
     final strings = V2Strings.of(context);
-    final localizations = MaterialLocalizations.of(context);
-    final date = transaction.createdAt.toLocal();
     final description = transaction.description.trim();
     final counterpart = transaction.counterpartName?.trim();
     final booking = transaction.bookingId?.trim();
@@ -301,120 +291,131 @@ class _WalletTransactionReceipt extends StatelessWidget {
         strings['walletPatient'],
       _ => null,
     };
-    return V2SheetSurface(
-      child: SafeArea(
-        top: false,
-        child: SingleChildScrollView(
-          padding: const EdgeInsets.all(V2Metrics.edge),
-          child: Column(
-            crossAxisAlignment: CrossAxisAlignment.stretch,
-            spacing: 14,
-            children: [
-              Center(child: _WalletIcon(_walletTransactionIcon(transaction))),
-              Text(
-                _walletTransactionAmount(
-                  context,
-                  transaction,
-                  isDoctor: isDoctor,
-                ),
-                textAlign: TextAlign.center,
-                textDirection: isDoctor && usesPersian(context)
-                    ? TextDirection.rtl
-                    : TextDirection.ltr,
-                style: v2Type(25, 32, weight: FontWeight.w500),
-              ),
-              Text(
-                isDoctor
-                    ? strings[transaction.isCredit
-                          ? 'walletMoneyReceived'
-                          : 'walletMoneyPaid']
-                    : _transactionTitle(
-                        context,
-                        transaction.type,
-                        isDoctor: isDoctor,
-                      ),
-                textAlign: TextAlign.center,
-                style: v2Type(15, 21, color: V2Colors.detail),
-              ),
-              Container(
-                padding: const EdgeInsets.all(16),
-                decoration: BoxDecoration(
-                  color: V2Colors.neutral,
-                  borderRadius: BorderRadius.circular(16),
-                ),
-                child: Column(
-                  spacing: 12,
-                  children: [
-                    if (isDoctor)
-                      _WalletDetail(
-                        label: strings['walletType'],
-                        value: _transactionTitle(
-                          context,
-                          transaction.type,
-                          isDoctor: isDoctor,
-                        ),
-                      ),
-                    if (counterpartLabel != null &&
-                        counterpart != null &&
-                        counterpart.isNotEmpty)
-                      _WalletDetail(
-                        label: counterpartLabel,
-                        value: counterpart,
-                      ),
-                    if (description.isNotEmpty)
-                      _WalletDetail(
-                        label: strings['walletDetails'],
-                        value: description,
-                      ),
-                    if (isDoctor &&
-                        transaction.type == WalletTransactionType.doctorEarning)
-                      ..._doctorEarningDetails(context, transaction, strings),
-                    _WalletDetail(
-                      label: strings['walletDate'],
-                      value:
-                          '${localizations.formatMediumDate(date)} · '
-                          '${localizations.formatTimeOfDay(TimeOfDay.fromDateTime(date))}',
-                    ),
-                    if (transaction.balanceAfter case final balance?)
-                      _WalletDetail(
-                        label: strings['walletBalanceAfter'],
-                        value: _walletAmount(
-                          context,
-                          balance,
-                          isDoctor: isDoctor,
-                        ),
-                      ),
-                    if (transaction.reservedBalanceAfter case final reserved?)
-                      _WalletDetail(
-                        label: strings['walletReservedAfter'],
-                        value: _walletAmount(
-                          context,
-                          reserved,
-                          isDoctor: isDoctor,
-                        ),
-                      ),
-                    if (booking != null && booking.isNotEmpty)
-                      _WalletDetail(
-                        label: strings['walletBookingReference'],
-                        value: _walletShortReference(booking),
-                      ),
-                    _WalletDetail(
-                      label: strings['walletTransactionId'],
-                      value: _walletShortReference(transaction.id),
-                    ),
-                  ],
-                ),
-              ),
-              V2PrimaryButton(
-                label: strings['done'],
-                onPressed: () => Navigator.pop(context),
-              ),
-            ],
-          ),
-        ),
+    return _WalletActivityReceipt(
+      art: _walletTransactionIcon(transaction),
+      heading: _walletTransactionAmount(
+        context,
+        transaction,
+        isDoctor: isDoctor,
       ),
+      headingDirection: isDoctor && usesPersian(context)
+          ? TextDirection.rtl
+          : TextDirection.ltr,
+      subtitle: isDoctor
+          ? strings[transaction.isCredit
+                ? 'walletMoneyReceived'
+                : 'walletMoneyPaid']
+          : _transactionTitle(context, transaction.type, isDoctor: isDoctor),
+      details: [
+        if (isDoctor)
+          _WalletDetail(
+            label: strings['walletType'],
+            value: _transactionTitle(
+              context,
+              transaction.type,
+              isDoctor: isDoctor,
+            ),
+          ),
+        if (counterpartLabel != null &&
+            counterpart != null &&
+            counterpart.isNotEmpty)
+          _WalletDetail(label: counterpartLabel, value: counterpart),
+        if (description.isNotEmpty)
+          _WalletDetail(label: strings['walletDetails'], value: description),
+        if (approvedRequest case final request?) ...[
+          _WalletDetail(
+            label: strings['walletPaymentMethod'],
+            value: _topUpProvider(strings, request),
+          ),
+          _WalletDetail(
+            label: strings['walletTopUpStatus'],
+            value: strings['walletRequestApproved'],
+          ),
+        ],
+        if (isDoctor && transaction.type == WalletTransactionType.doctorEarning)
+          ..._doctorEarningDetails(context, transaction, strings),
+        _WalletDetail(
+          label: strings['walletDate'],
+          value: _walletActivityDate(context, transaction.createdAt),
+        ),
+        if (transaction.balanceAfter case final balance?)
+          _WalletDetail(
+            label: strings['walletBalanceAfter'],
+            value: _walletAmount(context, balance, isDoctor: isDoctor),
+          ),
+        if (transaction.reservedBalanceAfter case final reserved?)
+          _WalletDetail(
+            label: strings['walletReservedAfter'],
+            value: _walletAmount(context, reserved, isDoctor: isDoctor),
+          ),
+        if (booking != null && booking.isNotEmpty)
+          _WalletDetail(
+            label: strings['walletBookingReference'],
+            value: _walletShortReference(booking),
+          ),
+        _WalletDetail(
+          label: strings['walletTransactionId'],
+          value: _walletShortReference(transaction.id),
+        ),
+      ],
     );
   }
+}
+
+class _WalletActivityReceipt extends StatelessWidget {
+  const _WalletActivityReceipt({
+    required this.art,
+    required this.heading,
+    required this.subtitle,
+    required this.details,
+    this.headingDirection,
+  });
+
+  final String art;
+  final String heading;
+  final String subtitle;
+  final List<Widget> details;
+  final TextDirection? headingDirection;
+
+  @override
+  Widget build(BuildContext context) => V2SheetSurface(
+    child: SafeArea(
+      top: false,
+      child: SingleChildScrollView(
+        padding: const EdgeInsets.all(V2Metrics.edge),
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          spacing: 14,
+          children: [
+            Center(child: _WalletIcon(art)),
+            Text(
+              heading,
+              textAlign: TextAlign.center,
+              textDirection: headingDirection,
+              style: v2Type(25, 32, weight: FontWeight.w500),
+            ),
+            Text(
+              subtitle,
+              textAlign: TextAlign.center,
+              style: v2Type(15, 21, color: V2Colors.detail),
+            ),
+            Container(
+              padding: const EdgeInsets.all(16),
+              decoration: BoxDecoration(
+                color: V2Colors.neutral,
+                borderRadius: BorderRadius.circular(16),
+              ),
+              child: Column(spacing: 12, children: details),
+            ),
+            V2PrimaryButton(
+              label: V2Strings.of(context)['done'],
+              onPressed: () => Navigator.pop(context),
+            ),
+          ],
+        ),
+      ),
+    ),
+  );
 }
 
 class _WalletDetail extends StatelessWidget {
@@ -513,51 +514,88 @@ String _walletTransactionIcon(WalletTransactionModel transaction) =>
       _ => 'consult_fee',
     };
 
-class _PatientTopUpHistory extends StatelessWidget {
-  const _PatientTopUpHistory({required this.requests});
+String _walletActivityDate(BuildContext context, DateTime createdAt) {
+  final localizations = MaterialLocalizations.of(context);
+  final date = createdAt.toLocal();
+  return '${localizations.formatMediumDate(date)} · '
+      '${localizations.formatTimeOfDay(TimeOfDay.fromDateTime(date))}';
+}
 
-  final Future<List<ManualTopUpRequest>>? requests;
+String _topUpProvider(V2Strings strings, ManualTopUpRequest request) =>
+    strings[ManualPaymentAccount.labelKey(request.accountCode) ??
+        (request.accountCode == null
+            ? 'walletLegacyJazzcash'
+            : 'walletBankOrWallet')];
+
+class _PatientTopUpRow extends StatelessWidget {
+  const _PatientTopUpRow(this.request);
+
+  final ManualTopUpRequest request;
+
+  String _status(V2Strings strings) =>
+      strings[switch (request.status) {
+        'failed' || 'rejected' => 'walletRequestRejected',
+        'succeeded' || 'verified' => 'walletRequestApproved',
+        'expired' => 'walletRequestExpired',
+        'reversed' => 'walletTxReversal',
+        _ => 'walletRequestPending',
+      }];
 
   @override
-  Widget build(BuildContext context) => FutureBuilder(
-    future: requests,
-    builder: (context, snapshot) {
-      final entries = snapshot.data;
-      if (entries == null || entries.isEmpty) return const SizedBox.shrink();
-      final strings = V2Strings.of(context);
-      final dates = MaterialLocalizations.of(context);
-      return Padding(
-        padding: const EdgeInsets.only(bottom: 16),
-        child: Column(
-          crossAxisAlignment: CrossAxisAlignment.stretch,
-          children: [
-            Text(
-              strings['walletRecentRequests'],
-              style: v2Type(15, 22, weight: FontWeight.w500),
-            ),
-            for (final entry in entries)
-              ListTile(
-                dense: true,
-                contentPadding: EdgeInsets.zero,
-                title: Text(
-                  strings[ManualPaymentAccount.labelKey(entry.accountCode) ??
-                      'walletLegacyJazzcash'],
-                ),
-                subtitle: Text(
-                  '${dates.formatMediumDate(entry.createdAt.toLocal())} · ${strings[switch (entry.status) {
-                    'failed' || 'rejected' => 'walletRequestRejected',
-                    'succeeded' || 'verified' => 'walletRequestApproved',
-                    'expired' => 'walletRequestExpired',
-                    _ => 'walletRequestPending',
-                  }]}',
-                ),
-                trailing: entry.amount == null
-                    ? null
-                    : Text(formatPkr(context, entry.amount!)),
-              ),
-          ],
+  Widget build(BuildContext context) {
+    final strings = V2Strings.of(context);
+    return _WalletTransactionTile(
+      art: 'consult_add',
+      title: strings['walletTopUpRequest'],
+      description: _topUpProvider(strings, request),
+      createdAt: request.createdAt,
+      trailing: _status(strings),
+      onTap: () => _showWalletActivityReceipt(context, _receipt),
+    );
+  }
+
+  Widget _receipt(BuildContext context) {
+    final strings = V2Strings.of(context);
+    return _WalletActivityReceipt(
+      art: 'consult_add',
+      heading: strings['walletTopUpRequest'],
+      subtitle: _status(strings),
+      details: [
+        _WalletDetail(
+          label: strings['walletPaymentMethod'],
+          value: _topUpProvider(strings, request),
         ),
-      );
-    },
+        _WalletDetail(
+          label: strings['walletDate'],
+          value: _walletActivityDate(context, request.createdAt),
+        ),
+        if (request.amount case final amount?)
+          _WalletDetail(
+            label:
+                strings[request.isApproved
+                    ? 'walletTopUpCredit'
+                    : 'walletWithdrawalAmount'],
+            value: formatPkr(context, amount, decimals: 2),
+          ),
+        if (request.id case final id?)
+          _WalletDetail(
+            label: strings['walletTopUpRequestId'],
+            value: _walletShortReference(id),
+          ),
+      ],
+    );
+  }
+}
+
+void _showWalletActivityReceipt(BuildContext context, WidgetBuilder builder) {
+  showModalBottomSheet<void>(
+    context: context,
+    backgroundColor: Colors.transparent,
+    useSafeArea: true,
+    isScrollControlled: true,
+    barrierColor: V2AuthSheet.scrim,
+    builder: (_) => V2Localized(
+      child: V2Surface(child: Builder(builder: builder)),
+    ),
   );
 }

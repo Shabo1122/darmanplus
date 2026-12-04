@@ -46,17 +46,17 @@ class WalletTransactionsScreen extends StatefulWidget {
       _WalletTransactionsScreenState();
 }
 
-class _WalletTransactionsScreenState
-    extends State<WalletTransactionsScreen> {
+class _WalletTransactionsScreenState extends State<WalletTransactionsScreen> {
   final WalletRepository _repository = WalletRepository();
 
   late Future<
-      ({
-        WalletSummaryModel summary,
-        List<WalletTransactionModel> items,
-      })> _wallet;
-
-  Future<List<ManualTopUpRequest>>? _topUps;
+    ({
+      WalletSummaryModel summary,
+      List<WalletTransactionModel> items,
+      List<ManualTopUpRequest> requests,
+    })
+  >
+  _wallet;
 
   late _TransactionFilter _filter;
 
@@ -71,18 +71,15 @@ class _WalletTransactionsScreenState
     _filter = _TransactionFilter.moneyIn;
 
     _wallet = _load();
-    if (!widget.isDoctor) _topUps = ManualTopUpRepository().getMyTopUps().catchError((Object _) => <ManualTopUpRequest>[]);
   }
 
   @override
-  void didUpdateWidget(
-    covariant WalletTransactionsScreen oldWidget,
-  ) {
+  void didUpdateWidget(covariant WalletTransactionsScreen oldWidget) {
     super.didUpdateWidget(oldWidget);
 
-    if (oldWidget.refreshToken != widget.refreshToken) {
+    if (oldWidget.refreshToken != widget.refreshToken ||
+        oldWidget.isDoctor != widget.isDoctor) {
       _wallet = _load();
-      if (!widget.isDoctor) _topUps = ManualTopUpRepository().getMyTopUps().catchError((Object _) => <ManualTopUpRequest>[]);
     }
 
     if (oldWidget.isDoctor != widget.isDoctor) {
@@ -95,34 +92,38 @@ class _WalletTransactionsScreenState
   // ===========================================================================
 
   Future<
-      ({
-        WalletSummaryModel summary,
-        List<WalletTransactionModel> items,
-      })> _load() async {
+    ({
+      WalletSummaryModel summary,
+      List<WalletTransactionModel> items,
+      List<ManualTopUpRequest> requests,
+    })
+  >
+  _load() async {
     final results = await Future.wait<Object>([
       _repository.getSummary(),
       _repository.getTransactions(),
+      if (!widget.isDoctor)
+        ManualTopUpRepository().getMyTopUps().catchError(
+          (Object _) => <ManualTopUpRequest>[],
+        ),
     ]);
 
-    final items =
-        results[1] as List<WalletTransactionModel>;
+    final items = results[1] as List<WalletTransactionModel>;
 
-    items.sort(
-      (a, b) => b.createdAt.compareTo(
-        a.createdAt,
-      ),
-    );
+    items.sort((a, b) => b.createdAt.compareTo(a.createdAt));
 
     return (
       summary: results[0] as WalletSummaryModel,
       items: items,
+      requests: results.length == 3
+          ? results[2] as List<ManualTopUpRequest>
+          : const <ManualTopUpRequest>[],
     );
   }
 
   Future<void> _refresh() async {
     setState(() {
       _wallet = _load();
-      if (!widget.isDoctor) _topUps = ManualTopUpRepository().getMyTopUps().catchError((Object _) => <ManualTopUpRequest>[]);
     });
 
     await _wallet;
@@ -140,9 +141,8 @@ class _WalletTransactionsScreenState
   Future<void> _openWithdrawal(WalletSummaryModel summary) async {
     final requested = await Navigator.of(context).push<bool>(
       MaterialPageRoute<bool>(
-        builder: (_) => DoctorWithdrawalScreen(
-          availableBalance: summary.balance,
-        ),
+        builder: (_) =>
+            DoctorWithdrawalScreen(availableBalance: summary.balance),
       ),
     );
     if (requested == true && mounted) await _refresh();
@@ -151,7 +151,7 @@ class _WalletTransactionsScreenState
   // ===========================================================================
   // BUILD
   // ===========================================================================
-  
+
   @override
   Widget build(BuildContext context) => V2Localized(
     child: V2Surface(child: Builder(builder: _buildWallet)),
@@ -211,6 +211,9 @@ class _WalletTransactionsScreenState
                 }
                 final data = snapshot.data!;
                 final visibleItems = _filteredItems(data.items);
+                final visibleRequests = _filter == _TransactionFilter.moneyIn
+                    ? data.requests
+                    : const <ManualTopUpRequest>[];
                 return RefreshIndicator(
                   color: V2Colors.detail,
                   onRefresh: _refresh,
@@ -244,20 +247,14 @@ class _WalletTransactionsScreenState
                                   minimumWidth: 92,
                                   selected: _filter == value,
                                   neutralSelection: true,
-                                  onPressed: () => setState(() => _filter = value),
+                                  onPressed: () =>
+                                      setState(() => _filter = value),
                                 ),
                             ],
                           ),
                         ),
                       ),
-                      if (!widget.isDoctor && _filter == _TransactionFilter.moneyIn)
-                        SliverPadding(
-                          padding: const EdgeInsets.symmetric(horizontal: V2Metrics.edge),
-                          sliver: SliverToBoxAdapter(
-                            child: _PatientTopUpHistory(requests: _topUps),
-                          ),
-                        ),
-                      if (visibleItems.isEmpty)
+                      if (visibleItems.isEmpty && visibleRequests.isEmpty)
                         SliverFillRemaining(
                           hasScrollBody: false,
                           child: Center(
@@ -269,17 +266,27 @@ class _WalletTransactionsScreenState
                                 children: [
                                   const _WalletIcon('consult_fee'),
                                   Text(
-                                    strings[_filter == _TransactionFilter.moneyIn
-                                        ? 'walletNoMoneyIn' : 'walletNoMoneyOut'],
+                                    strings[_filter ==
+                                            _TransactionFilter.moneyIn
+                                        ? 'walletNoMoneyIn'
+                                        : 'walletNoMoneyOut'],
                                     textAlign: TextAlign.center,
-                                    style: v2Type(17, 23, weight: FontWeight.w500),
+                                    style: v2Type(
+                                      17,
+                                      23,
+                                      weight: FontWeight.w500,
+                                    ),
                                   ),
                                 ],
                               ),
                             ),
                           ),
                         )
-                      else ..._buildTransactionGroups(visibleItems),
+                      else
+                        ..._buildTransactionGroups(
+                          visibleItems,
+                          visibleRequests,
+                        ),
                       const SliverToBoxAdapter(child: SizedBox(height: 20)),
                     ],
                   ),
@@ -295,21 +302,17 @@ class _WalletTransactionsScreenState
   // ===========================================================================
   // FILTER
   // ===========================================================================
-List<WalletTransactionModel> _filteredItems(
-  List<WalletTransactionModel> items,
-) {
-  switch (_filter) {
-    case _TransactionFilter.moneyIn:
-      return items
-          .where((item) => item.isCredit)
-          .toList();
+  List<WalletTransactionModel> _filteredItems(
+    List<WalletTransactionModel> items,
+  ) {
+    switch (_filter) {
+      case _TransactionFilter.moneyIn:
+        return items.where((item) => item.isCredit).toList();
 
-    case _TransactionFilter.moneyOut:
-      return items
-          .where((item) => item.isDebit)
-          .toList();
+      case _TransactionFilter.moneyOut:
+        return items.where((item) => item.isDebit).toList();
+    }
   }
-}
 
   // ===========================================================================
   // PERIOD
@@ -387,53 +390,52 @@ List<WalletTransactionModel> _filteredItems(
 
   List<Widget> _buildTransactionGroups(
     List<WalletTransactionModel> items,
+    List<ManualTopUpRequest> requests,
   ) {
-    final groups =
-        <DateTime, List<WalletTransactionModel>>{};
-
-    for (final item in items) {
-      final local = item.createdAt.toLocal();
-
-      final day = DateTime(
-        local.year,
-        local.month,
-        local.day,
-      );
-
-      groups.putIfAbsent(
-        day,
-        () => [],
-      );
-
-      groups[day]!.add(item);
+    final creditsByRequest = {
+      for (final item in items)
+        if (item.type == WalletTransactionType.walletTopUp && item.isCredit)
+          if (item.topUpRequestId case final id?) id,
+    };
+    final approvedRequests = {
+      for (final request in requests)
+        if (request.isApproved && request.id != null) request.id!: request,
+    };
+    final rows = <({DateTime createdAt, Widget tile})>[
+      for (final item in items)
+        (
+          createdAt: item.createdAt,
+          tile: _TransactionRow(
+            transaction: item,
+            isDoctor: widget.isDoctor,
+            approvedRequest:
+                item.type == WalletTransactionType.walletTopUp && item.isCredit
+                ? approvedRequests[item.topUpRequestId]
+                : null,
+          ),
+        ),
+      for (final request in requests)
+        if (!request.isApproved || !creditsByRequest.contains(request.id))
+          (createdAt: request.createdAt, tile: _PatientTopUpRow(request)),
+    ]..sort((a, b) => b.createdAt.compareTo(a.createdAt));
+    final groups = <DateTime, List<Widget>>{};
+    for (final row in rows) {
+      final day = DateUtils.dateOnly(row.createdAt.toLocal());
+      groups.putIfAbsent(day, () => []).add(row.tile);
     }
 
-    final entries = groups.entries.toList()
-      ..sort(
-        (a, b) => b.key.compareTo(
-          a.key,
-        ),
-      );
-
-    return entries.map(
-      (entry) {
-        return SliverToBoxAdapter(
+    return [
+      for (final entry in groups.entries)
+        SliverToBoxAdapter(
           child: Padding(
             padding: const EdgeInsets.symmetric(horizontal: V2Metrics.edge),
-            child: _WalletTransactionGroup(
-              date: entry.key,
-              items: entry.value,
-              isDoctor: widget.isDoctor,
-            ),
+            child: _WalletTransactionGroup(date: entry.key, items: entry.value),
           ),
-        );
-      },
-    ).toList();
+        ),
+    ];
   }
 
-  String _readableError(
-    Object error,
-  ) {
+  String _readableError(Object error) {
     return AppErrorMessage.from(error);
   }
 }
@@ -759,17 +761,38 @@ class _WalletPeriodFilter extends StatelessWidget {
 // =============================================================================
 
 class _TransactionRow extends StatelessWidget {
-  const _TransactionRow({required this.transaction, required this.isDoctor});
+  const _TransactionRow({
+    required this.transaction,
+    required this.isDoctor,
+    this.approvedRequest,
+  });
 
   final WalletTransactionModel transaction;
   final bool isDoctor;
+  final ManualTopUpRequest? approvedRequest;
 
   @override
   Widget build(BuildContext context) => _WalletTransactionTile(
-    transaction: transaction,
+    art: _walletTransactionIcon(transaction),
+    title: _transactionTitle(context, transaction.type, isDoctor: isDoctor),
     description: _activityDescription(context),
-    isDoctor: isDoctor,
-    onTap: () => _showDetails(context),
+    createdAt: transaction.createdAt,
+    trailing: _walletTransactionAmount(
+      context,
+      transaction,
+      isDoctor: isDoctor,
+    ),
+    trailingDirection: isDoctor && usesPersian(context)
+        ? TextDirection.rtl
+        : TextDirection.ltr,
+    onTap: () => _showWalletActivityReceipt(
+      context,
+      (_) => _WalletTransactionReceipt(
+        transaction: transaction,
+        isDoctor: isDoctor,
+        approvedRequest: approvedRequest,
+      ),
+    ),
   );
 
   String get _fallbackDescription {
@@ -852,24 +875,6 @@ class _TransactionRow extends StatelessWidget {
     return saved.isNotEmpty
         ? saved
         : _fallbackDescription;
-  }
-
-  void _showDetails(BuildContext context) {
-    showModalBottomSheet<void>(
-      context: context,
-      backgroundColor: Colors.transparent,
-      useSafeArea: true,
-      isScrollControlled: true,
-      barrierColor: V2AuthSheet.scrim,
-      builder: (_) => V2Localized(
-        child: V2Surface(
-          child: _WalletTransactionReceipt(
-            transaction: transaction,
-            isDoctor: isDoctor,
-          ),
-        ),
-      ),
-    );
   }
 }
 

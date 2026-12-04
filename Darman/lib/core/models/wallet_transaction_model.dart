@@ -53,6 +53,7 @@ class WalletTransactionModel {
     required this.metadata,
     required this.createdAt,
     this.bookingId,
+    this.topUpRequestId,
     this.counterpartName,
     this.balanceAfter,
     this.reservedBalanceAfter,
@@ -61,6 +62,7 @@ class WalletTransactionModel {
   final String id;
   final String? userId;
   final String? bookingId;
+  final String? topUpRequestId;
   final String? counterpartName;
   final WalletTransactionType type;
   final double amount;
@@ -90,6 +92,8 @@ class WalletTransactionModel {
       id: map['id']?.toString() ?? '',
       userId: map['user_id']?.toString(),
       bookingId: map['booking_id']?.toString(),
+      topUpRequestId: (map['top_up_request_id'] ?? metadata['top_up_request_id'])
+          ?.toString(),
       counterpartName: map['counterpart_name']?.toString().trim(),
       type: displayType,
       amount: (map['amount'] as num?)?.toDouble() ?? 0,

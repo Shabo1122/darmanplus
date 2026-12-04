@@ -105,6 +105,7 @@ void main() {
               : [
                   {
                     'id': 'credit-test',
+                    'top_up_request_id': 'legacy-request',
                     'amount': 900,
                     'transaction_type': 'wallet_top_up',
                     'created_at': stamp,
@@ -157,16 +158,19 @@ void main() {
               payload = {
                 'requests': [
                   {
+                    'id': 'pending-request',
                     'status': 'pending',
                     'payment_account_code': 'sadapay',
-                    'created_at': stamp,
+                    'created_at': '2026-12-03T10:00:00Z',
                   },
                   {
+                    'id': 'rejected-request',
                     'status': 'failed',
                     'payment_account_code': 'easypaisa',
-                    'created_at': stamp,
+                    'created_at': '2026-12-03T09:00:00Z',
                   },
                   {
+                    'id': 'legacy-request',
                     'status': 'succeeded',
                     'payment_account_code': null,
                     'created_at': stamp,
@@ -249,14 +253,59 @@ void main() {
       expectGrayWalletBalance(tester, find.text('Rs. 700.00'), 'Add money');
       expect(find.text('Reserved for consultations'), findsOneWidget);
       expect(find.text('Amount due from a reversed payment'), findsOneWidget);
-      await waitForWallet(tester, find.textContaining('Pending review'));
-      expect(find.textContaining('Rejected'), findsOneWidget);
-      expect(find.textContaining('Approved'), findsOneWidget);
+      final pending = find.text('Pending review');
+      await waitForWallet(tester, pending);
+      expect(find.text('Rejected'), findsOneWidget);
+      expect(find.text('Recent top-up requests'), findsNothing);
+      expect(find.text('Approved'), findsNothing);
+      await tester.ensureVisible(pending);
+      await tester.tap(pending);
+      await tester.pumpAndSettle();
+      final receipt = find.byType(V2SheetSurface);
+      expect(
+        find.descendant(of: receipt, matching: find.text('Payment method')),
+        findsOneWidget,
+      );
+      expect(
+        find.descendant(of: receipt, matching: find.text('SadaPay')),
+        findsOneWidget,
+      );
+      expect(
+        find.descendant(of: receipt, matching: find.text('Request ID')),
+        findsOneWidget,
+      );
+      expect(
+        find.descendant(of: receipt, matching: find.text('Wallet credit')),
+        findsNothing,
+      );
+      expect(
+        find.descendant(of: receipt, matching: find.text('Balance after')),
+        findsNothing,
+      );
+      await tester.tap(find.bySemanticsLabel('Done'));
+      await tester.pumpAndSettle();
       await tester.scrollUntilVisible(find.text('Wallet top-up'), 100);
       expect(find.text('Wallet top-up'), findsOneWidget);
+      await tester.tap(find.text('Wallet top-up'));
+      await tester.pumpAndSettle();
+      expect(
+        find.descendant(of: receipt, matching: find.text('JazzCash')),
+        findsOneWidget,
+      );
+      expect(
+        find.descendant(of: receipt, matching: find.text('Approved')),
+        findsOneWidget,
+      );
+      expect(
+        find.descendant(of: receipt, matching: find.text('Balance after')),
+        findsOneWidget,
+      );
+      await tester.tap(find.bySemanticsLabel('Done'));
+      await tester.pumpAndSettle();
       await tester.scrollUntilVisible(find.bySemanticsLabel('Money out'), -100);
       await tester.tap(find.bySemanticsLabel('Money out'));
       await tester.pumpAndSettle();
+      expect(find.text('Top-up request'), findsNothing);
       await tester.ensureVisible(find.text('Consultation payment'));
       await tester.pumpAndSettle();
       await tester.tap(find.text('Consultation payment'));
