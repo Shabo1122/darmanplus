@@ -2,6 +2,7 @@
 
 import { useEffect, useState } from "react";
 import { ArrowDown, ArrowUp, ArrowUpDown, ChevronDown, ListFilter, RefreshCw, Search, X } from "./material-icons";
+import V2Select from "./v2-select";
 import {
   medicinesInterestPeriods,
   medicinesNeeds,
@@ -99,20 +100,24 @@ export default function MedicinesInterest({ token }: { token: string }) {
             ))}
           </fieldset>
         </details>
-        <select aria-label="Registered within" value={days}
-          onChange={(event) => { setDays(event.target.value); setPage(1); }}>
-          <option value="">Any registration date</option>
-          {medicinesInterestPeriods.map((period) => (
-            <option key={period} value={period}>Last {period} days</option>
-          ))}
-        </select>
-        <select aria-label="Interest status" value={status}
-          onChange={(event) => { setStatus(event.target.value); setPage(1); }}>
-          <option value="">All statuses</option>
-          <option value="active">Active</option>
-          <option value="withdrawn">Withdrawn</option>
-          <option value="legacy">Legacy</option>
-        </select>
+        <label className="v2-select-field">
+          Registration date
+          <V2Select value={days} onChange={(event) => { setDays(event.target.value); setPage(1); }}>
+            <option value="">Any date</option>
+            {medicinesInterestPeriods.map((period) => (
+              <option key={period} value={period}>Last {period} days</option>
+            ))}
+          </V2Select>
+        </label>
+        <label className="v2-select-field">
+          Interest status
+          <V2Select value={status} onChange={(event) => { setStatus(event.target.value); setPage(1); }}>
+            <option value="">All statuses</option>
+            <option value="active">Active</option>
+            <option value="withdrawn">Withdrawn</option>
+            <option value="legacy">Legacy</option>
+          </V2Select>
+        </label>
         <button type="button" className="medicine-interest-refresh"
           onClick={() => setRefresh((value) => value + 1)}>
           <RefreshCw size={15} aria-hidden="true" /> Refresh

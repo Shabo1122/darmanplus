@@ -12,7 +12,7 @@ import { testDoctorIds, testPatientIds } from "../_test-accounts";
 
 type AdminClient = NonNullable<Awaited<ReturnType<typeof authorizeAdmin>>>;
 type Booking = { id: string; patient_id: string | null; doctor_id: string | null; completed_at: string };
-type Doctor = { uid: string; name: string | null };
+type Doctor = { uid: string; name: string | null; is_doctor_verified: boolean | null };
 type Patient = { uid: string; gender: string | null };
 const pageSize = 500;
 const batchSize = 100;
@@ -110,23 +110,26 @@ function weeklyCompletions(bookings: Booking[], range: AnalyticsRange): Consulta
 }
 
 function doctorRankings(bookings: Booking[], profiles: Map<string, Doctor>): ConsultationAnalyticsData["doctors"] {
-  const counts = new Map<string | null, { completed: number; patients: Set<string> }>();
+  const counts = new Map<string, { name: string; completed: number; patients: Set<string> }>();
   for (const booking of bookings) {
-    const row = counts.get(booking.doctor_id) ?? { completed: 0, patients: new Set<string>() };
+    const profile = booking.doctor_id ? profiles.get(booking.doctor_id) : undefined;
+    if (!profile?.is_doctor_verified) continue;
+    const row = counts.get(profile.uid) ?? {
+      name: profile.name?.trim() || "Unnamed doctor",
+      completed: 0,
+      patients: new Set<string>(),
+    };
     row.completed++;
     if (booking.patient_id) row.patients.add(booking.patient_id);
-    counts.set(booking.doctor_id, row);
+    counts.set(profile.uid, row);
   }
 
-  return [...counts.entries()].map(([id, row]) => {
-    const profile = id ? profiles.get(id) : undefined;
-    return {
-      id: profile?.uid ?? null,
-      name: profile?.name?.trim() || "Doctor profile unavailable",
-      completed: row.completed,
-      patients: row.patients.size,
-    };
-  }).sort((a, b) => b.completed - a.completed || a.name.localeCompare(b.name));
+  return [...counts.entries()].map(([id, row]) => ({
+    id,
+    name: row.name,
+    completed: row.completed,
+    patients: row.patients.size,
+  })).sort((a, b) => b.completed - a.completed || a.name.localeCompare(b.name));
 }
 
 export async function getConsultationAnalytics(
@@ -160,7 +163,7 @@ export async function getConsultationAnalytics(
       return data;
     })),
     Promise.all(batches(activeDoctors).map(async (ids) => {
-      const { data, error } = await client.from("users").select("uid,name")
+      const { data, error } = await client.from("users").select("uid,name,is_doctor_verified")
         .eq("role", "doctor").in("uid", ids).abortSignal(signal).returns<Doctor[]>();
       if (error) throw new Error("Could not read doctor profiles.");
       return data;
@@ -188,13 +191,15 @@ export async function getConsultationAnalytics(
     }
   }
 
+  const doctors = doctorRankings(selected, doctorProfiles);
   return {
     range,
     comparison,
     totals: totals(selected, activePatients, activeDoctors),
     previous: totals(previous, participants(previous, "patient_id"), participants(previous, "doctor_id")),
     weekly: weeklyCompletions(selected, range),
-    doctors: doctorRankings(selected, doctorProfiles),
+    doctors,
+    unrankedCompletions: selected.length - doctors.reduce((total, doctor) => total + doctor.completed, 0),
     patients: {
       firstTime: activePatients.size - returning,
       returning,

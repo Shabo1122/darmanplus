@@ -1,6 +1,7 @@
 import { NextRequest, NextResponse } from "next/server";
 import { createClient } from "@supabase/supabase-js";
 import crypto from "crypto";
+import { testDoctorIds, testPatientIds } from "../../_test-accounts";
 
 const url = process.env.NEXT_PUBLIC_SUPABASE_URL;
 const service = process.env.SUPABASE_SERVICE_ROLE_KEY;
@@ -45,7 +46,17 @@ export async function GET(
     return NextResponse.json({ error: doctorError.code === "PGRST116" ? "Doctor not found." : doctorError.message }, { status: doctorError.code === "PGRST116" ? 404 : 500 });
   }
 
-  const [bookingsResult, ratingsResult, walletResult] = await Promise.all([
+  const countConsultations = testDoctorIds.includes(id)
+    ? Promise.resolve({ count: 0, error: null })
+    : client.from("bookings")
+      .select("id", { count: "exact", head: true })
+      .eq("doctor_id", id)
+      .eq("status", "completed")
+      .is("admin_refunded_at", null)
+      .not("completed_at", "is", null)
+      .or(`patient_id.is.null,patient_id.not.in.(${testPatientIds.join(",")})`);
+
+  const [bookingsResult, ratingsResult, walletResult, consultationCount] = await Promise.all([
     client
       .from("bookings")
       .select("id,patient_id,status,consultation_fee,gross_fee,commission_amount,doctor_earning,admin_refunded_at,admin_refund_reason,created_at,accepted_at,started_at,completed_at,cancelled_at,cancellation_reason,follow_up_date,follow_up_ended_at")
@@ -64,9 +75,10 @@ export async function GET(
       .eq("user_id", id)
       .order("created_at", { ascending: false })
       .limit(50),
+    countConsultations,
   ]);
 
-  if (bookingsResult.error || ratingsResult.error || walletResult.error) {
+  if (bookingsResult.error || ratingsResult.error || walletResult.error || consultationCount.error || consultationCount.count === null) {
     return NextResponse.json({ error: bookingsResult.error?.message ?? ratingsResult.error?.message ?? walletResult.error?.message ?? "Could not load doctor details." }, { status: 500 });
   }
 
@@ -90,6 +102,7 @@ export async function GET(
   return NextResponse.json({
     doctor: { ...doctor, documents },
     bookings: (bookingsResult.data ?? []).map((booking) => ({ ...booking, patient: personById.get(booking.patient_id) ?? null })),
+    reportableCompletions: consultationCount.count,
     ratings: (ratingsResult.data ?? []).map((rating) => ({ ...rating, patient: personById.get(rating.patient_id) ?? null })),
     transactions: walletResult.data ?? [],
   }, { headers: { "Cache-Control": "private, no-store" } });

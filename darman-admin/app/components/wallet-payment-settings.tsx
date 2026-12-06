@@ -4,6 +4,7 @@ import { useCallback, useEffect, useState, type FormEvent } from "react";
 import Image from "next/image";
 import { accountFieldLabels, paymentMethods, type PaymentAccount, type PaymentMethod } from "../wallet-payment-accounts";
 import PaymentQrSettings from "./payment-qr-settings";
+import V2Select from "./v2-select";
 
 const endpoint = "/api/admin/wallet-payment-accounts";
 
@@ -75,16 +76,16 @@ export default function WalletPaymentSettings({ token }: { token: string }) {
       <section className="payment-qr-intro">
         <p>Manage the account details and logos patients see in Add money.</p>
       </section>
-      <label className="wallet-payment-field">
+      <label className="wallet-payment-field v2-select-field">
         Payment provider
-        <select value={selected} disabled={loading || saving} onChange={event => {
+        <V2Select value={selected} disabled={loading || saving} onChange={event => {
           setSelected(event.target.value as PaymentMethod);
           setNotice("");
         }}>
           {(Object.keys(paymentMethods) as PaymentMethod[]).map(code => (
             <option key={code} value={code}>{paymentMethods[code].country} · {paymentMethods[code].title}</option>
           ))}
-        </select>
+        </V2Select>
       </label>
       {account && (
         <form key={`${account.code}:${account.updated_at}`} className="payment-qr-panel" onSubmit={save}>

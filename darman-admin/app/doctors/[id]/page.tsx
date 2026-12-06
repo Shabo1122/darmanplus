@@ -12,15 +12,20 @@ const supabase = process.env.NEXT_PUBLIC_SUPABASE_URL && process.env.NEXT_PUBLIC
 export default function DoctorPage() {
   const { id } = useParams<{ id: string }>();
   const router = useRouter();
-  const [access, setAccess] = useState<{ token: string; fromVerification: boolean }>();
+  const [access, setAccess] = useState<{ token: string; returnPath: string; returnLabel: string }>();
   useEffect(() => {
-    const fromVerification = new URLSearchParams(window.location.search).get("from") === "verification";
+    const from = new URLSearchParams(window.location.search).get("from");
+    const destination = from === "verification"
+      ? { returnPath: "/verification", returnLabel: "Back to verification" }
+      : from === "analytics"
+        ? { returnPath: "/consultation-analytics", returnLabel: "Back to analytics" }
+        : { returnPath: "/doctors", returnLabel: "Back to doctors" };
     void supabase?.auth.getSession().then(({ data }) => {
-      setAccess({ token: data.session?.access_token ?? "", fromVerification });
+      setAccess({ token: data.session?.access_token ?? "", ...destination });
     });
   }, [id]);
   if (!access) return <main className="loading"><i /><p>Opening doctor profile…</p></main>;
-  const { token, fromVerification } = access;
+  const { token, returnPath, returnLabel } = access;
   if (!token) return (
     <main className="setup">
       <h1>Sign in to view the doctor profile</h1>
@@ -38,8 +43,8 @@ export default function DoctorPage() {
     key={id}
     doctorId={id}
     token={token}
-    onClose={() => router.push(fromVerification ? "/verification" : "/doctors")}
-    returnLabel={fromVerification ? "Back to verification" : "Back to doctors"}
+    onClose={() => router.push(returnPath)}
+    returnLabel={returnLabel}
     onVerified={() => updateVerification("PATCH")}
     onUnverified={() => updateVerification("DELETE")}
     onDeleted={async () => router.push("/verification")}

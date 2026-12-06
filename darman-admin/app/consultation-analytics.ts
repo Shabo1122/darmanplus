@@ -20,7 +20,8 @@ export type ConsultationAnalyticsData = {
   totals: AnalyticsTotals;
   previous: AnalyticsTotals;
   weekly: { from: string; to: string; completed: number; patients: number }[];
-  doctors: { id: string | null; name: string; completed: number; patients: number }[];
+  doctors: { id: string; name: string; completed: number; patients: number }[];
+  unrankedCompletions: number;
   patients: { firstTime: number; returning: number; repeatWithinPeriod: number };
   gender: Record<GenderGroup, number>;
   missingPatientBookings: number;

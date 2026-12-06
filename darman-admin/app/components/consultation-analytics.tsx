@@ -13,6 +13,7 @@ import {
   type GenderGroup,
 } from "../consultation-analytics";
 import { ChevronRight, ClipboardList, RefreshCw, Stethoscope, Users } from "./material-icons";
+import V2Select from "./v2-select";
 import "./consultation-analytics.css";
 
 const number = new Intl.NumberFormat("en-PK");
@@ -99,10 +100,10 @@ export default function ConsultationAnalytics({ token }: { token: string }) {
       <form className="analytics-filters" onSubmit={applyCustom}>
         <label className="analytics-field">
           <span>Date range</span>
-          <select value={preset} onChange={(event) => choosePreset(event.target.value)}>
+          <V2Select value={preset} onChange={(event) => choosePreset(event.target.value)}>
             {analyticsPresets.map(({ days, label }) => <option key={days} value={days}>{label}</option>)}
             <option value="custom">Custom range</option>
-          </select>
+          </V2Select>
         </label>
         {preset === "custom" && (
           <>
@@ -158,7 +159,7 @@ function Report({ report }: { report: ConsultationAnalyticsData }) {
         <div className="analytics-grid">
           <WeeklyChart weeks={weekly} />
           <PatientMix totals={patients} count={totals.patients} />
-          <DoctorRankings doctors={doctors} total={totals.completed} />
+          <DoctorRankings doctors={doctors} total={totals.completed} unranked={report.unrankedCompletions} />
           <GenderChart counts={gender} total={totals.patients} />
         </div>
       ) : (
@@ -240,7 +241,9 @@ function PatientMix({ totals, count }: { totals: ConsultationAnalyticsData["pati
   );
 }
 
-function DoctorRankings({ doctors, total }: { doctors: ConsultationAnalyticsData["doctors"]; total: number }) {
+function DoctorRankings({ doctors, total, unranked }: {
+  doctors: ConsultationAnalyticsData["doctors"]; total: number; unranked: number;
+}) {
   const [expanded, setExpanded] = useState(false);
   const listId = useId();
   const visible = expanded ? doctors : doctors.slice(0, 6);
@@ -248,14 +251,14 @@ function DoctorRankings({ doctors, total }: { doctors: ConsultationAnalyticsData
   return (
     <section className="panel analytics-panel" aria-labelledby="analytics-doctors-heading">
       <header className="analytics-panel-heading">
-        <div><h2 id="analytics-doctors-heading">Doctor rankings</h2><p>By completed consultations</p></div>
+        <div><h2 id="analytics-doctors-heading">Doctor rankings</h2><p>Currently verified doctors · selected dates</p></div>
       </header>
+      {!doctors.length && <p className="analytics-empty">No verified doctors had completions in this period.</p>}
       <ol className="analytics-rankings" id={listId}>
-        {visible.map(({ id, name, completed, patients }, index) => (
-          <li key={id ?? `unavailable-${index}`}>
+        {visible.map(({ id, name, completed, patients }) => (
+          <li key={id}>
             <div className="analytics-ranking-label">
-              {id ? <Link href={`/doctors/${id}`}><span dir="auto">{name}</span><ChevronRight /></Link>
-                : <span>{name}</span>}
+              <Link href={`/doctors/${id}?from=analytics`}><span dir="auto">{name}</span><ChevronRight /></Link>
               <strong>{number.format(completed)}</strong>
             </div>
             <div className="analytics-track" aria-hidden="true"><i style={{ width: `${completed / peak * 100}%` }} /></div>
@@ -268,6 +271,11 @@ function DoctorRankings({ doctors, total }: { doctors: ConsultationAnalyticsData
           aria-expanded={expanded} onClick={() => setExpanded((value) => !value)}>
           {expanded ? "Show fewer" : `Show all ${number.format(doctors.length)}`}
         </button>
+      )}
+      {unranked > 0 && (
+        <p className="analytics-panel-note">
+          {number.format(unranked)} {unranked === 1 ? "completion" : "completions"} from unverified or unavailable profiles are included in the overall total.
+        </p>
       )}
     </section>
   );

@@ -15,6 +15,7 @@
 }
 
 .medicine-interest-toolbar {
+  align-items: end;
   padding-block-end: 0;
 }
 
@@ -32,7 +33,6 @@
 }
 
 .medicine-interest-search input,
-.medicine-interest-toolbar select,
 .medicine-interest-toolbar button,
 .medicine-interest-filters summary {
   min-height: 38px;
