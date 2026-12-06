@@ -19,7 +19,9 @@ export default function DoctorPage() {
       ? { returnPath: "/verification", returnLabel: "Back to verification" }
       : from === "analytics"
         ? { returnPath: "/consultation-analytics", returnLabel: "Back to analytics" }
-        : { returnPath: "/doctors", returnLabel: "Back to doctors" };
+        : from === "attention"
+          ? { returnPath: "/", returnLabel: "Back to Overview" }
+          : { returnPath: "/doctors", returnLabel: "Back to doctors" };
     void supabase?.auth.getSession().then(({ data }) => {
       setAccess({ token: data.session?.access_token ?? "", ...destination });
     });

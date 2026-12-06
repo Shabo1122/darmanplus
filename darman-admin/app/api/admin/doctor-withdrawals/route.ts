@@ -1,5 +1,6 @@
 import { NextRequest, NextResponse } from "next/server";
 import { createClient } from "@supabase/supabase-js";
+import { isRecordId } from "../../../needs-attention";
 
 const url = process.env.NEXT_PUBLIC_SUPABASE_URL;
 const service = process.env.SUPABASE_SERVICE_ROLE_KEY;
@@ -12,14 +13,18 @@ export async function GET(request: NextRequest) {
   const { data: auth } = await client.auth.getUser(token);
   if (!auth.user?.email || !admins.has(auth.user.email.toLowerCase())) return NextResponse.json({ error: "Unauthorized" }, { status: 403 });
 
-  const { data: requests, error } = await client
-    .from("doctor_withdrawal_requests")
-    .select("*")
-    .order("created_at", { ascending: false })
-    .limit(200);
+  const requestId = request.nextUrl.searchParams.get("request");
+  if (requestId !== null && !isRecordId(requestId)) {
+    return NextResponse.json({ error: "Invalid withdrawal request ID" }, { status: 400 });
+  }
+  const query = client.from("doctor_withdrawal_requests").select("*");
+  const { data: requests, error } = await (requestId === null
+    ? query.order("created_at", { ascending: false }).limit(200)
+    : query.eq("id", requestId));
   if (error) return NextResponse.json({ error: error.message }, { status: 500 });
   const ids = [...new Set((requests ?? []).map(x => x.doctor_id))];
   const { data: doctors } = ids.length ? await client.from("users").select("uid,name,phone,email,profile_image,wallet_balance").in("uid", ids) : { data: [] };
   const byId = new Map((doctors ?? []).map(x => [x.uid, x]));
-  return NextResponse.json({ requests: (requests ?? []).map(x => ({ ...x, doctor: byId.get(x.doctor_id) ?? null })) });
+  return NextResponse.json({ requests: (requests ?? []).map(x => ({ ...x, doctor: byId.get(x.doctor_id) ?? null })) },
+    { headers: { "Cache-Control": "private, no-store" } });
 }

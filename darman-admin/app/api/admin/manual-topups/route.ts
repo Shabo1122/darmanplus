@@ -1,5 +1,6 @@
 import { NextRequest, NextResponse } from "next/server";
 import { createClient } from "@supabase/supabase-js";
+import { isRecordId } from "../../../needs-attention";
 
 const url = process.env.NEXT_PUBLIC_SUPABASE_URL;
 const service = process.env.SUPABASE_SERVICE_ROLE_KEY;
@@ -17,12 +18,17 @@ export async function GET(request: NextRequest) {
   const client = await admin(request);
   if (!client) return NextResponse.json({ error: "Unauthorized" }, { status: 403 });
 
-  const { data: requests, error } = await client
+  const requestId = request.nextUrl.searchParams.get("request");
+  if (requestId !== null && !isRecordId(requestId)) {
+    return NextResponse.json({ error: "Invalid top-up request ID" }, { status: 400 });
+  }
+  const query = client
     .from("wallet_top_up_requests")
     .select("id,user_id,amount,currency,payment_method,provider,payment_account_code,receipt_url,status,response_message,provider_reference,wallet_transaction_id,created_at,submitted_at,completed_at,updated_at")
-    .not("receipt_url", "is", null)
-    .order("created_at", { ascending: false })
-    .limit(100);
+    .not("receipt_url", "is", null);
+  const { data: requests, error } = await (requestId === null
+    ? query.order("created_at", { ascending: false }).limit(100)
+    : query.eq("id", requestId));
 
   if (error) return NextResponse.json({ error: error.message }, { status: 500 });
 
@@ -42,5 +48,5 @@ export async function GET(request: NextRequest) {
     return { ...x, payment_country, receipt_signed_url, user: byId.get(x.user_id) ?? null };
   }));
 
-  return NextResponse.json({ requests: rows });
+  return NextResponse.json({ requests: rows }, { headers: { "Cache-Control": "private, no-store" } });
 }

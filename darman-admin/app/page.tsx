@@ -1,7 +1,7 @@
 "use client";
 
-import { useCallback, useEffect, useRef, useState } from "react";
-import { usePathname } from "next/navigation";
+import { Suspense, useCallback, useEffect, useRef, useState } from "react";
+import { usePathname, useSearchParams } from "next/navigation";
 import Image from "next/image";
 import Link from "next/link";
 import {
@@ -37,6 +37,7 @@ import DoctorWithdrawals from "./components/doctor-withdrawals";
 import Announcements from "./components/announcements";
 import MedicinesInterest from "./components/medicines-interest";
 import ConsultationAnalytics from "./components/consultation-analytics";
+import NeedsAttention from "./components/needs-attention";
 import WalletPaymentSettings from "./components/wallet-payment-settings";
 
 type U = {
@@ -481,6 +482,7 @@ export default function Home() {
           <h1>{sections[section].label}</h1>
         </header>
 
+        {section === "overview" && <NeedsAttention key={session.user.id} token={session.access_token} />}
         {section === "overview" && !data ? (
           <div className="panel workspace-empty" aria-live="polite">
             {loadError ? (
@@ -492,10 +494,10 @@ export default function Home() {
           </div>
         ) : section === "overview" && data ? (
           <Overview data={data} />
-        ) : section === "manual-topups" ? (
-          <ManualTopUps token={session.access_token} />
-        ) : section === "doctor-withdrawals" ? (
-          <DoctorWithdrawals token={session.access_token} />
+        ) : section === "manual-topups" || section === "doctor-withdrawals" ? (
+          <Suspense fallback={<p className="detail-empty">Opening wallet reviews…</p>}>
+            <WalletReview token={session.access_token} section={section} />
+          </Suspense>
         ) : section === "announcements" ? (
           <Announcements token={session.access_token} />
         ) : section === "medicines-interest" ? (
@@ -819,7 +821,26 @@ function topUpMethod(row: TopUp) {
   return `${row.payment_country === "IR" ? "Iran" : "Pakistan"} · ${provider}`;
 }
 
-function ManualTopUps({ token }: { token: string }) {
+function WalletReview({ token, section }: { token: string; section: "manual-topups" | "doctor-withdrawals" }) {
+  const requestId = useSearchParams().get("request");
+  return (
+    <>
+      {requestId !== null && (
+        <nav className="attention-return" aria-label="Wallet review navigation">
+          <Link href="/" className="workspace-secondary">Back to Overview</Link>
+          <Link href={`/${section}`} className="workspace-secondary">
+            {section === "manual-topups" ? "All top-ups" : "All withdrawals"}
+          </Link>
+        </nav>
+      )}
+      {section === "manual-topups"
+        ? <ManualTopUps key={requestId} token={token} requestId={requestId} />
+        : <DoctorWithdrawals key={requestId} token={token} requestId={requestId} />}
+    </>
+  );
+}
+
+function ManualTopUps({ token, requestId }: { token: string; requestId: string | null }) {
   const [rows, setRows] = useState<TopUp[]>([]),
     [loading, setLoading] = useState(true),
     [busy, setBusy] = useState(""),
@@ -841,7 +862,8 @@ function ManualTopUps({ token }: { token: string }) {
   const load = useCallback(async (silent = false, signal?: AbortSignal) => {
     if (!silent) setLoading(true);
     try {
-      const r = await fetch("/api/admin/manual-topups", {
+      const url = requestId === null ? "/api/admin/manual-topups" : `/api/admin/manual-topups?request=${encodeURIComponent(requestId)}`;
+      const r = await fetch(url, {
         headers: { Authorization: `Bearer ${token}` },
         signal,
       });
@@ -875,7 +897,7 @@ function ManualTopUps({ token }: { token: string }) {
     } finally {
       if (!silent && !signal?.aborted) setLoading(false);
     }
-  }, [token, alerts]);
+  }, [token, alerts, requestId]);
   useEffect(() => {
     const controller = new AbortController();
     const initial = setTimeout(() => void load(false, controller.signal), 0);
@@ -935,7 +957,7 @@ function ManualTopUps({ token }: { token: string }) {
     ).length,
     cash = (n: number | null | undefined) =>
       n == null ? "Amount pending" : `Rs. ${Number(n).toLocaleString("en-PK")}`;
-  const visible = rows
+  const visible = requestId !== null ? rows : rows
     .filter((x) =>
       filter === "all" ? true : filter === "pending"
         ? ["pending", "submitted"].includes(x.status)
@@ -961,7 +983,7 @@ function ManualTopUps({ token }: { token: string }) {
     );
   return (
     <section className="manual-topups">
-      <div className="topup-summary">
+      {requestId === null && <div className="topup-summary">
         <article>
           <small>Pending review</small>
           <strong>{pending}</strong>
@@ -984,9 +1006,9 @@ function ManualTopUps({ token }: { token: string }) {
             )}
           </strong>
         </article>
-      </div>
+      </div>}
       <section className="panel">
-        <div className="topup-toolbar">
+        {requestId === null && <div className="topup-toolbar">
           <div className="topup-tabs">
             {(["pending", "approved", "rejected", "all"] as const).map((x) => (
               <button
@@ -1022,7 +1044,7 @@ function ManualTopUps({ token }: { token: string }) {
           >
             {alerts ? "Alerts on" : "Enable alerts"}
           </button>
-        </div>
+        </div>}
         {message && <div className="topup-message">{message}</div>}
         {loading ? (
           <p className="detail-empty">Loading manual top-up requests...</p>
@@ -1091,8 +1113,8 @@ function ManualTopUps({ token }: { token: string }) {
                 )}
               </article>
             ))}
-            {!visible.length && (
-              <p className="detail-empty">No manual top-up requests found.</p>
+            {!visible.length && !message && (
+              <p className="detail-empty">{requestId !== null ? "This top-up request could not be found." : "No manual top-up requests found."}</p>
             )}
           </div>
         )}

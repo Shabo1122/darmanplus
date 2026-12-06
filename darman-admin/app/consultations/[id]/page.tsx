@@ -30,7 +30,8 @@ export default function ConsultationPage() {
       const response = await fetch(`/api/admin/consultations/${id}`, { headers: { Authorization: `Bearer ${session?.data.session?.access_token ?? ""}` } });
       const result = await response.json();
       if (!response.ok || !result.booking) throw Error(result.error ?? "Consultation could not be loaded.");
-      setData(result);
+      const fromAttention = new URLSearchParams(window.location.search).get("from") === "attention";
+      setData({ ...result, fromAttention });
     } catch (e) { setError(e instanceof Error ? e.message : "Could not load consultation"); }
   }
   async function refund() {
@@ -67,7 +68,9 @@ export default function ConsultationPage() {
   const isRefunded = Boolean(b.admin_refunded_at);
   const cancelledBy = b.admin_cancelled_by_email ? `Darman admin (${b.admin_cancelled_by_email})` : b.cancelled_by === b.doctor_id ? data.doctor?.name || "Doctor" : b.cancelled_by === b.patient_id ? data.patient?.name || "Patient" : b.cancelled_by || "Not recorded";
   return <main className="doctor-page consultation-page"><article className="doctor-page-inner">
-    <button className="detail-back" onClick={() => router.back()}><ArrowLeft />Back to consultation history</button>
+    <button className="detail-back" onClick={() => data.fromAttention ? router.push("/") : router.back()}>
+      <ArrowLeft />{data.fromAttention ? "Back to Overview" : "Back to consultation history"}
+    </button>
     <header className="detail-hero consultation-hero"><div className="detail-avatar"><Video /></div><div className="doctor-identity"><p>CONSULTATION OPERATIONS RECORD</p><h1>{data.doctor?.name || "Doctor"} <span>↔</span> {data.patient?.name || "Patient"}</h1><span>{isRefunded ? "Refunded" : label(b.status)} consultation · Created {date(b.created_at)}</span><div className="detail-pills"><i className={`status ${isRefunded ? "refunded" : b.status}`}>{isRefunded ? "Refunded" : label(b.status)}</i>{followOpen && <i className="fee-pill">Follow-up open · {b.follow_up_date}</i>}<i className="neutral">Booking · {b.id.slice(0, 8)}</i></div></div></header>
     <section className="detail-stats"><Metric icon={<ReceiptText />} label="Consultation fee" value={cash(b.consultation_fee)} /><Metric icon={<WalletCards />} label="Darman commission" value={cash(commission)} /><Metric icon={<WalletCards />} label="Doctor earning" value={cash(earning)} /><Metric icon={<MessageCircle />} label="Chat messages" value={String(messages.length)} /></section>
     <section className="doctor-command-center"><div className="command-title"><p>CONSULTATION SUMMARY</p><h2>Care and settlement overview</h2><span>Review patient care, call progress, payment settlement and follow-up status.</span></div><div className="command-metrics"><article><small>FOLLOW-UP STATUS</small><strong>{b.follow_up_date ? (followOpen ? "Open" : "Completed") : "Not scheduled"}</strong><span>{b.follow_up_date || "No follow-up date"}</span></article><article><small>CHAT ROOM</small><strong>{data.chatRoom?.is_active === false ? "Closed" : "Active"}</strong><span>{data.chatRoom?.id ? `${messages.length} messages recorded` : "No chat room"}</span></article><article><small>CALL STATE</small><strong>{b.call_ended_at ? "Ended" : b.call_started_at ? "Started" : "Not started"}</strong><span>{b.call_started_at ? date(b.call_started_at) : "No call timestamp"}</span></article><article><small>PATIENT RATING</small><strong>{data.rating ? `${data.rating.rating} / 5` : "Not rated"}</strong><span>{data.rating?.review || "No review submitted"}</span></article></div></section>
