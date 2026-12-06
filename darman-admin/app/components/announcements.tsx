@@ -1,7 +1,7 @@
 "use client";
 
 import { useEffect, useState } from "react";
-import { BellRing, Search, Send, UserRound } from "lucide-react";
+import { BellRing, Search, Send, UserRound } from "./material-icons";
 
 type Audience = "all_doctors" | "all_patients" | "specific_doctor" | "specific_patient";
 type User = { uid: string; name: string; phone?: string; email?: string; profile_image?: string };

@@ -1,19 +1,12 @@
 import { NextRequest, NextResponse } from "next/server";
 import { createClient } from "@supabase/supabase-js";
+import { testDoctorIds, testPatientIds } from "../_test-accounts";
 
 const url = process.env.NEXT_PUBLIC_SUPABASE_URL;
 const service = process.env.SUPABASE_SERVICE_ROLE_KEY;
-const financeExcludedDoctors = new Set([
-  "cf38b76d-fc43-4ac1-9dc0-bb2f514c8131",
-  "9b9dd1ed-c6a2-459a-9035-a209f350c0b8",
-]);
-const financeExcludedPatients = new Set([
-  "364705c0-2319-468d-8871-d17bb2a33c25",
-  "5827fa6c-1c22-47db-bc7e-18b241f6ec8a",
-]);
 const financeExcludedWalletUsers = new Set([
-  ...financeExcludedDoctors,
-  ...financeExcludedPatients,
+  ...testDoctorIds,
+  ...testPatientIds,
 ]);
 const admins = new Set(
   (process.env.DARMAN_ADMIN_EMAILS ?? "")
@@ -55,7 +48,7 @@ export async function GET(request: NextRequest) {
       client
         .from("bookings")
         .select("id")
-        .in("doctor_id", [...financeExcludedDoctors])
+        .in("doctor_id", testDoctorIds)
         .limit(10000),
     ]);
 

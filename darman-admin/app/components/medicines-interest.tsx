@@ -1,7 +1,7 @@
 "use client";
 
 import { useEffect, useState } from "react";
-import { ArrowDown, ArrowUp, ArrowUpDown, ChevronDown, ListFilter, RefreshCw, Search, X } from "lucide-react";
+import { ArrowDown, ArrowUp, ArrowUpDown, ChevronDown, ListFilter, RefreshCw, Search, X } from "./material-icons";
 import {
   medicinesInterestPeriods,
   medicinesNeeds,

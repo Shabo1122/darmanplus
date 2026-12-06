@@ -2,7 +2,7 @@
 
 import { useEffect, useState } from "react";
 import { useParams, useRouter } from "next/navigation";
-import { ArrowLeft, Ban, CalendarDays, Clock3, Download, FileText, MessageCircle, ReceiptText, RotateCcw, Star, UserRound, Video, WalletCards } from "lucide-react";
+import { ArrowLeft, Ban, CalendarDays, Clock3, Download, FileText, MessageCircle, ReceiptText, RotateCcw, Star, UserRound, Video, WalletCards } from "../../components/material-icons";
 import { createClient } from "@supabase/supabase-js";
 
 const sb = process.env.NEXT_PUBLIC_SUPABASE_URL && process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY ? createClient(process.env.NEXT_PUBLIC_SUPABASE_URL, process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY) : null;

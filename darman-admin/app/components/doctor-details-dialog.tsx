@@ -1,8 +1,8 @@
 "use client";
 
-import { useEffect, useState } from "react";
+import { useCallback, useEffect, useState } from "react";
 import { useRouter } from "next/navigation";
-import { ArrowLeft, BadgeCheck, CalendarDays, Check, CircleCheck, CircleDollarSign, Clock3, Download, ExternalLink, FileText, Mail, Phone, PlayCircle, ShieldCheck, Star, Stethoscope, Trash2, TrendingUp, UserRound, WalletCards } from "lucide-react";
+import { ArrowLeft, BadgeCheck, CalendarDays, Check, CircleCheck, CircleDollarSign, Clock3, Download, ExternalLink, FileText, Mail, Phone, PlayCircle, ShieldCheck, Star, Stethoscope, Trash2, TrendingUp, UserRound, WalletCards } from "./material-icons";
 import StorageImage from "./storage-image";
 
 type Detail = {
@@ -20,27 +20,51 @@ const money = (value: unknown) => `Rs. ${Number(value ?? 0).toLocaleString("en-P
 const date = (value: unknown) => value ? new Intl.DateTimeFormat("en-PK", { dateStyle: "medium", timeStyle: "short" }).format(new Date(String(value))) : "—";
 const label = (value: string) => value.replace(/([A-Z])/g, " $1").replace(/_/g, " ").replace(/^./, (letter) => letter.toUpperCase());
 
-export default function DoctorDetailsDialog({ doctorId, token, onClose, onVerified, onUnverified, onDeleted }: { doctorId: string; token: string; onClose: () => void; onVerified: (id: string) => Promise<void>; onUnverified: (id: string) => Promise<void>; onDeleted?: () => Promise<void> }) {
+export default function DoctorDetailsDialog({
+  doctorId, token, onClose, onVerified, onUnverified, onDeleted,
+  returnLabel = "Back to doctors",
+}: {
+  doctorId: string;
+  token: string;
+  onClose: () => void;
+  onVerified: (id: string) => Promise<void>;
+  onUnverified: (id: string) => Promise<void>;
+  onDeleted?: () => Promise<void>;
+  returnLabel?: string;
+}) {
   const router = useRouter();
-  useEffect(() => { if (!window.location.pathname.startsWith("/doctors/")) router.push(`/doctors/${doctorId}`); }, [doctorId, router]);
   const [data, setData] = useState<Detail | null>(null);
   const [error, setError] = useState("");
   const [verifying, setVerifying] = useState(false);
   const [confirmUnverify, setConfirmUnverify] = useState(false);
   const [confirmDelete, setConfirmDelete] = useState(false);
   const [deleting, setDeleting] = useState(false);
-  const load = async () => {
+  const load = useCallback(async (signal?: AbortSignal) => {
     try {
-      setError("");
-      const response = await fetch(`/api/admin/doctors/${doctorId}`, { headers: { Authorization: `Bearer ${token}` } });
+      const response = await fetch(`/api/admin/doctors/${doctorId}`, {
+        headers: { Authorization: `Bearer ${token}` },
+        signal,
+      });
       const json = await response.json();
       if (!response.ok) throw Error(json.error ?? "Could not load the doctor profile.");
-      setData(json);
+      if (!signal?.aborted) {
+        setData(json);
+        setError("");
+      }
     } catch (cause) {
-      setError(cause instanceof Error ? cause.message : "Could not load the doctor profile.");
+      if (!signal?.aborted) {
+        setError(cause instanceof Error ? cause.message : "Could not load the doctor profile.");
+      }
     }
-  };
-  useEffect(() => { void load(); }, [doctorId]);
+  }, [doctorId, token]);
+  useEffect(() => {
+    const controller = new AbortController();
+    const initialRequest = setTimeout(() => void load(controller.signal), 0);
+    return () => {
+      clearTimeout(initialRequest);
+      controller.abort();
+    };
+  }, [load]);
   const verify = async () => {
     setVerifying(true);
     try { await onVerified(doctorId); await load(); } catch (cause) { setError(cause instanceof Error ? cause.message : "Doctor could not be verified."); } finally { setVerifying(false); }
@@ -75,7 +99,7 @@ export default function DoctorDetailsDialog({ doctorId, token, onClose, onVerifi
   };
   return <main className="doctor-page">
     <article className="doctor-page-inner">
-      <button className="detail-back" onClick={onClose}><ArrowLeft />Back to doctors</button>
+      <button className="detail-back" onClick={onClose}><ArrowLeft />{returnLabel}</button>
       {!data && !error && <div className="detail-loading"><span /><p>Loading complete doctor overview…</p></div>}
       {error && <div className="detail-error"><ShieldCheck /><h2>Profile could not be loaded</h2><p>{error}</p><button className="blue" onClick={() => void load()}>Try again</button></div>}
       {data && <Profile data={data} token={token} verify={verify} requestUnverify={() => setConfirmUnverify(true)} requestDelete={() => setConfirmDelete(true)} verifying={verifying} reload={load} />}

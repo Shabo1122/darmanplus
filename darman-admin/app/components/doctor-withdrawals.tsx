@@ -1,7 +1,7 @@
 "use client";
 
 import { useEffect, useState } from "react";
-import { Check, CheckCircle2, Copy, Landmark, Search, XCircle } from "lucide-react";
+import { Check, CheckCircle2, Copy, Landmark, Search, XCircle } from "./material-icons";
 import StorageImage from "./storage-image";
 
 type Request = { id:string; amount:number; bank_name:string; account_number:string; account_name?:string; status:string; created_at:string; rejection_reason?:string; doctor:{uid:string;name:string;phone?:string;email?:string;profile_image?:string}|null };

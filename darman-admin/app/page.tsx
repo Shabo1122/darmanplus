@@ -1,39 +1,42 @@
 "use client";
 
-import { useEffect, useRef, useState } from "react";
-import { usePathname, useRouter } from "next/navigation";
+import { useCallback, useEffect, useRef, useState } from "react";
+import { usePathname } from "next/navigation";
+import Image from "next/image";
+import Link from "next/link";
 import {
-  Activity,
-  AlertTriangle,
+  ArrowUpRight,
   BellRing,
   ArrowRight,
   BadgeCheck,
-  BarChart3,
+  ChevronDown,
+  ChevronRight,
   Banknote,
   CalendarClock,
   CheckCircle2,
   ClipboardList,
   Eye,
   EyeOff,
-  ImagePlus,
+  Menu,
   LayoutDashboard,
   LogOut,
   PackageSearch,
   ReceiptText,
   Search,
-  ShieldCheck,
-  Star,
+  X,
   Stethoscope,
+  TrendingUp,
+  UserRound,
   Users,
   WalletCards,
   XCircle,
-} from "lucide-react";
+} from "./components/material-icons";
 import { createClient, Session } from "@supabase/supabase-js";
-import DoctorDetailsDialog from "./components/doctor-details-dialog";
 import StorageImage from "./components/storage-image";
 import DoctorWithdrawals from "./components/doctor-withdrawals";
 import Announcements from "./components/announcements";
 import MedicinesInterest from "./components/medicines-interest";
+import ConsultationAnalytics from "./components/consultation-analytics";
 import WalletPaymentSettings from "./components/wallet-payment-settings";
 
 type U = {
@@ -129,351 +132,485 @@ type FinanceData = {
     userName?: string;
   }[];
 };
-type T =
+type Section =
   | "overview"
-  | "finance"
   | "doctors"
   | "patients"
   | "verification"
+  | "consultations"
+  | "consultation-analytics"
+  | "followups"
+  | "finance"
   | "manual-topups"
   | "doctor-withdrawals"
-  | "announcements"
-  | "medicines-interest"
   | "payment-qr"
-  | "wallets"
-  | "followups"
-  | "reviews"
-  | "reports"
-  | "consultations";
+  | "announcements"
+  | "medicines-interest";
+
 const sb =
-  process.env.NEXT_PUBLIC_SUPABASE_URL &&
-  process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY
-    ? createClient(
-        process.env.NEXT_PUBLIC_SUPABASE_URL,
-        process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY,
-      )
+  process.env.NEXT_PUBLIC_SUPABASE_URL && process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY
+    ? createClient(process.env.NEXT_PUBLIC_SUPABASE_URL, process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY)
     : null;
-const tabs: [T, string, React.ReactNode][] = [
-  ["overview", "Overview", <LayoutDashboard />],
-  ["finance", "Finance", <Banknote />],
-  ["doctors", "Doctors", <Stethoscope />],
-  ["patients", "Patients", <Users />],
-  ["verification", "Verification", <BadgeCheck />],
-  ["manual-topups", "Manual top-ups", <ReceiptText />],
-  ["doctor-withdrawals", "Doctor withdrawals", <Banknote />],
-  ["announcements", "Announcements", <BellRing />],
-  ["medicines-interest", "Store Interests", <PackageSearch />],
-  ["payment-qr", "Payment accounts", <ImagePlus />],
-  ["wallets", "Wallets & settlements", <WalletCards />],
-  ["followups", "Follow-ups", <CalendarClock />],
-  ["reviews", "Ratings & reviews", <Star />],
-  ["reports", "Reports & analytics", <BarChart3 />],
-  ["consultations", "Consultation history", <ClipboardList />],
+
+const sections = {
+  overview: { label: "Overview", icon: LayoutDashboard },
+  doctors: { label: "Doctors", icon: Stethoscope },
+  patients: { label: "Patients", icon: Users },
+  verification: { label: "Verification", icon: BadgeCheck },
+  consultations: { label: "Consultations", icon: ClipboardList },
+  "consultation-analytics": { label: "Consultation analytics", icon: TrendingUp },
+  followups: { label: "Follow-ups", icon: CalendarClock },
+  finance: { label: "Finance", icon: Banknote },
+  "manual-topups": { label: "Manual top-ups", icon: ReceiptText },
+  "doctor-withdrawals": { label: "Doctor withdrawals", icon: ArrowUpRight },
+  "payment-qr": { label: "Payment accounts", icon: WalletCards },
+  announcements: { label: "Announcements", icon: BellRing },
+  "medicines-interest": { label: "Store interests", icon: PackageSearch },
+} satisfies Record<Section, { label: string; icon: typeof LayoutDashboard }>;
+
+const navigation: { label: string; items: Section[] }[] = [
+  { label: "Care", items: ["consultations", "consultation-analytics", "followups", "doctors", "verification", "patients"] },
+  { label: "Payments", items: ["finance", "manual-topups", "doctor-withdrawals", "payment-qr"] },
+  { label: "Outreach", items: ["announcements", "medicines-interest"] },
 ];
 
-export default function Home() {
-  const router = useRouter(),
-    pathname = usePathname();
-  const routeTab = (tabs.find(([id]) => pathname === `/${id}`)?.[0] ??
-    "overview") as T;
-  const [s, setS] = useState<Session | null>(null),
-    [authChecking, setAuthChecking] = useState(true),
-    [d, setD] = useState<D | null>(null),
-    [t, setT] = useState<T>(routeTab),
-    [q, setQ] = useState(""),
-    [page, setPage] = useState(1),
-    [doctorId, setDoctorId] = useState<string | null>(null);
-  useEffect(() => {
-    setT(routeTab);
-    setQ("");
-    setPage(1);
-  }, [routeTab]);
-  useEffect(() => {
-    if (!sb) return;
-    const acceptSession = async (session: Session | null) => {
-      if (!session) {
-        setS(null);
-        setD(null);
-        setAuthChecking(false);
-        return;
-      }
-      const response = await fetch(`/api/admin/users?scope=${routeTab}&page=1`, {
-        headers: { Authorization: `Bearer ${session.access_token}` },
-      });
-      if (!response.ok) {
-        setS(null);
-        setD(null);
-        setAuthChecking(false);
-        await sb.auth.signOut();
-        return;
-      }
-      setD(await response.json());
-      setS(session);
-      setAuthChecking(false);
-    };
-    void sb.auth.getSession().then((x) => acceptSession(x.data.session));
-    const subscription = sb.auth.onAuthStateChange((_, session) => {
-      void acceptSession(session);
-    }).data.subscription;
-    return () => subscription.unsubscribe();
-  }, []);
-  const load = async (targetPage = page, search = q, scope = t) => {
-    const params = new URLSearchParams({ scope, page: String(targetPage), pageSize: "24" });
-    if (search.trim()) params.set("q", search.trim());
-    const r = await fetch(`/api/admin/users?${params}`, {
-      headers: { Authorization: `Bearer ${s?.access_token}` },
-    });
-    if (r.status === 401 || r.status === 403) {
-      setD(null);
-      await sb?.auth.signOut();
-      return;
-    }
-    setD(await r.json());
+const count = new Intl.NumberFormat("en-PK");
+const recordDate = new Intl.DateTimeFormat("en-PK", {
+  day: "numeric", month: "short", year: "numeric",
+});
+
+function recordStatus(record: C) {
+  return record.admin_refunded_at ? "refunded" : record.status;
+}
+
+function Status({ record }: { record: C }) {
+  const status = recordStatus(record);
+  const labels: Record<string, string> = {
+    pending: "Pending", accepted: "Accepted", inProgress: "In progress",
+    completed: "Completed", cancelled: "Cancelled", canceled: "Cancelled", refunded: "Refunded",
   };
-  useEffect(() => {
-    if (!s || t === "medicines-interest") return;
-    const timer = setTimeout(() => void load(page, q, t), 250);
-    return () => clearTimeout(timer);
-  }, [s, page, q, t]);
-  const navigate = (next: T) => {
-    setT(next);
-    setQ("");
-    setPage(1);
-    router.push(`/${next}`);
-  };
-  if (!sb)
-    return (
-      <main className="setup">
-        <h1>Configure Darman Admin</h1>
-      </main>
-    );
-  if (authChecking)
-    return (
-      <main className="loading">
-        <i />
-        <p>Opening Darman Admin...</p>
-      </main>
-    );
-  if (!s) return <Login />;
-  const doctors = d?.doctors ?? [],
-    patients = d?.patients ?? [],
-    cs = d?.consultations ?? [],
-    verified = d?.stats?.verifiedDoctors ?? 0,
-    pending = d?.stats?.pendingDoctors ?? 0,
-    incomplete = d?.stats?.incompleteDoctors ?? 0;
-  const title = tabs.find((x) => x[0] === t)?.[1] ?? "Overview";
-  const people = (t === "patients"
-    ? patients
-    : t === "verification"
-    ? doctors.filter((x) => !x.is_doctor_verified)
-    : doctors.filter((x) => x.is_doctor_verified)
-  ).filter((x) =>
-    `${x.name} ${x.email ?? ""}`.toLowerCase().includes(q.toLowerCase()),
-  );
+  return <span className={`status ${status}`}>{labels[status] ?? status}</span>;
+}
+
+function Wordmark() {
   return (
-    <main className="shell">
-      <aside>
-        <div className="brand">
-          <b>
-            <Activity />
-          </b>
-          Darman<span>Admin</span>
-        </div>
-        <small>PLATFORM OPERATIONS</small>
-        {tabs.map(([id, tabLabel, icon]) => (
-          <button
-            key={id}
-            className={t === id ? "nav active" : "nav"}
-            onClick={() => navigate(id)}
-          >
-            {icon}
-            {tabLabel}
-          </button>
-        ))}
-        <button
-          className="sidebar-signout"
-          onClick={() => void sb.auth.signOut()}
-          title="Sign out"
-        >
-          <LogOut />
-          <span>Sign out</span>
-        </button>
-      </aside>
-      <section className="content">
-        <header>
-          <div>
-            <p>DARMAN PLATFORM</p>
-            <h1>{title}</h1>
+    <div className="admin-wordmark">
+      <Image src="/darman-v2/wordmark.svg" alt="Darman" width={104} height={21} unoptimized />
+      <span>Admin</span>
+    </div>
+  );
+}
+
+function WorkspaceNavigation({
+  section,
+  email,
+  onNavigate,
+  onSignOut,
+}: {
+  section: Section;
+  email?: string;
+  onNavigate: (next: Section) => void;
+  onSignOut: () => void;
+}) {
+  const [open, setOpen] = useState<"account" | "navigation" | null>(null);
+  const toolbar = useRef<HTMLElement>(null);
+  const sidebar = useRef<HTMLElement>(null);
+  const trigger = useRef<HTMLButtonElement>(null);
+
+  useEffect(() => {
+    if (!open) return;
+    function dismissOutside(event: PointerEvent) {
+      if (!(event.target instanceof Node)) return;
+      if (!toolbar.current?.contains(event.target) && !sidebar.current?.contains(event.target)) {
+        setOpen(null);
+      }
+    }
+    function dismissWithEscape(event: KeyboardEvent) {
+      if (event.key !== "Escape") return;
+      setOpen(null);
+      trigger.current?.focus();
+    }
+    document.addEventListener("pointerdown", dismissOutside);
+    document.addEventListener("keydown", dismissWithEscape);
+    return () => {
+      document.removeEventListener("pointerdown", dismissOutside);
+      document.removeEventListener("keydown", dismissWithEscape);
+    };
+  }, [open]);
+
+  function toggle(name: "account" | "navigation", event: React.MouseEvent<HTMLButtonElement>) {
+    trigger.current = event.currentTarget;
+    setOpen((current) => current === name ? null : name);
+  }
+
+  function select(next: Section) {
+    setOpen(null);
+    onNavigate(next);
+  }
+
+  function sectionLink(id: Section) {
+    const { icon: Icon, label } = sections[id];
+    return (
+      <Link
+        key={id}
+        href={sectionHref(id)}
+        aria-current={section === id ? "page" : undefined}
+        className="workspace-link"
+        onNavigate={() => select(id)}
+      >
+        <Icon aria-hidden="true" />
+        <span>{label}</span>
+      </Link>
+    );
+  }
+
+  return (
+    <>
+      <header className="workspace-topbar" ref={toolbar}>
+        <Link className="workspace-brand" href="/" onNavigate={() => select("overview")}>
+          <Wordmark />
+        </Link>
+        <div className="workspace-actions">
+          <div className="workspace-account">
+            <button
+              type="button"
+              className="workspace-account-button"
+              aria-label="Account"
+              aria-controls="workspace-account-actions"
+              aria-expanded={open === "account"}
+              onClick={(event) => toggle("account", event)}
+            >
+              <span className="workspace-account-icon"><UserRound aria-hidden="true" /></span>
+              <span className="workspace-account-label">Account</span>
+              <ChevronDown aria-hidden="true" />
+            </button>
+            <div className="workspace-popover" id="workspace-account-actions" hidden={open !== "account"}>
+              {email && <span className="workspace-account-email" dir="auto">{email}</span>}
+              <button type="button" className="workspace-link workspace-signout" onClick={onSignOut}>
+                <LogOut aria-hidden="true" /> Sign out
+              </button>
+            </div>
           </div>
-          <span className="secure">
-            <ShieldCheck />
-            Secure admin workspace
-          </span>
+          <button
+            type="button"
+            className="workspace-menu"
+            aria-label="Navigation"
+            aria-controls="workspace-navigation"
+            aria-expanded={open === "navigation"}
+            onClick={(event) => toggle("navigation", event)}
+          >
+            {open === "navigation" ? <X aria-hidden="true" /> : <Menu aria-hidden="true" />}
+          </button>
+        </div>
+      </header>
+      <nav
+        id="workspace-navigation"
+        className="workspace-sidebar"
+        aria-label="Admin navigation"
+        data-open={open === "navigation"}
+        ref={sidebar}
+      >
+        {sectionLink("overview")}
+        {navigation.map(({ label, items }) => (
+          <div className="workspace-group" key={label}>
+            <p>{label}</p>
+            {items.map(sectionLink)}
+          </div>
+        ))}
+      </nav>
+    </>
+  );
+}
+
+function sectionHref(section: Section) {
+  return section === "overview" ? "/" : `/${section}`;
+}
+
+type ListResponse = { key: string; data: D } | { key: string; error: string };
+
+export default function Home() {
+  const pathname = usePathname();
+  const slug = pathname.slice(1);
+  const section = Object.hasOwn(sections, slug) ? (slug as Section) : "overview";
+  const tabContent = useRef<HTMLElement>(null);
+  const [session, setSession] = useState<Session | null>(null);
+  const [authChecking, setAuthChecking] = useState(true);
+  const [authError, setAuthError] = useState(false);
+  const [authAttempt, setAuthAttempt] = useState(0);
+  const [response, setResponse] = useState<ListResponse | null>(null);
+  const [filters, setFilters] = useState({ section, search: "", page: 1 });
+  const [refresh, setRefresh] = useState(0);
+
+  useEffect(() => {
+    tabContent.current?.scrollTo(0, 0);
+  }, [section]);
+
+  const q = filters.section === section ? filters.search : "";
+  const page = filters.section === section ? filters.page : 1;
+  const isDirectory = section === "doctors" || section === "patients" || section === "verification";
+  const isHistory = section === "consultations" || section === "followups";
+  const loadsRecords = isDirectory || isHistory || section === "overview";
+  const serverSearch = isDirectory ? q.trim() : "";
+  const dataUrl = recordsUrl(section, page, serverSearch);
+  const accessToken = session?.access_token;
+
+  useEffect(() => {
+    const client = sb;
+    if (!client) return;
+    let authorization: AbortController | undefined;
+    const { data: { subscription } } = client.auth.onAuthStateChange((_, current) => {
+      authorization?.abort();
+      setAuthError(false);
+      if (!current) {
+        setSession(null);
+        setResponse(null);
+        setAuthChecking(false);
+        return;
+      }
+      const controller = new AbortController();
+      authorization = controller;
+      void (async () => {
+        try {
+          const url = recordsUrl("overview", 1, "");
+          const result = await fetch(url, {
+            headers: { Authorization: `Bearer ${current.access_token}` },
+            signal: controller.signal,
+          });
+          if (result.status === 401 || result.status === 403) {
+            if (controller.signal.aborted) return;
+            setSession(null);
+            setResponse(null);
+            await client.auth.signOut();
+            return;
+          }
+          if (!result.ok) throw new Error("Admin authorization is temporarily unavailable.");
+          const data: D = await result.json();
+          if (controller.signal.aborted) return;
+          setResponse({ key: url, data });
+          setSession(current);
+        } catch {
+          if (controller.signal.aborted) return;
+          setSession(null);
+          setResponse(null);
+          setAuthError(true);
+        } finally {
+          if (!controller.signal.aborted) setAuthChecking(false);
+        }
+      })();
+    });
+    return () => {
+      authorization?.abort();
+      subscription.unsubscribe();
+    };
+  }, [authAttempt]);
+
+  useEffect(() => {
+    if (!accessToken || !loadsRecords) return;
+    const controller = new AbortController();
+    const timer = setTimeout(async () => {
+      try {
+        const result = await fetch(dataUrl, {
+          headers: { Authorization: `Bearer ${accessToken}` },
+          signal: controller.signal,
+        });
+        if (result.status === 401 || result.status === 403) {
+          if (!controller.signal.aborted) {
+            setResponse(null);
+            void sb?.auth.signOut();
+          }
+          return;
+        }
+        if (!result.ok) throw new Error("These records could not be loaded.");
+        const data: D = await result.json();
+        if (!controller.signal.aborted) setResponse({ key: dataUrl, data });
+      } catch {
+        if (!controller.signal.aborted) {
+          setResponse({ key: dataUrl, error: "These records could not be loaded." });
+        }
+      }
+    }, 180);
+    return () => {
+      clearTimeout(timer);
+      controller.abort();
+    };
+  }, [accessToken, dataUrl, loadsRecords, refresh]);
+
+  function resetSection(next: Section) {
+    if (next !== section) {
+      setFilters({ section: next, search: "", page: 1 });
+    }
+  }
+
+  if (!sb) return <main className="setup"><h1>Configure Darman Admin</h1></main>;
+  if (authChecking) return <main className="loading"><i /><p>Opening Darman Admin…</p></main>;
+  if (authError) return (
+    <main className="setup">
+      <h1>Darman Admin is temporarily unavailable</h1>
+      <button className="blue" onClick={() => {
+        setAuthChecking(true);
+        setAuthAttempt((n) => n + 1);
+      }}>Try again</button>
+    </main>
+  );
+  if (!session) return <Login />;
+
+  const current = response?.key === dataUrl ? response : undefined;
+  const data = current && "data" in current ? current.data : null;
+  const loadError = current && "error" in current ? current.error : null;
+  const verified = data?.stats.verifiedDoctors ?? 0;
+  const pending = data?.stats.pendingDoctors ?? 0;
+  const incomplete = data?.stats.incompleteDoctors ?? 0;
+  const people = section === "patients" ? data?.patients ?? [] : data?.doctors ?? [];
+  const consultations = (data?.consultations ?? []).filter((row) => !q.trim() || [
+    row.id, row.doctor?.name, row.patient?.name, recordStatus(row),
+  ].some((value) => value?.toLowerCase().includes(q.trim().toLowerCase())));
+  const total = data?.pagination.total;
+  return (
+    <div className="workspace">
+      <a className="workspace-skip" href="#workspace-content">Skip to content</a>
+      <WorkspaceNavigation section={section} email={session.user.email} onNavigate={resetSection} onSignOut={() => void sb.auth.signOut()} />
+      <main id="workspace-content" className="content workspace-content" ref={tabContent} tabIndex={0}>
+        <header className="workspace-header">
+          {section !== "overview" && (
+            <nav className="workspace-breadcrumb" aria-label="Breadcrumb">
+              <Link href="/" onNavigate={() => resetSection("overview")}>Overview</Link>
+              <ChevronRight aria-hidden="true" />
+              <span aria-current="page">{sections[section].label}</span>
+            </nav>
+          )}
+          <h1>{sections[section].label}</h1>
         </header>
-        {t === "overview" ? (
-          <Overview
-            doctors={doctors}
-            patients={patients}
-            consultations={cs}
-            verified={verified}
-            pending={pending}
-            incomplete={incomplete}
-            go={navigate}
-          />
-        ) : t === "manual-topups" ? (
-          <ManualTopUps token={s.access_token} />
-        ) : t === "doctor-withdrawals" ? (
-          <DoctorWithdrawals token={s.access_token} />
-        ) : t === "announcements" ? (
-          <Announcements token={s.access_token} />
-        ) : t === "medicines-interest" ? (
-          <MedicinesInterest key={s.user.id} token={s.access_token} />
-        ) : t === "payment-qr" ? (
-          <WalletPaymentSettings token={s.access_token} />
-        ) : t === "finance" ? (
-          <Finance token={s.access_token} />
+
+        {section === "overview" && !data ? (
+          <div className="panel workspace-empty" aria-live="polite">
+            {loadError ? (
+              <>
+                <p>{loadError}</p>
+                <button className="blue" onClick={() => setRefresh((n) => n + 1)}>Try again</button>
+              </>
+            ) : <p>Loading records…</p>}
+          </div>
+        ) : section === "overview" && data ? (
+          <Overview data={data} />
+        ) : section === "manual-topups" ? (
+          <ManualTopUps token={session.access_token} />
+        ) : section === "doctor-withdrawals" ? (
+          <DoctorWithdrawals token={session.access_token} />
+        ) : section === "announcements" ? (
+          <Announcements token={session.access_token} />
+        ) : section === "medicines-interest" ? (
+          <MedicinesInterest key={session.user.id} token={session.access_token} />
+        ) : section === "consultation-analytics" ? (
+          <ConsultationAnalytics key={session.user.id} token={session.access_token} />
+        ) : section === "payment-qr" ? (
+          <WalletPaymentSettings token={session.access_token} />
+        ) : section === "finance" ? (
+          <Finance token={session.access_token} />
         ) : (
-          <section className="panel">
-            <div className="tools">
-              <label>
-                <Search />
+          <section className="panel workspace-records">
+            <div className="workspace-toolbar">
+              <label className="workspace-search">
+                <Search aria-hidden="true" />
                 <input
+                  aria-label={isHistory ? "Search this page" : "Search by name, email or phone"}
                   value={q}
-                  onChange={(e) => setQ(e.target.value)}
-                  placeholder="Search records…"
+                  type="search"
+                  onChange={(event) => setFilters({
+                    section, search: event.target.value, page: isHistory ? page : 1,
+                  })}
+                  placeholder={isHistory ? "Search this page" : "Search by name, email or phone"}
                 />
               </label>
-              {t === "doctors" && (
-                <div className="list-counts">
-                  <span className="count-total">
-                    {verified + pending} Total doctors
-                  </span>
-                  <span className="count-verified">{verified} Verified</span>
-                  <span className="count-pending">{pending} Pending</span>
-                  <span className="count-incomplete">
-                    {incomplete} Verified doctors with incomplete profiles
-                  </span>
-                </div>
-              )}
-              {t === "patients" && (
-                <div className="list-counts">
-                  <span className="count-total">
-                    {d?.stats?.patients ?? 0} Total patients
-                  </span>
-                </div>
-              )}
+              <div className="workspace-list-summary" aria-live="polite">
+                {section === "doctors" ? (
+                  <><span>{count.format(verified)} verified</span><span>{count.format(incomplete)} profiles incomplete</span></>
+                ) : section === "verification" ? (
+                  <span>{count.format(pending)} pending review</span>
+                ) : typeof total === "number" ? (
+                  <span>{count.format(total)} {total === 1 ? "record" : "records"}</span>
+                ) : null}
+              </div>
             </div>
-            {t === "consultations" || t === "followups" ? (
-              <History
-                rows={
-                  t === "followups" ? cs.filter((x) => x.follow_up_date) : cs
-                }
-              />
-            ) : (
-              <div className="cards">
-                {people.map((x) => (
-                  <article className="card" key={x.uid}>
-                    {t !== "patients" && (
-                      <div className="doctor-card-statuses">
-                        <i
-                          className={
-                            x.is_doctor_verified
-                              ? "verified doctor-status"
-                              : "pending doctor-status"
-                          }
-                        >
-                          {x.is_doctor_verified ? "Verified" : "Pending review"}
-                        </i>
-                        {x.is_doctor_verified && !x.is_profile_completed && (
-                          <i className="profile-incomplete-card">
-                            Profile incomplete
-                          </i>
+            {!data ? (
+              <div className="workspace-empty" aria-live="polite">
+                <p>{loadError ?? "Loading records…"}</p>
+                {loadError && <button className="blue" onClick={() => setRefresh((n) => n + 1)}>Try again</button>}
+              </div>
+            ) : isHistory ? <History rows={consultations} showFollowUp={section === "followups"} /> : (
+              <div className="directory">
+                {people.map((person) => (
+                  <article className="directory-row" key={person.uid}>
+                    <div className="directory-person">
+                      {person.profile_image ? (
+                        <StorageImage src={person.profile_image} size={42} />
+                      ) : <span className="directory-avatar" aria-hidden="true">{(person.name || "U")[0]}</span>}
+                      <div>
+                        <h2 dir="auto">{person.name || "Unnamed account"}</h2>
+                        <p dir="auto">{person.specialization || person.phone || person.email || "No details provided"}</p>
+                      </div>
+                    </div>
+                    {section !== "patients" && (
+                      <div className="directory-status">
+                        <span className={`status ${person.is_doctor_verified ? "completed" : "pending"}`}>
+                          {person.is_doctor_verified ? "Verified" : "Pending review"}
+                        </span>
+                        {person.is_doctor_verified && !person.is_profile_completed && (
+                          <span className="status status-neutral">Profile incomplete</span>
                         )}
                       </div>
                     )}
-                    <div className="doctor-card-user">
-                      {x.profile_image ? (
-                        <StorageImage src={x.profile_image} size={96} />
-                      ) : (
-                        <b>{(x.name || "U")[0]}</b>
-                      )}
-                      <span>
-                        <h3>{x.name}</h3>
-                        <p>
-                          {x.specialization ||
-                            x.phone ||
-                            x.email ||
-                            "No details"}
-                        </p>
-                      </span>
-                    </div>
-                    {t === "patients" ? (
-                      <a className="view-profile" href={`/patients/${x.uid}`}>
-                        Open patient profile
-                      </a>
+                    {section === "patients" ? (
+                      <Link className="workspace-secondary" href={`/patients/${person.uid}`}>
+                        Open profile <ChevronRight aria-hidden="true" />
+                      </Link>
                     ) : (
-                      <button
-                        className="view-profile"
-                        onClick={() => setDoctorId(x.uid)}
+                      <Link
+                        className="workspace-secondary"
+                        href={`/doctors/${person.uid}${section === "verification" ? "?from=verification" : ""}`}
                       >
-                        Open full profile
-                      </button>
+                        {section === "verification" ? "Review profile" : "Open profile"} <ChevronRight aria-hidden="true" />
+                      </Link>
                     )}
                   </article>
                 ))}
+                {people.length === 0 && <p className="detail-empty">No matching records.</p>}
               </div>
             )}
-            {d?.pagination &&
-              ["doctors", "patients", "verification", "consultations", "followups"].includes(t) &&
-              d.pagination.totalPages > 1 && (
+            {data && data.pagination.totalPages > 1 && (
               <Pagination
-                page={d.pagination.page}
-                totalPages={d.pagination.totalPages}
-                total={d.pagination.total}
-                onChange={setPage}
+                page={data.pagination.page}
+                totalPages={data.pagination.totalPages}
+                total={data.pagination.total}
+                onChange={(next) => setFilters({ section, search: q, page: next })}
               />
             )}
           </section>
         )}
-      </section>
-      {doctorId && (
-        <DoctorDetailsDialog
-          doctorId={doctorId}
-          token={s.access_token}
-          onClose={() => setDoctorId(null)}
-          onVerified={async (id) => {
-            await fetch(`/api/admin/doctors/${id}/verify`, {
-              method: "PATCH",
-              headers: { Authorization: `Bearer ${s.access_token}` },
-            });
-            void load();
-          }}
-          onUnverified={async (id) => {
-            await fetch(`/api/admin/doctors/${id}/verify`, {
-              method: "DELETE",
-              headers: { Authorization: `Bearer ${s.access_token}` },
-            });
-            void load();
-          }}
-          onDeleted={async () => {
-            setDoctorId(null);
-            await load();
-          }}
-        />
-      )}
-    </main>
+      </main>
+    </div>
   );
 }
 
+function recordsUrl(section: Section, page: number, q: string) {
+  const params = new URLSearchParams({ scope: section, page: String(page), pageSize: "24" });
+  if (q) params.set("q", q);
+  return `/api/admin/users?${params}`;
+}
+
 function Finance({ token }: { token: string }) {
-  const [data, setData] = useState<FinanceData | null>(null),
-    [loading, setLoading] = useState(true),
-    [error, setError] = useState(""),
-    [range, setRange] = useState<"all" | "today" | "week" | "month" | "custom">("all"),
+  const [range, setRange] = useState<"all" | "today" | "week" | "month" | "custom">("all"),
     [from, setFrom] = useState(""),
     [to, setTo] = useState("");
+  const [result, setResult] = useState<{ rangeKey: string; data?: FinanceData; error?: string }>();
+  const [retry, setRetry] = useState(0);
+  const rangeKey = `${range}:${from}:${to}:${retry}`;
+  const invalidRange = range === "custom" && !!from && !!to && from > to;
+  const current = result?.rangeKey === rangeKey ? result : undefined;
+  const data = current?.data;
 
   useEffect(() => {
+    if (invalidRange) return;
+    const controller = new AbortController();
     const now = new Date();
     let start = "";
     let end = "";
@@ -490,42 +627,55 @@ function Finance({ token }: { token: string }) {
     const params = new URLSearchParams();
     if (start) params.set("from", start);
     if (end) params.set("to", end);
-    setLoading(true);
-    setError("");
     fetch(`/api/admin/finance?${params}`, {
       headers: { Authorization: `Bearer ${token}` },
+      signal: controller.signal,
     })
       .then(async (response) => {
         const result = await response.json();
         if (!response.ok) throw new Error(result.error ?? "Finance data could not be loaded.");
-        setData(result);
+        if (!controller.signal.aborted) setResult({ rangeKey, data: result });
       })
-      .catch((reason) => setError(reason.message))
-      .finally(() => setLoading(false));
-  }, [token, range, from, to]);
+      .catch(() => {
+        if (!controller.signal.aborted) setResult({ rangeKey, error: "Finance data could not be loaded." });
+      });
+    return () => controller.abort();
+  }, [token, range, from, to, rangeKey, invalidRange]);
 
   const money = (value: number) => `Rs. ${Number(value ?? 0).toLocaleString("en-PK")}`;
-  if (loading && !data) return <p className="detail-empty">Loading finance overview...</p>;
-  if (error && !data) return <p className="detail-empty">{error}</p>;
   const summary = data?.summary;
 
   return (
     <section className="finance-page">
       <div className="finance-heading">
         <div>
-          <p>FINANCIAL CONTROL</p>
           <h2>Money position and movement</h2>
-          <span>Monitor income and funds currently owed to patients and doctors.</span>
         </div>
         <div className="finance-toolbar"><div className="topup-tabs">
           {(["all", "today", "week", "month", "custom"] as const).map((option) => (
-            <button key={option} className={range === option ? "selected" : ""} onClick={() => setRange(option)}>
+            <button key={option} aria-pressed={range === option} className={range === option ? "selected" : ""} onClick={() => setRange(option)}>
               {option === "all" ? "All time" : option}
             </button>
           ))}
         </div></div>
       </div>
-      {range === "custom" && <div className="finance-custom-row"><span>Transaction period</span><div className="finance-dates"><input type="date" value={from} onChange={(event) => setFrom(event.target.value)} /><span>to</span><input type="date" value={to} onChange={(event) => setTo(event.target.value)} /></div></div>}
+      {range === "custom" && (
+        <div className="finance-custom-row">
+          <span>Transaction period</span>
+          <div className="finance-dates">
+            <input aria-label="From date" type="date" value={from} onInput={(event) => setFrom(event.currentTarget.value)} onChange={(event) => setFrom(event.currentTarget.value)} />
+            <span>to</span>
+            <input aria-label="To date" type="date" value={to} onInput={(event) => setTo(event.currentTarget.value)} onChange={(event) => setTo(event.currentTarget.value)} />
+          </div>
+        </div>
+      )}
+
+      {!data ? (
+        <div className="panel workspace-empty" role="status">
+          <p>{invalidRange ? "Choose an end date on or after the start date." : current?.error ?? "Loading finance overview…"}</p>
+          {current?.error && <button className="blue" onClick={() => setRetry((n) => n + 1)}>Try again</button>}
+        </div>
+      ) : <>
 
       <div className="finance-position">
         <article className="finance-primary"><small>Darman revenue</small><strong>{money(summary?.revenue ?? 0)}</strong><span>Commission earned in selected period</span><em>{(summary?.effectiveCommissionRate ?? 0).toFixed(1)}% effective commission</em></article>
@@ -572,6 +722,7 @@ function Finance({ token }: { token: string }) {
         </section>
       </div>
       <p className="finance-note">Top-ups are customer funds, not Darman revenue. Current patient and doctor balances are shown regardless of the selected transaction period.</p>
+      </>}
     </section>
   );
 }
@@ -609,21 +760,14 @@ function Login() {
   return (
     <main className="login">
       <section>
-        <div className="brand">
-          <b>
-            <Activity />
-          </b>
-          Darman<span>Admin</span>
-        </div>
-        <div className="copy">
-          <p>SECURE ADMIN ACCESS</p>
-          <h1>Sign in to Darman Admin</h1>
-        </div>
+        <Wordmark />
+        <div className="copy"><h1>Sign in</h1></div>
         <form onSubmit={submit}>
           <label>
             Email
             <input
               type="email"
+              autoComplete="username"
               value={email}
               onChange={(e) => setEmail(e.target.value)}
               placeholder="admin@example.com"
@@ -635,6 +779,7 @@ function Login() {
             <span className="password-field">
               <input
                 type={showPassword ? "text" : "password"}
+                autoComplete="current-password"
                 value={password}
                 onChange={(e) => setPassword(e.target.value)}
                 placeholder="Password"
@@ -693,13 +838,17 @@ function ManualTopUps({ token }: { token: string }) {
     [alerts, setAlerts] = useState(false);
   const known = useRef<Set<string>>(new Set()),
     ready = useRef(false);
-  const load = async (silent = false) => {
+  const load = useCallback(async (silent = false, signal?: AbortSignal) => {
     if (!silent) setLoading(true);
-    const r = await fetch("/api/admin/manual-topups", {
+    try {
+      const r = await fetch("/api/admin/manual-topups", {
         headers: { Authorization: `Bearer ${token}` },
-      }),
-      j = await r.json(),
-      next: TopUp[] = j.requests ?? [];
+        signal,
+      });
+      if (!r.ok) throw new Error("Payment requests could not be loaded.");
+      const j = await r.json();
+      if (signal?.aborted) return;
+      const next: TopUp[] = j.requests ?? [];
     const fresh = next.filter(
       (x) =>
         ["pending", "submitted"].includes(x.status) && !known.current.has(x.id),
@@ -721,13 +870,22 @@ function ManualTopUps({ token }: { token: string }) {
     }
     ready.current = true;
     setRows(next);
-    if (!silent) setLoading(false);
-  };
-  useEffect(() => {
-    void load();
-    const timer = setInterval(() => void load(true), 20000);
-    return () => clearInterval(timer);
+    } catch {
+      if (!silent && !signal?.aborted) setMessage("Payment requests could not be loaded. Refresh the page to try again.");
+    } finally {
+      if (!silent && !signal?.aborted) setLoading(false);
+    }
   }, [token, alerts]);
+  useEffect(() => {
+    const controller = new AbortController();
+    const initial = setTimeout(() => void load(false, controller.signal), 0);
+    const timer = setInterval(() => void load(true, controller.signal), 20000);
+    return () => {
+      controller.abort();
+      clearTimeout(initial);
+      clearInterval(timer);
+    };
+  }, [load]);
   async function enableAlerts() {
     if (typeof window === "undefined" || !("Notification" in window)) {
       setMessage("Browser notifications are not supported here.");
@@ -775,7 +933,6 @@ function ManualTopUps({ token }: { token: string }) {
   const pending = rows.filter((x) =>
       ["pending", "submitted"].includes(x.status),
     ).length,
-    done = rows.length - pending,
     cash = (n: number | null | undefined) =>
       n == null ? "Amount pending" : `Rs. ${Number(n).toLocaleString("en-PK")}`;
   const visible = rows
@@ -1012,258 +1169,184 @@ function ManualTopUps({ token }: { token: string }) {
   );
 }
 
-function Overview({
-  doctors,
-  patients,
-  consultations,
-  verified,
-  pending,
-  incomplete,
-  go,
-}: {
-  doctors: U[];
-  patients: U[];
-  consultations: C[];
-  verified: number;
-  pending: number;
-  incomplete: number;
-  go: (t: T) => void;
-}) {
-  const active = consultations.filter((x) =>
-      ["pending", "accepted", "inProgress"].includes(x.status),
-    ).length,
-    follow = consultations.filter((x) => x.follow_up_date).length,
-    completed = consultations.filter((x) => x.status === "completed").length,
-    cancelled = consultations.filter((x) =>
-      ["cancelled", "canceled"].includes(x.status),
-    ).length;
+function Overview({ data }: { data: D }) {
+  const { stats, consultations, pagination } = data;
+  const statusCounts = {
+    completed: 0,
+    open: 0,
+    cancelled: 0,
+    refunded: 0,
+    other: 0,
+  };
+  for (const record of consultations) {
+    switch (recordStatus(record)) {
+      case "completed": statusCounts.completed++; break;
+      case "pending":
+      case "accepted":
+      case "inProgress": statusCounts.open++; break;
+      case "cancelled":
+      case "canceled": statusCounts.cancelled++; break;
+      case "refunded": statusCounts.refunded++; break;
+      default: statusCounts.other++;
+    }
+  }
+  const breakdown = [
+    { label: "Completed", value: statusCounts.completed, tone: "completed" },
+    { label: "Open", value: statusCounts.open, tone: "open" },
+    { label: "Cancelled", value: statusCounts.cancelled, tone: "cancelled" },
+    { label: "Refunded", value: statusCounts.refunded, tone: "other" },
+    { label: "Other statuses", value: statusCounts.other, tone: "other" },
+  ].filter(({ value }, index) => index < 3 || value > 0);
+
   return (
-    <div className="overview-dashboard">
-      <section className="overview-hero">
-        <div>
-          <p>PLATFORM COMMAND CENTER</p>
-          <h2>Care operations, clearly managed.</h2>
-          <span>
-            Monitor clinical availability, patient demand, and items that need
-            your team’s attention.
-          </span>
+    <div className="operations">
+      <section className="panel operations-priority" aria-labelledby="operations-priority-title">
+        <div className="operations-panel-heading">
+          <h2 id="operations-priority-title">Doctor verification</h2>
+          <span className="operations-icon"><BadgeCheck aria-hidden="true" /></span>
         </div>
-        <button className="blue" onClick={() => go("verification")}>
-          Review verification queue
-          <ArrowRight />
-        </button>
+        <div className="operations-priority-body">
+          <strong>{count.format(stats.pendingDoctors)}</strong>
+          <p>Profiles awaiting review</p>
+          <Link href="/verification" className="blue">
+            Review queue <ArrowUpRight aria-hidden="true" />
+          </Link>
+        </div>
       </section>
-      <div className="overview-metrics">
-        <Metric
-          icon={<Users />}
-          label="Registered patients"
-          value={patients.length}
-          note="Total platform accounts"
-        />
-        <Metric
-          icon={<Stethoscope />}
-          label="Verified doctors"
-          value={verified}
-          note={`${doctors.length} total doctor accounts`}
-        />
-        <Metric
-          icon={<ClipboardList />}
-          label="Consultations"
-          value={consultations.length}
-          note={`${completed} completed · ${cancelled} cancelled`}
-        />
-        <Metric
-          icon={<CalendarClock />}
-          label="Follow-up care"
-          value={follow}
-          note="Scheduled follow-up sessions"
-        />
-      </div>
-      <div className="overview-grid">
-        <section className="overview-card priority">
-          <div className="overview-card-head">
-            <div>
-              <p>PRIORITY QUEUE</p>
-              <h3>Needs attention</h3>
-            </div>
-            <AlertTriangle />
-          </div>
-          <button onClick={() => go("verification")}>
-            <span>
-              <b>{pending} doctor profiles</b>
-              <small>waiting for verification review</small>
-            </span>
-            <ArrowRight />
-          </button>
-          <button onClick={() => go("doctors")}>
-            <span>
-              <b>{incomplete} verified doctors</b>
-              <small>have incomplete public profiles</small>
-            </span>
-            <ArrowRight />
-          </button>
-          <button onClick={() => go("followups")}>
-            <span>
-              <b>{follow} follow-up sessions</b>
-              <small>need care-continuity monitoring</small>
-            </span>
-            <ArrowRight />
-          </button>
-        </section>
-        <section className="overview-card activity">
-          <div className="overview-card-head">
-            <div>
-              <p>CARE ACTIVITY</p>
-              <h3>Consultation health</h3>
-            </div>
-            <CheckCircle2 />
-          </div>
-          <div className="activity-summary activity-summary-four">
-            <div>
-              <strong>{completed}</strong>
-              <span>Completed consultations</span>
-            </div>
-            <div>
-              <strong>{cancelled}</strong>
-              <span>Cancelled consultations</span>
-            </div>
-            <div>
-              <strong>{active}</strong>
-              <span>Open consultations</span>
-            </div>
-            <div>
-              <strong>
-                {consultations.length
-                  ? Math.round((completed / consultations.length) * 100)
-                  : 0}
-                %
-              </strong>
-              <span>Completion rate</span>
-            </div>
-          </div>
-          <button
-            className="outline-action"
-            onClick={() => go("consultations")}
-          >
-            Open consultation history
-            <ArrowRight />
-          </button>
-        </section>
-      </div>
-      <section className="overview-card recent">
-        <div className="overview-card-head">
-          <div>
-            <p>RECENT CONSULTATIONS</p>
-            <h3>Latest platform activity</h3>
-          </div>
-          <button onClick={() => go("consultations")}>View all</button>
+
+      <section className="panel operations-totals" aria-labelledby="operations-totals-title">
+        <div className="operations-panel-heading">
+          <h2 id="operations-totals-title">Platform totals</h2>
+          <span className="operations-icon"><Users aria-hidden="true" /></span>
         </div>
-        {consultations.slice(0, 5).map((x) => (
-          <a
-            href={`/consultations/${x.id}`}
-            className="overview-row"
-            key={x.id}
-          >
-            <span>
-              <b>{x.doctor?.name || "Doctor"}</b>
-              <small>with {x.patient?.name || "Patient"}</small>
-            </span>
-            <i className={`status ${x.admin_refunded_at ? "refunded" : x.status}`}>{x.admin_refunded_at ? "refunded" : x.status}</i>
-            <strong>Rs. {x.consultation_fee}</strong>
-            <small>
-              {new Date(x.completed_at ?? x.created_at).toLocaleDateString()}
-            </small>
-          </a>
-        ))}
-        {!consultations.length && (
-          <p className="detail-empty">No consultations recorded yet.</p>
-        )}
+        <div className="operations-metrics">
+          <Metric icon={<Users />} label="Registered patients" value={stats.patients} />
+          <Metric icon={<BadgeCheck />} label="Verified doctors" value={stats.verifiedDoctors} />
+          <Metric icon={<Stethoscope />} label="Doctors online" value={stats.availableDoctors} />
+          <Metric icon={<ClipboardList />} label="Total consultations" value={pagination.total} />
+        </div>
+      </section>
+
+      <section className="panel operations-breakdown" aria-labelledby="operations-breakdown-title">
+        <div className="operations-panel-heading">
+          <div>
+            <h2 id="operations-breakdown-title">Consultation status</h2>
+            {consultations.length > 0 && <p>Latest {count.format(consultations.length)} records</p>}
+          </div>
+          <span className="operations-icon"><ClipboardList aria-hidden="true" /></span>
+        </div>
+        {consultations.length ? (
+          <div className="operations-breakdown-body">
+            <div className="operations-status-bar" aria-hidden="true">
+              {breakdown.filter(({ value }) => value > 0).map(({ label, value, tone }) => (
+                <span key={label} data-tone={tone} style={{ flexGrow: value }} />
+              ))}
+            </div>
+            <dl className="operations-status-list">
+              {breakdown.map(({ label, value, tone }) => (
+                <div className="operations-status-row" key={label} data-tone={tone}>
+                  <dt>{label}</dt>
+                  <dd>{count.format(value)}</dd>
+                </div>
+              ))}
+            </dl>
+          </div>
+        ) : <p className="detail-empty">No consultations recorded yet.</p>}
+      </section>
+
+      <section className="panel operations-queue" aria-labelledby="operations-queue-title">
+        <div className="operations-panel-heading">
+          <h2 id="operations-queue-title">Care team</h2>
+          <span className="operations-icon"><Stethoscope aria-hidden="true" /></span>
+        </div>
+        <Link className="operations-queue-row" href="/doctors">
+          <span className="operations-record-icon"><BadgeCheck aria-hidden="true" /></span>
+          <span className="operations-queue-label">
+            <strong>Incomplete profiles</strong><small>Verified doctors</small>
+          </span>
+          <span className="operations-count">{count.format(stats.incompleteDoctors)}</span>
+          <ChevronRight className="operations-arrow" aria-hidden="true" />
+        </Link>
+        <Link className="operations-queue-row" href="/followups">
+          <span className="operations-record-icon"><CalendarClock aria-hidden="true" /></span>
+          <span className="operations-queue-label">
+            <strong>Follow-up consultations</strong>
+          </span>
+          <ChevronRight className="operations-arrow" aria-hidden="true" />
+        </Link>
+        <Link className="operations-queue-row" href="/patients">
+          <span className="operations-record-icon"><Users aria-hidden="true" /></span>
+          <span className="operations-queue-label"><strong>Patient directory</strong></span>
+          <ChevronRight className="operations-arrow" aria-hidden="true" />
+        </Link>
+      </section>
+
+      <section className="panel operations-activity" aria-labelledby="operations-activity-title">
+        <div className="operations-panel-heading">
+          <h2 id="operations-activity-title">Recent consultations</h2>
+          <Link className="workspace-secondary" href="/consultations">View all <ChevronRight aria-hidden="true" /></Link>
+        </div>
+        {consultations.length ? (
+          <div className="operations-activity-list">
+            <div className="operations-activity-head" aria-hidden="true">
+              <span>Consultation</span><span>Status</span><span>Fee</span><span>Date</span>
+            </div>
+            {consultations.slice(0, 5).map((record) => {
+              const displayDate = record.completed_at ?? record.created_at;
+              return (
+                <Link key={record.id} className="operations-activity-row" href={`/consultations/${record.id}`}>
+                  <span className="operations-activity-person">
+                    <span className="operations-record-icon"><Stethoscope aria-hidden="true" /></span>
+                    <span className="operations-queue-label">
+                      <strong dir="auto">{record.doctor?.name || "Doctor"}</strong>
+                      <small dir="auto">{record.patient?.name || "Patient"}</small>
+                    </span>
+                  </span>
+                  <Status record={record} />
+                  <strong className="operations-fee">Rs. {count.format(record.consultation_fee)}</strong>
+                  <time dateTime={displayDate}>{recordDate.format(new Date(displayDate))}</time>
+                  <ChevronRight className="operations-arrow" aria-hidden="true" />
+                </Link>
+              );
+            })}
+          </div>
+        ) : <p className="detail-empty">No consultations recorded yet.</p>}
       </section>
     </div>
   );
 }
-function Metric({
-  icon,
-  label,
-  value,
-  note,
-}: {
-  icon: React.ReactNode;
-  label: string;
-  value: number;
-  note: string;
-}) {
+
+function Metric({ icon, label, value }: { icon: React.ReactNode; label: string; value: number }) {
   return (
-    <article>
-      <i>{icon}</i>
-      <span>
-        <small>{label}</small>
-        <strong>{value}</strong>
-        <em>{note}</em>
-      </span>
+    <article className="operations-metric">
+      <span className="operations-icon" aria-hidden="true">{icon}</span>
+      <span className="operations-metric-label">{label}</span>
+      <strong>{count.format(value)}</strong>
     </article>
   );
 }
-function History({ rows }: { rows: C[] }) {
-  const completed = rows.filter((x) => x.status === "completed").length,
-    cancelled = rows.filter((x) => ["cancelled", "canceled"].includes(x.status))
-      .length,
-    open = rows.filter((x) =>
-      ["pending", "accepted", "inProgress"].includes(x.status),
-    ).length,
-    rate = rows.length ? Math.round((completed / rows.length) * 100) : 0;
+
+function History({ rows, showFollowUp }: { rows: C[]; showFollowUp: boolean }) {
+  if (!rows.length) return <p className="detail-empty">No consultation records found.</p>;
   return (
-    <>
-      <section className="history-summary">
-        <article>
-          <small>Total consultations</small>
-          <strong>{rows.length}</strong>
-        </article>
-        <article className="history-completed">
-          <small>Completed</small>
-          <strong>{completed}</strong>
-        </article>
-        <article className="history-cancelled">
-          <small>Cancelled</small>
-          <strong>{cancelled}</strong>
-        </article>
-        <article className="history-open">
-          <small>Open consultations</small>
-          <strong>{open}</strong>
-        </article>
-        <article>
-          <small>Completion rate</small>
-          <strong>{rate}%</strong>
-        </article>
-      </section>
-      <div className="history-table">
-        <div className="history-head">
-          <span>Doctor</span>
-          <span>Patient</span>
-          <span>Status</span>
-          <span>Fee</span>
-          <span>Date</span>
-        </div>
-        {rows.map((x) => (
-          <a
-            key={x.id}
-            className="history-row consultation-link"
-            href={`/consultations/${x.id}`}
-          >
-            <span>{x.doctor?.name || "—"}</span>
-            <span>{x.patient?.name || "—"}</span>
-            <i className={`status ${x.admin_refunded_at ? "refunded" : x.status}`}>{x.admin_refunded_at ? "refunded" : x.status}</i>
-            <span>Rs. {x.consultation_fee}</span>
-            <span>
-              {new Date(x.completed_at ?? x.created_at).toLocaleDateString()}
-            </span>
-          </a>
-        ))}
-        {!rows.length && (
-          <p className="detail-empty">No consultation records found.</p>
-        )}
+    <div className="history-table">
+      <div className="history-head" aria-hidden="true">
+        <span>Doctor</span><span>Patient</span><span>Status</span><span>Fee</span><span>{showFollowUp ? "Follow-up date" : "Date"}</span>
       </div>
-    </>
+      {rows.map((record) => (
+        <Link className="history-row consultation-link" href={`/consultations/${record.id}`} key={record.id}>
+          <span dir="auto"><span className="workspace-sr-only">Doctor </span>{record.doctor?.name || "—"}</span>
+          <span dir="auto"><span className="workspace-sr-only">Patient </span>{record.patient?.name || "—"}</span>
+          <Status record={record} />
+          <span>Rs. {count.format(record.consultation_fee)}</span>
+          <time dateTime={showFollowUp ? record.follow_up_date : record.completed_at ?? record.created_at}>
+            {showFollowUp && record.follow_up_date
+              ? recordDate.format(new Date(`${record.follow_up_date.slice(0, 10)}T12:00:00`))
+              : recordDate.format(new Date(record.completed_at ?? record.created_at))}
+          </time>
+        </Link>
+      ))}
+    </div>
   );
 }
 

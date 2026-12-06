@@ -1,7 +1,7 @@
 .medicine-interest-panel {
   min-width: 0;
-  border: 1px solid #dfe6ee;
-  border-radius: 16px;
+  border: 1px solid var(--v2-line);
+  border-radius: var(--v2-field-radius);
   background: #fff;
 }
 
@@ -37,10 +37,10 @@
 .medicine-interest-filters summary {
   min-height: 38px;
   padding: 7px 11px;
-  border: 1px solid #dfe6ee;
-  border-radius: 8px;
+  border: 1px solid var(--v2-line);
+  border-radius: var(--v2-field-radius);
   background: #fff;
-  color: #1c2c43;
+  color: var(--v2-ink);
   font-size: 13px;
 }
 
@@ -61,12 +61,12 @@
 .medicine-interest-toolbar .medicine-interest-refresh { margin-inline-start: auto; }
 .medicine-interest-toolbar button:hover,
 .medicine-interest-filters summary:hover,
-.medicine-interest-filters[open] summary { background: #f5f7fa; }
+.medicine-interest-filters[open] summary { background: var(--v2-neutral); }
 
 .medicine-interest-filters { position: relative; }
 .medicine-interest-filters summary { list-style: none; }
 .medicine-interest-filters summary::-webkit-details-marker { display: none; }
-.medicine-interest-filters summary span { color: #1476d4; }
+.medicine-interest-filters summary span { color: var(--v2-action); }
 
 .medicine-interest-filters fieldset {
   position: absolute;
@@ -77,7 +77,7 @@
   max-width: min(242px, 76vw);
   margin: 0;
   padding: 12px;
-  border: 1px solid #dfe6ee;
+  border: 1px solid var(--v2-line);
   border-radius: 10px;
   box-shadow: 0 8px 28px #17283a1a;
   background: #fff;
@@ -87,7 +87,7 @@
   float: inline-start;
   width: 100%;
   padding: 0 4px 5px;
-  color: #53637a;
+  color: var(--v2-detail);
   font-size: 12px;
 }
 
@@ -104,7 +104,7 @@
 
 .medicine-interest-selection {
   min-height: 44px;
-  color: #53637a;
+  color: var(--v2-detail);
   font-size: 12px;
 }
 
@@ -115,14 +115,14 @@
   padding: 4px 8px;
   border: 0;
   border-radius: 6px;
-  background: #edf5ff;
-  color: #23517e;
+  background: var(--v2-field);
+  color: var(--v2-ink);
   cursor: pointer;
 }
 
 .medicine-interest-selection .medicine-interest-clear {
   background: transparent;
-  color: #53637a;
+  color: var(--v2-detail);
   text-decoration: underline;
   text-underline-offset: 3px;
 }
@@ -132,15 +132,15 @@
 .medicine-interest-table th,
 .medicine-interest-table td {
   padding: 11px 16px;
-  border-block-start: 1px solid #e9eef4;
+  border-block-start: 1px solid var(--v2-line);
   text-align: start;
   vertical-align: top;
   overflow-wrap: anywhere;
 }
 
 .medicine-interest-table th {
-  background: #f5f7fa;
-  color: #45566d;
+  background: var(--v2-neutral);
+  color: var(--v2-detail);
   font-size: 12px;
   white-space: nowrap;
 }
@@ -153,23 +153,23 @@
   font: inherit;
 }
 
-.medicine-interest-table th[aria-sort] button { color: #185da9; }
-.medicine-interest-table tbody tr:hover { background: #fafbfd; }
-.medicine-interest-table td a { color: #1476d4; font-weight: 600; }
-.medicine-interest-table td small { display: block; color: #53637a; margin-top: 3px; }
-.medicine-interest-table td time { color: #53637a; white-space: nowrap; font-size: 12px; }
+.medicine-interest-table th[aria-sort] button { color: var(--v2-action); }
+.medicine-interest-table tbody tr:hover { background: var(--v2-paper); }
+.medicine-interest-table td a { color: var(--v2-action); font-weight: 600; }
+.medicine-interest-table td small { display: block; color: var(--v2-detail); margin-top: 3px; }
+.medicine-interest-table td time { color: var(--v2-detail); white-space: nowrap; font-size: 12px; }
 .medicine-interest-needs { display: flex; flex-wrap: wrap; gap: 5px; }
 .medicine-interest-needs span {
   padding: 3px 7px;
-  border-radius: 5px;
-  background: #f2f4f7;
-  color: #45566d;
+  border-radius: var(--v2-pill);
+  background: var(--v2-field);
+  color: var(--v2-detail);
   font-size: 12px;
 }
 
 .medicine-interest-table td.medicine-interest-empty {
   padding: 24px 16px;
-  color: #53637a;
+  color: var(--v2-detail);
 }
 
 .medicine-interest-pagination { padding: 12px 16px; }
@@ -177,8 +177,8 @@
 .store-interest-overview {
   margin: 16px 16px 0;
   padding-bottom: 12px;
-  border-bottom: 1px solid #e9eef4;
-  color: #45566d;
+  border-bottom: 1px solid var(--v2-line);
+  color: var(--v2-detail);
   font-size: 13px;
 }
 
@@ -191,7 +191,7 @@
 
 .store-interest-overview dl div {
   padding: 12px;
-  background: #f5f7fa;
+  background: var(--v2-neutral);
   border-radius: 9px;
 }
 
@@ -199,7 +199,7 @@
   margin: 4px 0 0;
   font-size: 24px;
   font-weight: 600;
-  color: #1c2c43;
+  color: var(--v2-ink);
 }
 
 .store-interest-overview summary { cursor: pointer; }
@@ -211,9 +211,9 @@
 .store-interest-status {
   white-space: nowrap;
   padding: 3px 7px;
-  border-radius: 5px;
-  background: #f2f4f7;
-  color: #53637a;
+  border-radius: var(--v2-pill);
+  background: var(--v2-field);
+  color: var(--v2-detail);
   font-size: 12px;
 }
 .store-interest-status[data-active="true"] { background: #edf7f1; color: #1c6444; }

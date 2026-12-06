@@ -1,7 +1,7 @@
 "use client";
 
 import { useCallback, useEffect, useState } from "react";
-import { ImagePlus, RefreshCw, Upload } from "lucide-react";
+import { ImagePlus, RefreshCw, Upload } from "./material-icons";
 
 type Settings = { qr_url: string | null; updated_at: string | null };
 

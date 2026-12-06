@@ -73,7 +73,6 @@ export default function WalletPaymentSettings({ token }: { token: string }) {
   return (
     <section className="payment-qr-page">
       <section className="payment-qr-intro">
-        <h2>Wallet payment accounts</h2>
         <p>Manage the account details and logos patients see in Add money.</p>
       </section>
       <label className="wallet-payment-field">
