@@ -187,8 +187,40 @@ function Summary({ label, value, previous, icon }: { label: string; value: numbe
   );
 }
 
+function useChartPoint<Key extends string>() {
+  const [hovered, setHovered] = useState<Key | null>(null);
+  const [focused, setFocused] = useState<Key | null>(null);
+  const [selected, setSelected] = useState<Key | null>(null);
+  const active = hovered ?? focused ?? selected;
+
+  function point(key: Key) {
+    return {
+      "aria-pressed": selected === key,
+      "data-active": active === key,
+      onMouseEnter: () => setHovered(key),
+      onMouseLeave: () => setHovered(null),
+      onFocus: (event: React.FocusEvent<HTMLButtonElement>) => {
+        if (event.currentTarget.matches(":focus-visible")) setFocused(key);
+      },
+      onBlur: () => setFocused(null),
+      onClick: () => setSelected((current) => current === key ? null : key),
+      onKeyDown: (event: React.KeyboardEvent<HTMLButtonElement>) => {
+        if (event.key === "Escape") {
+          setHovered(null);
+          setFocused(null);
+          setSelected(null);
+        }
+      },
+    };
+  }
+
+  return { active, point, setHovered };
+}
+
 function WeeklyChart({ weeks }: { weeks: ConsultationAnalyticsData["weekly"] }) {
   const peak = Math.max(1, ...weeks.map(({ completed }) => completed));
+  const chart = useChartPoint<string>();
+  const active = weeks.find((week) => week.from === chart.active);
   return (
     <section className="panel analytics-panel" aria-labelledby="analytics-weekly-heading">
       <header className="analytics-panel-heading">
@@ -197,23 +229,36 @@ function WeeklyChart({ weeks }: { weeks: ConsultationAnalyticsData["weekly"] }) 
       <div className="analytics-week-scroll" tabIndex={0} role="region" aria-label="Weekly consultation chart">
         <ol className="analytics-weeks" style={{ "--week-count": weeks.length } as CSSProperties}>
           {weeks.map((week) => (
-            <li key={week.from}
-              aria-label={`${rangeLabel(week)}. ${week.completed} completed, ${week.patients} unique patients.`}
-              title={`${rangeLabel(week)} · ${week.completed} completed · ${week.patients} patients`}>
-              <div className="analytics-week-column" aria-hidden="true">
-                <span>{number.format(week.completed)}</span>
-                <i style={{ height: `${week.completed / peak * 77}%` }} />
-              </div>
-              <time aria-hidden="true" dateTime={week.from}>{shortDate.format(dateValue(week.from))}</time>
+            <li key={week.from}>
+              <button type="button" className="analytics-chart-point analytics-week-point" {...chart.point(week.from)}
+                aria-label={`${rangeLabel(week)}. ${week.completed} completed, ${week.patients} unique patients.`}>
+                <span className="analytics-week-column" aria-hidden="true">
+                  <span>{number.format(week.completed)}</span>
+                  <i style={{ height: `${week.completed / peak * 77}%` }} />
+                </span>
+                <time aria-hidden="true" dateTime={week.from}>{shortDate.format(dateValue(week.from))}</time>
+              </button>
             </li>
           ))}
         </ol>
+      </div>
+      <div className="analytics-chart-readout" data-active={Boolean(active)}>
+        {active ? (
+          <><strong>{rangeLabel(active)}</strong><span>{number.format(active.completed)} completed · {number.format(active.patients)} {active.patients === 1 ? "patient" : "patients"}</span></>
+        ) : <span>Select a week to see how many patients completed a consultation.</span>}
       </div>
     </section>
   );
 }
 
 function PatientMix({ totals, count }: { totals: ConsultationAnalyticsData["patients"]; count: number }) {
+  const chart = useChartPoint<"firstTime" | "returning">();
+  const returningShare = count ? totals.returning / count : 0;
+  const patientSegments = [
+    { key: "firstTime", label: "First-time", count: totals.firstTime },
+    { key: "returning", label: "Returning", count: totals.returning },
+  ] as const;
+  const active = patientSegments.find((segment) => segment.key === chart.active);
   return (
     <section className="panel analytics-panel" aria-labelledby="analytics-patients-heading">
       <header className="analytics-panel-heading">
@@ -223,13 +268,27 @@ function PatientMix({ totals, count }: { totals: ConsultationAnalyticsData["pati
         <>
           <div className="analytics-patient-mix">
             <div className="analytics-donut" aria-hidden="true"
-              style={{ "--returning": `${totals.returning / count * 100}%` } as CSSProperties}>
-              <div><strong>{number.format(count)}</strong><span>Patients</span></div>
+              data-active={chart.active}
+              style={{ "--returning": `${returningShare * 100}%` } as CSSProperties}
+              onMouseMove={(event) => {
+                const bounds = event.currentTarget.getBoundingClientRect();
+                const x = event.clientX - bounds.left - bounds.width / 2;
+                const y = event.clientY - bounds.top - bounds.height / 2;
+                const angle = (Math.atan2(x, -y) / (2 * Math.PI) + 1) % 1;
+                chart.setHovered(Math.hypot(x, y) < bounds.width * .37 ? null : angle < returningShare ? "returning" : "firstTime");
+              }}
+              onMouseLeave={() => chart.setHovered(null)}>
+              <div><strong>{number.format(active?.count ?? count)}</strong><span>{active?.label ?? "Patients"}</span></div>
             </div>
-            <dl className="analytics-mix-legend">
-              <div><dt>First-time</dt><dd>{number.format(totals.firstTime)} <span>{percent.format(totals.firstTime / count)}</span></dd></div>
-              <div><dt>Returning</dt><dd>{number.format(totals.returning)} <span>{percent.format(totals.returning / count)}</span></dd></div>
-            </dl>
+            <ul className="analytics-mix-legend">
+              {patientSegments.map((segment) => (
+                <li key={segment.key}>
+                  <button type="button" className="analytics-chart-point" {...chart.point(segment.key)}>
+                    <span>{segment.label}</span><strong>{number.format(segment.count)} <small>{percent.format(segment.count / count)}</small></strong>
+                  </button>
+                </li>
+              ))}
+            </ul>
           </div>
           <p className="analytics-panel-note">
             Returning patients had a completion before this period.
@@ -245,6 +304,7 @@ function DoctorRankings({ doctors, total, unranked }: {
   doctors: ConsultationAnalyticsData["doctors"]; total: number; unranked: number;
 }) {
   const [expanded, setExpanded] = useState(false);
+  const chart = useChartPoint<string>();
   const listId = useId();
   const visible = expanded ? doctors : doctors.slice(0, 6);
   const peak = Math.max(1, doctors[0]?.completed ?? 0);
@@ -261,8 +321,13 @@ function DoctorRankings({ doctors, total, unranked }: {
               <Link href={`/doctors/${id}?from=analytics`}><span dir="auto">{name}</span><ChevronRight /></Link>
               <strong>{number.format(completed)}</strong>
             </div>
-            <div className="analytics-track" aria-hidden="true"><i style={{ width: `${completed / peak * 100}%` }} /></div>
-            <p>{number.format(patients)} {patients === 1 ? "patient" : "patients"} · {percent.format(completed / total)} of completions</p>
+            <button type="button" className="analytics-chart-point analytics-ranking-point" {...chart.point(id)}
+              aria-label={`${name}, ${completed} completions and ${patients} patients. ${percent.format(completed / total)} of all completions.`}>
+              <span className="analytics-track" aria-hidden="true"><i style={{ width: `${completed / peak * 100}%` }} /></span>
+              <span className="analytics-ranking-figures" aria-hidden="true">
+                {number.format(patients)} {patients === 1 ? "patient" : "patients"} · {percent.format(completed / total)} of completions
+              </span>
+            </button>
           </li>
         ))}
       </ol>
@@ -282,24 +347,33 @@ function DoctorRankings({ doctors, total, unranked }: {
 }
 
 function GenderChart({ counts, total }: { counts: ConsultationAnalyticsData["gender"]; total: number }) {
+  const chart = useChartPoint<GenderGroup>();
+  const active = genderLabels.find(({ key }) => key === chart.active);
   return (
     <section className="panel analytics-panel" aria-labelledby="analytics-gender-heading">
       <header className="analytics-panel-heading">
         <div><h2 id="analytics-gender-heading">Patients by gender</h2><p>From patient profiles</p></div>
       </header>
       {total ? (
-        <dl className="analytics-gender">
+        <ul className="analytics-gender">
           {genderLabels.filter(({ key }) => key !== "other" || counts.other > 0).map(({ key, label }) => (
-            <div key={key} className="analytics-gender-row">
-              <dt>{label}</dt>
-              <dd>
+            <li key={key}>
+              <button type="button" className="analytics-chart-point analytics-gender-row" {...chart.point(key)}
+                aria-label={`${label}, ${counts[key]} of ${total} patients, ${percent.format(counts[key] / total)}`}>
+                <span>{label}</span>
                 <span className="analytics-gender-value"><strong>{number.format(counts[key])}</strong> {percent.format(counts[key] / total)}</span>
                 <span className="analytics-track" aria-hidden="true"><i style={{ width: `${counts[key] / total * 100}%` }} /></span>
-              </dd>
-            </div>
+              </button>
+            </li>
           ))}
-        </dl>
+        </ul>
       ) : <p className="analytics-empty">No linked patient records in this period.</p>}
+      {total > 0 && (
+        <div className="analytics-chart-readout" data-active={Boolean(active)}>
+          {active ? <><strong>{active.label}</strong><span>{number.format(counts[active.key])} of {number.format(total)} patients</span></>
+            : <span>{number.format(total)} {total === 1 ? "patient" : "patients"} in this period</span>}
+        </div>
+      )}
     </section>
   );
 }

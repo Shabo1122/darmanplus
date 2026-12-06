@@ -74,6 +74,44 @@ button, input, select, textarea { font: inherit; }
   pointer-events: none;
 }
 .v2-select select option { color: var(--v2-ink); background: var(--v2-surface); font-family: inherit; }
+
+@supports (appearance: base-select) and selector(::picker(select)) {
+  .v2-select select,
+  .v2-select select::picker(select) {
+    appearance: base-select;
+  }
+
+  .v2-select select::picker(select) {
+    min-inline-size: anchor-size(self-inline);
+    max-block-size: min(280px, 50dvh);
+    margin-block: 5px;
+    padding: 4px;
+    border: 1px solid var(--v2-line);
+    border-radius: 12px;
+    background: var(--v2-surface);
+    color: var(--v2-ink);
+    box-shadow: 0 8px 24px #1e1e1e15;
+  }
+
+  .v2-select select::picker-icon { display: none; }
+  .v2-select:has(select:open) > svg { transform: translateY(-50%) rotate(180deg); }
+  .v2-select select:focus-visible { outline-offset: 2px; }
+
+  .v2-select select option {
+    min-block-size: 36px;
+    gap: 9px;
+    padding: 6px 9px;
+    border-radius: 7px;
+    cursor: pointer;
+  }
+
+  .v2-select select option:checked { background: #eaf4ff; font-weight: 550; }
+  .v2-select select option:enabled:is(:hover, :focus-visible) { background: var(--v2-field); }
+  .v2-select select option:enabled:checked:is(:hover, :focus-visible) { background: #e0efff; }
+  .v2-select select option:focus-visible { outline: 2px solid var(--v2-action); outline-offset: -2px; }
+  .v2-select select option::checkmark { order: 1; margin-inline-start: auto; color: var(--v2-action); }
+}
+
 .v2-select-field, .wallet-payment-field.v2-select-field {
   display: grid;
   gap: 4px;
